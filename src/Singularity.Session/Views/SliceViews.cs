@@ -73,9 +73,9 @@ public sealed record PathView(ImmutableArray<PathNodeView> Nodes, Fx6 MonthsMin,
 
 /// <summary>
 /// The slot science model of an actor (SCIENCE_SLOTS §12), null without it: institutes standing and free, the coverage <c>u</c> of the asked money, the money returned to the budget
-/// (O-089b), the air power index MPI (= <c>FleetValue</c>, every month) and its ratio to the best rival (#565: parity 1, superiority 1.5, dominance 2), and the speed cap.
+/// (O-089b), the air power index MPI (= <c>FleetValue</c>, every month) and its ratio to the best rival (#565: parity 1, superiority 1.5, dominance 2), and the speed cap; `QueueLength` is the most nodes an institute may queue besides the one it works on.
 /// </summary>
-public sealed record SlotScienceView(int InstituteCount, int FreeInstituteCount, Fx6 Coverage, Fx6 ReturnedToBudget, Fx6 Mpi, Fx6 MpiRatio, Fx6 SpeedCap, long FreeNoticeMonth = -1);
+public sealed record SlotScienceView(int InstituteCount, int FreeInstituteCount, Fx6 Coverage, Fx6 ReturnedToBudget, Fx6 Mpi, Fx6 MpiRatio, Fx6 SpeedCap, long FreeNoticeMonth = -1, int QueueLength = 0);
 
 /// <summary>
 /// An institute of an actor (empty array without institutes): <see cref="Id"/> is the data ID, <see cref="Levels"/> the level 0..4 per discipline of the scenario (0 = hidden in the card, #489),

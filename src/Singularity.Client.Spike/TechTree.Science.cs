@@ -16,6 +16,16 @@ public sealed partial class TechTree
 {
     const float StripH = 184f, StripHead = 32f, StripCardW = 176f, StripCardH = 152f;
     const int StripCardChars = 21;
+    /// <summary>Queued nodes an institute may hold besides the one it works on: the session publishes it (SlotScienceView.QueueLength), the client has no number of its own.</summary>
+    int QueueMax
+    {
+        get
+        {
+            if (_host.Snap == null || _actor < 0) return 0;
+            var shown = _host.Snap.View.Actors[_actor];
+            return shown.Slots?.QueueLength ?? 0;
+        }
+    }
     readonly PanelContainer _strip = new() { ClipContents = true };
     readonly HBoxContainer _stripCards = new();
     readonly HBoxContainer _stripHead = new();
@@ -138,13 +148,13 @@ public sealed partial class TechTree
             case SlotKind.Busy:
                 int row = _rowOfNumber.TryGetValue(st.Active, out int r) ? r : -1;
                 lines.Add(row >= 0 ? Names.Node(nodes.Id[row]) : "—");
-                lines.Add(Loc.T("sci.strip.progress", st.ProgressMonths, st.ProgressMonths + st.MonthsLeft, st.MonthsLeft));
+                lines.Add(Loc.T("sci.strip.progress", st.ProgressPercent, st.MonthsLeft));
                 lines.Add(Loc.T("sci.focus." + st.FocusLevel));
-                lines.Add(Loc.T("sci.strip.queue", st.Queued, ScienceMapLogic.QueueMax));
+                lines.Add(Loc.T("sci.strip.queue", st.Queued, QueueMax));
                 break;
             case SlotKind.Free:
                 lines.Add(Loc.T("sci.strip.free"));
-                lines.Add(Loc.T("sci.strip.queue", st.Queued, ScienceMapLogic.QueueMax));
+                lines.Add(Loc.T("sci.strip.queue", st.Queued, QueueMax));
                 break;
             case SlotKind.Building:
                 lines.Add(Loc.T("sci.strip.building", st.BuildLeft));
@@ -310,7 +320,7 @@ public sealed partial class TechTree
             var mem = rq.GroupMembers(g).ToArray();
             if (!mem.Any(m => _state[m] == St.Known)) missing = nodes.Number[mem[0]];
         }
-        var can = ScienceMapLogic.CanAssign(_state[i] == St.Known, _state[i] == St.Frontier, missing, heldBy, views, order, out int target);
+        var can = ScienceMapLogic.CanAssign(_state[i] == St.Known, _state[i] == St.Frontier, missing, heldBy, views, order, QueueMax, out int target);
         var assign = Act("sci.assign", () => { if (target >= 0) Send(new AssignNode(Player, target, num), new AssignNode(Player, target, num, true)); }, can.Enabled && fresh, true);
         _inset.AddChild(assign);
         _shotAssignEnabled = can.Enabled && fresh; _shotReason = can.Enabled ? "" : Reason(can, nodes);
@@ -324,9 +334,9 @@ public sealed partial class TechTree
                 var fit = sci.Fit.First(f => f.Slot == slot); var v = views[slot];
                 var o = ScienceMapLogic.Overlap(nodes, i, v.DirLevels);
                 string match = fit.NoOverlap ? Loc.T("sci.nobonus") : Loc.T("sci.match", o.Matching, o.Total, string.Join(" · ", o.Parts.Where(p => p.Level > 0).Select(p => p.Tag + " " + p.Level)));
-                string state = v.Active == 0 ? Loc.T("sci.row.free") : v.Queue.Length >= ScienceMapLogic.QueueMax ? Loc.T("sci.row.full", ScienceMapLogic.QueueMax) : Loc.T("sci.row.busy", Mo((int)Math.Ceiling(v.MonthsLeft.ToDouble())));
+                string state = v.Active == 0 ? Loc.T("sci.row.free") : v.Queue.Length >= QueueMax ? Loc.T("sci.row.full", QueueMax) : Loc.T("sci.row.busy", Mo((int)Math.Ceiling(v.MonthsLeft.ToDouble())));
                 string best = slot == order[0] ? " · " + Loc.T("sci.best") : "";
-                bool ok = can.Enabled && (v.Active == 0 || v.Queue.Length < ScienceMapLogic.QueueMax);
+                bool ok = can.Enabled && (v.Active == 0 || v.Queue.Length < QueueMax);
                 int sl = slot;
                 var row = Act(Loc.T("sci.row", slot + 1, match, Loc.N(fit.Speed.ToDouble()), Mo((int)Math.Ceiling(fit.Months.ToDouble())), state) + best, () => Send(new AssignNode(Player, sl, num), new AssignNode(Player, sl, num, true)), ok);
                 _inset.AddChild(row);
@@ -396,7 +406,7 @@ public sealed partial class TechTree
         AssignWhy.Known => Loc.T("sci.why.known"),
         AssignWhy.NoInstitute => Loc.T("sci.why.none"),
         AssignWhy.AlreadyAssigned => Loc.T("sci.why.held", a.Arg + 1),
-        AssignWhy.QueueFull => Loc.T("sci.why.full", ScienceMapLogic.QueueMax),
+        AssignWhy.QueueFull => Loc.T("sci.why.full", QueueMax),
         AssignWhy.NotInFrontier => a.Arg > 0 && _rowOfNumber.TryGetValue(a.Arg, out int r) ? Loc.T("sci.why.need", Names.Node(nodes.Id[r])) : Loc.T("sci.why.need.unknown"),
         _ => "",
     };
@@ -428,11 +438,11 @@ public sealed partial class TechTree
         if (v.Active > 0 && _rowOfNumber.TryGetValue(v.Active, out int ar))
         {
             var st = ScienceMapLogic.Strip(v, s.View.Month);
-            _inset.AddChild(Ui.Wrap(Names.Node(nodes.Id[ar]) + " · " + Loc.T("sci.strip.progress", st.ProgressMonths, st.ProgressMonths + st.MonthsLeft, st.MonthsLeft) + " · " + Loc.T("sci.focus." + v.FocusLevel), 14, Ui.Ink));
+            _inset.AddChild(Ui.Wrap(Names.Node(nodes.Id[ar]) + " · " + Loc.T("sci.strip.progress", st.ProgressPercent, st.MonthsLeft) + " · " + Loc.T("sci.focus." + v.FocusLevel), 14, Ui.Ink));
         }
         else _inset.AddChild(Ui.Wrap(Loc.T("sci.panel.free"), 16, Ui.Ink));
         Sec("sci.queue");
-        _inset.AddChild(Ui.Wrap(Loc.T("sci.strip.queue", v.Queue.IsDefault ? 0 : v.Queue.Length, ScienceMapLogic.QueueMax), 14, Ui.Ink2));
+        _inset.AddChild(Ui.Wrap(Loc.T("sci.strip.queue", v.Queue.IsDefault ? 0 : v.Queue.Length, QueueMax), 14, Ui.Ink2));
         int[] q = v.Queue.IsDefault ? Array.Empty<int>() : v.Queue.ToArray();
         _shotQueueRows = q.Length;
         for (int k = 0; k < q.Length; k++)
@@ -500,8 +510,8 @@ public sealed partial class TechTree
                 lab.CustomMinimumSize = new Vector2(0, 32);
                 row.AddChild(lab);
                 int next = standing.Length > 1 ? standing[(Array.IndexOf(standing, from) + 1) % standing.Length] : from;
-                row.AddChild(Act("sci.plan.move", () => { _draft = ScienceMapLogic.Reassign(_draft, node, next); _insetDirty = true; }, next != from));
-                row.AddChild(Act("sci.remove", () => { _draft = ScienceMapLogic.Reassign(_draft, node, -1); _insetDirty = true; }));
+                row.AddChild(Act("sci.plan.move", () => { _draft = ScienceMapLogic.Reassign(_draft, node, next, QueueMax); _insetDirty = true; }, next != from));
+                row.AddChild(Act("sci.remove", () => { _draft = ScienceMapLogic.Reassign(_draft, node, -1, QueueMax); _insetDirty = true; }));
                 _inset.AddChild(row);
             }
         }

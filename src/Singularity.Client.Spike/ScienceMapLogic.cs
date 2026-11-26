@@ -12,7 +12,7 @@ namespace Singularity.Client.Spike;
 public enum SlotKind { Free, Busy, Building, Unavailable }
 
 /// <summary>One card of the institute strip (spec tech-map-stage1 §3). Numbers are those of the view, only rounded for the eye.</summary>
-public readonly record struct StripSlot(int Slot, SlotKind Kind, string Id, int FocusLevel, int Queued, int Active, int ProgressMonths, int MonthsLeft, int BuildDone, int BuildLeft);
+public readonly record struct StripSlot(int Slot, SlotKind Kind, string Id, int FocusLevel, int Queued, int Active, int ProgressPercent, int MonthsLeft, int BuildDone, int BuildLeft);
 
 /// <summary>A direction tag of a node against one institute: the level is the institute's level in that direction (0 = none).</summary>
 public readonly record struct DirPart(string Tag, int Direction, bool Main, int Level);
@@ -32,7 +32,6 @@ public readonly record struct FocusRow(int Level, int Months, double Extra, doub
 public static class ScienceMapLogic
 {
     public const int StripSlots = 6;
-    public const int QueueMax = 5;
     public const int FocusMax = 2;
 
     static readonly string[] Tags = { "AER", "PRP", "MET", "MAT", "CHM", "STR", "MFG", "ELE", "SEN", "CTL", "NUC", "ORD", "SPC" };
@@ -50,8 +49,9 @@ public static class ScienceMapLogic
         {
             SlotKind kind = v.Active > 0 ? SlotKind.Busy : SlotKind.Free;
             int left = Ceil(v.MonthsLeft);
-            int done = v.Active > 0 && v.ActiveProgress > Fx6.Zero && v.MonthsLeft > Fx6.Zero ? Ceil(v.ActiveProgress * v.MonthsLeft / (Fx6.One - v.ActiveProgress)) : 0;
-            return new StripSlot(v.Slot, kind, v.Id, v.FocusLevel, queued, v.Active, done, left, 0, 0);
+            // The progress as the session publishes it (a share of the node), never months worked worked out from it (ui.md: no inference of a simulation value).
+            int percent = v.Active > 0 ? (int)Math.Clamp(v.ActiveProgress.Raw * 100 / Fx6.Scale, 0, 100) : 0;
+            return new StripSlot(v.Slot, kind, v.Id, v.FocusLevel, queued, v.Active, percent, left, 0, 0);
         }
         if (v.BuildStart >= 0)
         {
@@ -149,7 +149,7 @@ public static class ScienceMapLogic
     /// State of «Research in an institute» for a node. <paramref name="heldBy"/> is the slot whose list holds the node (−1 none); <paramref name="missing"/> the first unmet requirement
     /// (0 = none known). The target is the first of <paramref name="order"/> that can take the node: a free institute, else one whose queue has room.
     /// </summary>
-    public static AssignState CanAssign(bool known, bool inFrontier, int missing, int heldBy, ImmutableArray<InstituteView> institutes, int[] order, out int target)
+    public static AssignState CanAssign(bool known, bool inFrontier, int missing, int heldBy, ImmutableArray<InstituteView> institutes, int[] order, int queueMax, out int target)
     {
         target = -1;
         if (known) return new AssignState(AssignWhy.Known);
@@ -159,7 +159,7 @@ public static class ScienceMapLogic
         foreach (int s in order)
             if (institutes[s].Standing && institutes[s].Active == 0) { target = s; return default; }
         foreach (int s in order)
-            if (institutes[s].Standing && institutes[s].Queue.Length < QueueMax) { target = s; return default; }
+            if (institutes[s].Standing && institutes[s].Queue.Length < queueMax) { target = s; return default; }
         return new AssignState(AssignWhy.QueueFull);
     }
 
@@ -247,7 +247,7 @@ public static class ScienceMapLogic
     }
 
     /// <summary>The plan with one node moved to another institute's list (the end), or removed (toSlot −1). Lists without nodes stay in the plan so that ApplyQueues clears them.</summary>
-    public static ImmutableArray<QueuePlan> Reassign(ImmutableArray<QueuePlan> plan, int node, int toSlot, int queueMax = QueueMax)
+    public static ImmutableArray<QueuePlan> Reassign(ImmutableArray<QueuePlan> plan, int node, int toSlot, int queueMax)
     {
         var lists = new SortedDictionary<int, List<int>>();
         foreach (var q in plan) { var l = new List<int>(); foreach (int n in q.Nodes) if (n != node) l.Add(n); lists[q.Slot] = l; }

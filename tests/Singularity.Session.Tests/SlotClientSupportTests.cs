@@ -63,4 +63,36 @@ public class SlotClientSupportTests
         var c = new LoggedCommand(new CommandKey(0, SourceClass.Player, 0, 1), new ApplyQueues(0, [new QueuePlan(1, [4, 5])], true));
         Assert.True(((ApplyQueues)CommandCodec.Decode(CommandCodec.Encode(c)).Command).Acknowledged);
     }
+
+    [Fact]
+    public void TheDryRunOfAPlan_MirrorsTheInstitutesOwnDecision_FirstEntryOutsideTheFrontierIsSkipped()
+    {
+        int fra = Make(3, 0).World.Scenario.ActorIndex("FRA");
+        SliceSession s = Make(3, fra);
+        var w = s.World;
+        int[] f = Frontier(s, fra);
+        int outside = Enumerable.Range(0, w.Graph.Count).Where(r => !w.Knowledge.InFrontier(fra, r) && !w.Knowledge.IsKnown(fra, r)).Select(r => w.Graph.Number[r]).First();
+        var inst = w.Institutes!;
+        var plan = ImmutableArray.Create(new QueuePlan(0, [outside, f[0]]));
+        var node = new int[inst.Layout.SlotCount(fra)];
+        inst.Resolve(fra, 0, plan, node, new byte[node.Length]);
+        Assert.Equal(f[0], node[0]);   // the first workable entry takes the slot, as Resolve does (the old check looked at the first entry only)
+        var none = new int[node.Length];
+        inst.Resolve(fra, 0, none, new byte[none.Length]);
+        Assert.Equal(0, none[0]);      // nothing was written: the real state is unchanged
+    }
+
+    [Fact]
+    public void ApplyQueues_WhoseFirstEntryIsNotWorkable_StillHasItsRealStartCounted_O096()
+    {
+        SliceSession s = Make(2, 0);
+        BudgetShares sh = s.World.SharesOf(0);
+        Assert.True(s.Submit(SourceClass.Player, 0, 0, new SetBudgetShares(0, new BudgetShares(Fx6.Zero, sh.Capability, sh.Effort, sh.Procurement, sh.Quality, sh.Security))).Accepted);
+        s.StepThroughMonth(0);
+        var w = s.World;
+        int[] f = Frontier(s, 0);
+        int outside = Enumerable.Range(0, w.Graph.Count).Where(r => !w.Knowledge.InFrontier(0, r) && !w.Knowledge.IsKnown(0, r)).Select(r => w.Graph.Number[r]).First();
+        var plan = ImmutableArray.Create(new QueuePlan(0, [outside, f[0]]));
+        Assert.Equal(CommandRefusal.NeedsConfirmation, s.Submit(SourceClass.Player, 0, 1, new ApplyQueues(0, plan)).Reason);
+    }
 }

@@ -91,6 +91,7 @@ public sealed class SimHost : IDisposable
     /// <summary>The actor the player plays; its nodes are always in the view (the audio reads them). Set once by the UI.</summary>
     public int PlayerActor { get => Volatile.Read(ref _playerActor); set => Volatile.Write(ref _playerActor, value); }
     ScienceAsk _ask, _lastAsk;
+    ScienceSnap _sciCache; (long, ScienceAsk, long, int, int) _sciCacheKey;
     readonly FreeNoticeThrottle _notice = new();
     int _noticeSeq;
     /// <summary>The adviser fills the free institutes of the player (the old behaviour, O-099): off in play, where the player chooses; the unattended runs of the shot script switch it on.</summary>
@@ -260,7 +261,10 @@ public sealed class SimHost : IDisposable
         ScienceSnap sci = null;
         ScienceAsk ask = CurrentAsk();
         _lastAsk = ask;
-        if (PlayerActor >= 0 && ask != default && v.Actors.Length > PlayerActor && v.Actors[PlayerActor].Slots is { } slotView)
+        // The queries read the state of the month and the orders in it: the same tick, ask and command count give the same answer, so a second publish does not ask again.
+        var cacheKey = (_session.Tick, ask, _cmdSeq, _noticeSeq, PlayerActor);
+        if (_sciCache != null && _sciCacheKey == cacheKey) sci = _sciCache;
+        else if (PlayerActor >= 0 && ask != default && v.Actors.Length > PlayerActor && v.Actors[PlayerActor].Slots is { } slotView)
         {
             try
             {
@@ -284,6 +288,7 @@ public sealed class SimHost : IDisposable
             }
             catch (Exception e) { _jobError = "science: " + e.Message; }
         }
+        if (!ReferenceEquals(sci, _sciCache) && sci != null) { _sciCache = sci; _sciCacheKey = cacheKey; }
         sci ??= new ScienceSnap(0, 0, ImmutableArray<InstituteFitView>.Empty, ImmutableArray<ImmutableArray<FocusQuoteView>>.Empty, null, ImmutableArray<QueuePlan>.Empty, -1, _noticeSeq);
         _snap = new HostSnapshot(_session.Tick, _session.Date, v, Speed, _last, _pending, _cmdSeq, _lastOutcome, ++_seq, _shares, wa, _target, _links, _whyErr, _lastTickMs, _jobError, sci);
     }

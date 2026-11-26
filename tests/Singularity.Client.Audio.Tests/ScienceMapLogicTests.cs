@@ -19,7 +19,7 @@ public class ScienceMapLogicTests
     {
         Assert.Equal(SlotKind.Free, ScienceMapLogic.Strip(Inst(0), 10).Kind);
         var busy = ScienceMapLogic.Strip(Inst(1, active: 7, queue: [8, 9], focus: 1, progress: 0.5, left: 5), 10);
-        Assert.Equal((SlotKind.Busy, 2, 1, 5, 5), (busy.Kind, busy.Queued, busy.FocusLevel, busy.MonthsLeft, busy.ProgressMonths));
+        Assert.Equal((SlotKind.Busy, 2, 1, 5, 50), (busy.Kind, busy.Queued, busy.FocusLevel, busy.MonthsLeft, busy.ProgressPercent));
         var build = ScienceMapLogic.Strip(Inst(2, false, buildStart: 4, buildMonths: 24), 10);
         Assert.Equal((SlotKind.Building, 6, 18), (build.Kind, build.BuildDone, build.BuildLeft));
         Assert.Equal(SlotKind.Unavailable, ScienceMapLogic.Strip(Inst(3, false), 10).Kind);
@@ -40,19 +40,19 @@ public class ScienceMapLogicTests
     {
         var insts = ImmutableArray.Create(Inst(0, active: 5, queue: [1, 2, 3, 4, 6]), Inst(1, active: 6), Inst(2, false));
         int[] order = [0, 1];
-        Assert.Equal(AssignWhy.Known, ScienceMapLogic.CanAssign(true, true, 0, -1, insts, order, out _).Why);
-        Assert.Equal(AssignWhy.AlreadyAssigned, ScienceMapLogic.CanAssign(false, true, 0, 1, insts, order, out _).Why);
-        var nf = ScienceMapLogic.CanAssign(false, false, 42, -1, insts, order, out _);
+        Assert.Equal(AssignWhy.Known, ScienceMapLogic.CanAssign(true, true, 0, -1, insts, order, 5, out _).Why);
+        Assert.Equal(AssignWhy.AlreadyAssigned, ScienceMapLogic.CanAssign(false, true, 0, 1, insts, order, 5, out _).Why);
+        var nf = ScienceMapLogic.CanAssign(false, false, 42, -1, insts, order, 5, out _);
         Assert.Equal((AssignWhy.NotInFrontier, 42), (nf.Why, nf.Arg));
-        Assert.Equal(AssignWhy.NoInstitute, ScienceMapLogic.CanAssign(false, true, 0, -1, insts, [], out _).Why);
+        Assert.Equal(AssignWhy.NoInstitute, ScienceMapLogic.CanAssign(false, true, 0, -1, insts, [], 5, out _).Why);
         // Slot 0 has a full queue, slot 1 has room: the node goes to slot 1's queue.
-        Assert.True(ScienceMapLogic.CanAssign(false, true, 0, -1, insts, order, out int t).Enabled);
+        Assert.True(ScienceMapLogic.CanAssign(false, true, 0, -1, insts, order, 5, out int t).Enabled);
         Assert.Equal(1, t);
         var full = ImmutableArray.Create(Inst(0, active: 5, queue: [1, 2, 3, 4, 6]));
-        Assert.Equal(AssignWhy.QueueFull, ScienceMapLogic.CanAssign(false, true, 0, -1, full, [0], out _).Why);
+        Assert.Equal(AssignWhy.QueueFull, ScienceMapLogic.CanAssign(false, true, 0, -1, full, [0], 5, out _).Why);
         // A free institute wins over a queue even when it is worse in order.
         var free = ImmutableArray.Create(Inst(0, active: 5), Inst(1));
-        ScienceMapLogic.CanAssign(false, true, 0, -1, free, [0, 1], out t);
+        ScienceMapLogic.CanAssign(false, true, 0, -1, free, [0, 1], 5, out t);
         Assert.Equal(1, t);
     }
 
@@ -78,10 +78,10 @@ public class ScienceMapLogicTests
     public void Reassign_MovesOrRemovesOneNode_KeepsEmptiedLists()
     {
         ImmutableArray<QueuePlan> plan = [new QueuePlan(0, [1, 2]), new QueuePlan(1, [3])];
-        var moved = ScienceMapLogic.Reassign(plan, 2, 1);
+        var moved = ScienceMapLogic.Reassign(plan, 2, 1, 5);
         Assert.Equal([1], moved[0].Nodes.ToArray());
         Assert.Equal([3, 2], moved[1].Nodes.ToArray());
-        var gone = ScienceMapLogic.Reassign(plan, 3, -1);
+        var gone = ScienceMapLogic.Reassign(plan, 3, -1, 5);
         Assert.Equal(2, gone.Length);
         Assert.Empty(gone[1].Nodes);
     }
