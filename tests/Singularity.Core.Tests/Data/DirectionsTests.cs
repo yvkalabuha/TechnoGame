@@ -34,7 +34,7 @@ public class DirectionsTests
     public void Core_EveryInstituteHasTwoToFourDirectionsWithLevels1To5()
     {
         InstituteTable t = Data.Institutes;
-        Assert.Equal(27, t.Count);
+        Assert.Equal(58, t.Count);
         for (int i = 0; i < t.Count; i++)
         {
             Assert.InRange(t.DirectionCount(i), 2, 4);

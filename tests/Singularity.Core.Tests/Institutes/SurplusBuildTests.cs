@@ -33,6 +33,9 @@ public class SurplusBuildTests
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Copy(f, to);
         }
+        // Keep only the 1945-era rows (the TASK-0205 candidates carry the date 2026-11-26): the test must see just its own three candidates and the 16-per-actor cap.
+        string yaml = Path.Combine(dir, "institutes.yaml");
+        File.WriteAllLines(yaml, File.ReadAllLines(yaml).Where(l => !l.Contains("2026-11-26")));
         string rows = string.Concat(Enumerable.Range(1, 3).Select(i =>
             $"\n  - {{id: usa_surplus{i}, country: USA, founded: 2030, ref_year: 2030, areas: {{mech: 2, metal: 1}}, directions: {{ctrl: 2, elec: 2, mat: 1}}, source: \"test\"}}"));
         File.AppendAllText(Path.Combine(dir, "institutes.yaml"), rows + "\n");
