@@ -141,4 +141,29 @@ public class ScienceMapLogicTests
         Assert.Equal(8, ScienceMapLogic.PlanGroups([new QueuePlan(2, [10])], path)[0].Months);          // no fit: the best institute's months
         Assert.Equal(-1, ScienceMapLogic.MonthsAt(fits[0], 5));
     }
+
+    [Fact]
+    public void PriceDecimals_KeepSmallPricesReadable()
+    {
+        Assert.Equal(2, ScienceMapLogic.PriceDecimals(0.38));
+        Assert.Equal(2, ScienceMapLogic.PriceDecimals(6.97));
+        Assert.Equal(1, ScienceMapLogic.PriceDecimals(48));
+        Assert.Equal(0, ScienceMapLogic.PriceDecimals(310));
+    }
+
+    [Fact]
+    public void FitText_CutsToTheSlotWithAnEllipsis()
+    {
+        Assert.Equal("Морская исследов…", ScienceMapLogic.FitText("Морская исследовательская лаборатория", 17));
+        Assert.Equal("NACA", ScienceMapLogic.FitText("NACA", 17));
+        Assert.Equal(17, ScienceMapLogic.FitText("Исследовательский центр GE", 17).Length);
+    }
+
+    [Fact]
+    public void PageRange_NamesTheCardsOfThePage()
+    {
+        Assert.Equal((1, 6, 7), ScienceMapLogic.PageRange(7, 0));
+        Assert.Equal((7, 7, 7), ScienceMapLogic.PageRange(7, 1));
+        Assert.Equal((0, 0, 0), ScienceMapLogic.PageRange(0, 0));
+    }
 }

@@ -1001,7 +1001,7 @@ public sealed partial class Main : Node3D
             // --only: a group of steps runs only when one of its frames is wanted, and a live check that saves no frame runs only in a full run (the first batch walked the old finance checks before any tech map frame).
             bool Wg(string id) { bool run = _only == null || _only.WantsGroup(sfx, ShotRegistry.Group(id)); _shotPlan.Add((sfx, id, run)); return run; }
             void Q(double wait, Action act) => _sizeQ.Add((wait, act));
-            Q(0.1, () => { Settings.Current.UiScale = scale; Settings.Apply(Settings.Current, GetWindow(), false); Loc.SetLang(lang); });
+            Q(0.1, () => { Settings.Current.UiScale = scale; Settings.Apply(Settings.Current, GetWindow(), false); Loc.SetLang(lang); CloseSheets(); });
             Q(1.0, () => { var cv = GetViewport().GetVisibleRect().Size; _shotLog += $"size shots {sfx}: window {DisplayServer.WindowGetSize().X}x{DisplayServer.WindowGetSize().Y}, canvas {cv.X}x{cv.Y} du, scale {scale} %, content scale {GetWindow().ContentScaleSize.X}x{GetWindow().ContentScaleSize.Y} {GetWindow().ContentScaleMode} {GetWindow().ContentScaleAspect}\n"; FitCheck(SettingsLogic.ScaleFloorOk(DisplayServer.WindowGetSize().X, DisplayServer.WindowGetSize().Y, scale)); CheckScaleApplied(sfx, scale); _mainMenu.Open(true); });
             if (Wg("menus_areas"))
             {
@@ -1064,11 +1064,13 @@ public sealed partial class Main : Node3D
                 SQ(0.4, () => { _tree.Player = _player; _host.WhyActor = _player; _host.AskScience(0, 0); _tree.ShowFor(_player, 0); });
                 SQ(1.2, () =>
                 {
+                    if (MenuOpen || _mainMenu.Visible) { SciFail($"a menu sheet is open over the tech map (new game {_newGame.Visible}, settings {_settings.Visible}, credits {_credits.Visible}, main menu {_mainMenu.Visible})"); return; }
                     if (!_tree.ShotHasModel) { SciFail($"the tree has no model: shown actor {_tree.ShotActor}, player {_player}, snapshot why actor {_host.Snap.WhyActor}, nodes of the player in the view present {_host.Snap.View.Actors[_player].Nodes.IsPresent}, tree visible {_tree.Visible}"); return; }
                     if (!_tree.ShotSlotsUi) { SciFail("the institute strip is not shown: the player has no slot science in the live view"); return; }
                     int inst = _host.Snap.View.Actors[_player].Institutes.Length, cards = _tree.ShotStripCards;
                     if (cards != Math.Min(6, inst)) { SciFail($"the strip shows {cards} cards for {inst} institutes"); return; }
-                    SciPass($"strip shows {cards} of {inst} institutes");
+                    if (!_tree.ShotStripFits) { SciFail("the institute strip is wider than the map column"); return; }
+                    SciPass($"strip shows {cards} of {inst} institutes and fits the map column");
                     _tree.Select(-1); SaveShot($"tech_s1_overview{sfx}.png", null, true);
                     sciRow = _tree.ShotRowByState(1); if (sciRow < 0) { SciFail("no frontier node"); return; }
                     _tree.Select(sciRow);
@@ -1324,6 +1326,13 @@ public sealed partial class Main : Node3D
         }
         _sizeQ.Add((0.5, () => { Settings.Current.UiScale = 100; Settings.Apply(Settings.Current, GetWindow(), false); Loc.SetLang("ru"); }));
         PrintShotPlan();
+    }
+
+    // A filtered run skips the groups that used to close the title and game menus: no sheet may stay open over a frame (the first tech map frames had the pause menu in the middle).
+    void CloseSheets()
+    {
+        CloseGameMenu(); _credits.Visible = false; _newGame.Close(); _settings.Close();
+        if (_host.Speed == 0) _signal.SetSpeed(1);   // the game menu pauses the run; the shot steps need the simulation going
     }
 
     void PrintShotPlan()

@@ -16,15 +16,35 @@ public static class Names
     public static string Actor(string id) => Loc.TOr("actor." + id, id);
 
     /// <summary>Node name by id; the id itself belongs in tooltips only.</summary>
-    public static string Node(string id) => Loc.TOr("node." + Short(id), id);
+    public static string Node(string id) => Loc.Has("node." + Short(id)) ? Loc.T("node." + Short(id)) : Mod(id)?.Name ?? id;
+
+    static readonly Dictionary<string, Dictionary<string, FtlNames.NodeText>> Ftl = new();   // lang -> table; lookup only
+    /// <summary>The mod's own name of a node the client table does not have (null when the file or the entry is missing).</summary>
+    static FtlNames.NodeText? Mod(string id)
+    {
+        string lang = Loc.Lang;
+        if (!Ftl.TryGetValue(lang, out var table))
+        {
+            table = new Dictionary<string, FtlNames.NodeText>();
+            try
+            {
+                string root = System.Environment.GetEnvironmentVariable("SINGULARITY_ROOT") ?? SimHost.RepoRoot();
+                string path = System.IO.Path.Combine(root, "mods", "core", "locale", lang, "data.ftl");
+                if (System.IO.File.Exists(path)) table = FtlNames.Parse(System.IO.File.ReadAllText(path));
+            }
+            catch (System.Exception e) when (e is System.IO.IOException or System.InvalidOperationException or System.UnauthorizedAccessException) { }
+            Ftl[lang] = table;
+        }
+        return table.TryGetValue(FtlNames.KeyOf(id), out var t) ? t : null;
+    }
     /// <summary>Historical anchor event of a node. ADR-0018 moved it out of Core into mods/core/locale (.ftl); until the client migrates to Fluent (CSV key node-anchor.*), an empty string means "not shown".</summary>
-    public static string NodeAnchor(string id) => Loc.TOr("node-anchor." + Short(id), "");
+    public static string NodeAnchor(string id) => Loc.Has("node-anchor." + Short(id)) ? Loc.T("node-anchor." + Short(id)) : Mod(id)?.Anchor ?? "";
 
     /// <summary>Short name for a narrow label (a flask cell): the locale key nodeshort.* when it exists, else the full name.</summary>
     public static string NodeShort(GameData d, int number)
     {
         for (int i = 0; i < d.Nodes.Count; i++)
-            if (d.Nodes.Number[i] == number) return Loc.TOr("nodeshort." + Short(d.Nodes.Id[i]), Node(d.Nodes.Id[i]));
+            if (d.Nodes.Number[i] == number) return Loc.Has("nodeshort." + Short(d.Nodes.Id[i])) ? Loc.T("nodeshort." + Short(d.Nodes.Id[i])) : Mod(d.Nodes.Id[i])?.Short ?? Node(d.Nodes.Id[i]);
         return "#" + number;
     }
 

@@ -14,8 +14,9 @@ namespace Singularity.Client.Spike;
 // The numbers all come from the session (FitInstitutes, FocusQuote, PathToGoal, SuggestQueues and the institute views); ScienceMapLogic only chooses what to show.
 public sealed partial class TechTree
 {
-    const float StripH = 184f, StripHead = 32f, StripCardW = 184f, StripCardH = 152f;
-    readonly PanelContainer _strip = new();
+    const float StripH = 184f, StripHead = 32f, StripCardW = 176f, StripCardH = 152f;
+    const int StripCardChars = 21;
+    readonly PanelContainer _strip = new() { ClipContents = true };
     readonly HBoxContainer _stripCards = new();
     readonly HBoxContainer _stripHead = new();
     bool _stripShown;
@@ -112,7 +113,8 @@ public sealed partial class TechTree
         if (pages > 1)
         {
             _stripHead.AddChild(Ui.Btn("◀", () => { _page = Math.Max(0, _page - 1); _stripKey = ""; }, 14, false, true));
-            _stripHead.AddChild(Ui.Lbl(Loc.T("sci.strip.page", _page + 1, pages), 14, Ui.Ink2));
+            var pr = ScienceMapLogic.PageRange(views.Length, _page);
+            _stripHead.AddChild(Ui.Lbl(Loc.T("sci.strip.page", pr.From, pr.To, pr.Total), 14, Ui.Ink2));
             _stripHead.AddChild(Ui.Btn("▶", () => { _page = Math.Min(pages - 1, _page + 1); _stripKey = ""; }, 14, false, true));
         }
         var (first, count) = ScienceMapLogic.Page(views.Length, _page);
@@ -152,9 +154,10 @@ public sealed partial class TechTree
                 lines.Add(Loc.T("sci.strip.unavail"));
                 break;
         }
-        var b = Ui.Btn(string.Join("\n", lines), () => SelectInstitute(v.Slot), 14, false, true);
-        b.CustomMinimumSize = new Vector2(StripCardW, StripCardH);
-        b.TooltipText = Loc.T("sci.strip.tip." + (int)st.Kind);
+        // A card never grows past its slot: the text is cut to what fits 176 du, the full name is in the tooltip and in the inspector.
+        var b = Ui.Btn(string.Join("\n", lines.Select(l => ScienceMapLogic.FitText(l, StripCardChars))), () => SelectInstitute(v.Slot), 14, false, true);
+        b.CustomMinimumSize = new Vector2(StripCardW, StripCardH); b.ClipText = true;
+        b.TooltipText = lines[0] + "\n" + Loc.T("sci.strip.tip." + (int)st.Kind);
         if (st.Kind == SlotKind.Free) b.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Warn, Ui.Ink, 2, 8));
         else if (st.Kind == SlotKind.Unavailable) b.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Paper, Ui.Ink3, 1, 8));
         if (v.Slot == _selInst) b.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Hover, Ui.Ink, 3, 8));
@@ -164,6 +167,8 @@ public sealed partial class TechTree
 
     // ---- shot run hooks: what the live session put on screen, for the run-time assertions (frames alone do not prove the live path) ----
     public bool ShotHasModel => _state != null;
+    /// <summary>The strip stays inside the map column (it grew past it when a card had a long name and ran over the legend).</summary>
+    public bool ShotStripFits => _strip.Position.X + _strip.Size.X <= Area.End.X + 1f && _strip.GetCombinedMinimumSize().X <= _strip.Size.X + 1f;
     public int ShotActor => _actor;
     public bool ShotSlotsUi => SlotsUi && _strip.Visible;
     public int ShotStripCards => _stripCards.GetChildCount();
@@ -248,7 +253,7 @@ public sealed partial class TechTree
     }
 
     static string Mo(int m) => Loc.T("sci.months", m);
-    static string Units(double v) => Loc.T("sci.units", Loc.N(v, 0));
+    static string Units(double v) => Loc.T("sci.units", Loc.N(v, ScienceMapLogic.PriceDecimals(v)));
 
     void BuildNodeCard(HostSnapshot s, ScienceSnap sci, ImmutableArray<InstituteView> views)
     {

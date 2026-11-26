@@ -463,8 +463,8 @@ refusal.BuildRefused,the institute cannot be built now,институт сейч
 refusal.PriorityNotAvailable,the institute is not built,институт не построен
 cmd.sci,research order,заказ исследований
 sci.hint,Pick a node on the map or an institute in the strip below.,Выберите узел на карте или институт в полосе внизу.
-sci.strip.head,Institutes: {0} of {1} · free: {2},Институты: {0} из {1} · свободно: {2}
-sci.strip.page,{0}–{1},{0} из {1}
+sci.strip.head,Built {0} of {1} institutes · free {2},Построено {0} из {1} институтов · свободно {2}
+sci.strip.page,{0}–{1} of {2},{0}–{1} из {2}
 sci.strip.name,I{0} · {1},И{0} · {1}
 sci.strip.progress,{0} / {1} mo. (left {2} mo.),{0} / {1} мес. (ост. {2} мес.)
 sci.strip.queue,Queue {0} / {1},Очередь {0} / {1}

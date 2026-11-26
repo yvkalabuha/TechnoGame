@@ -62,6 +62,19 @@ public static class ScienceMapLogic
         return new StripSlot(v.Slot, SlotKind.Unavailable, v.Id, 0, 0, 0, 0, 0, 0, 0);
     }
 
+    /// <summary>Decimals for a money figure: the prices of the model are 0.3…8 units early on, so whole numbers read «0 units» (the first frame showed it).</summary>
+    public static int PriceDecimals(double v) => v >= 100 ? 0 : v >= 10 ? 1 : 2;
+
+    /// <summary>The text cut to <paramref name="maxChars"/> with an ellipsis, so a card never grows wider than its slot.</summary>
+    public static string FitText(string s, int maxChars) => s.Length <= maxChars ? s : maxChars <= 1 ? "…" : s[..(maxChars - 1)].TrimEnd() + "…";
+
+    /// <summary>The cards of a page as a range for the label «1–6 of 7» (one-based, inclusive).</summary>
+    public static (int From, int To, int Total) PageRange(int total, int page)
+    {
+        var (first, count) = Page(total, page);
+        return (count == 0 ? 0 : first + 1, first + count, total);
+    }
+
     /// <summary>The window of cards of a page: the strip shows six, the rest is paged, never squeezed.</summary>
     public static (int First, int Count) Page(int total, int page)
     {
