@@ -51,9 +51,11 @@ public class TwoWorldsOnOnePoolTests
     // Re-recorded in TASK-0182: schema v15, new column pol.flt.gFront (the G_front a fleet sale was priced at); the old columns are unchanged (projection tests), so only the new column changes these digests.
     // Re-recorded in TASK-0188 (#575): 57 new nodes 100-156 (9 new processes) change every trajectory on the current data; explanation in the task file.
     // Re-recorded once in the golden batch of TASK-0187 (merged state): slot model on by default + 57 new nodes (#575) + directions and research_speed effects in the hashes + FRA starts with 2 institutes (CEA, 1945-10) + the AI reads the air power index from a column (review fixes).
+    // Re-recorded once in TASK-0193: 55 new nodes 160-214 (1990-2030) and 3 new processes move every trajectory; explanation in the task file.
+    // Re-recorded once in TASK-0199 (#589): schema columns inst.surplus and inst.surplus_built (slot model, all zero before 1990, so the old columns are unchanged: EraPriceSurplusTests.TheWorldBefore1990...); the era price and the AI surplus rule act only from 1990.
     private static readonly Dictionary<ulong, string> Pinned = new()
     {
-        [1] = "1bd32e65f96ebe61720907c8a728cd0decfac30b5013ce16d50a2700f0885dba", [2] = "8e589a181785492f8b2660d86c8ab8b37ac2655a7743926d67d8e95d0ee3f862", [3] = "7977c7489bb034812e954839d306f6ea289c12053aaec2b29f3f527d63131d75", [4] = "21e235b68644ef91742c2c6a5262e401b60c560f9d404de01112c0329d1d1e33", [5] = "de1ac23d5980c3999cf1853b67acee473aa9de137f55b9a3d6d4d085ab4cdfe2", [7] = "e1468dadd40b3c702cd5fc4d3a675043ddf5dfb31e457b27b93dddf78fcc7477",
+        [1] = "0900524c09a46e57e4a90921e0ed4e5864dcc08cfa870328ab13df474daf9fb9", [2] = "ae1bc3b2bf9f89cd30fb17be789d7f094179780cc3aa424d188190aa3eb33c51", [3] = "6e90f1cf42bf6cf06a69b935407712b775e32c8ae8db3466948227c39132bf4b", [4] = "4bc4187a26976a6dc6ab5d9b1c29ac574ed632a5545774ed66b95add7ebc6087", [5] = "bcc0036736750cf147675d2cf69353ac582df5bfaa0bafb1883096bb628ae55f", [7] = "b26c9a32b6529d7c6a5308359c51305248309a86748d3d28e412e85c000c7825",
     };
 
     private static void AssertPinned(ulong seed, string[] actual, string what)
