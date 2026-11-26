@@ -231,6 +231,32 @@ type Singularity.Session.FreeNoticeThrottle [sealed class]
   ctor(System.Int64 minRealMilliseconds)
   field DefaultMinMilliseconds : System.Int64 = 25000 static
   method ShouldPause(System.Int64 noticeMonth, System.Int64 realMilliseconds) : System.Boolean
+type Singularity.Session.GoalStage [enum]
+  field Dominance : Singularity.Session.GoalStage = 3 static
+  field None : Singularity.Session.GoalStage = 0 static
+  field Parity : Singularity.Session.GoalStage = 1 static
+  field Superiority : Singularity.Session.GoalStage = 2 static
+  field value__ : System.Int32
+type Singularity.Session.GoalView [sealed class]
+  ctor(Singularity.Kernel.Fx6 Ratio, Singularity.Session.GoalStage Stage, System.Int32 HeldMonths, Singularity.Session.GoalStage Previous, System.Int64 ChangeMonth, Singularity.Session.GoalStage Achieved, System.Int32 Rival, System.Boolean Estimated, System.Boolean RivalKnown, Singularity.Kernel.Fx6 RatioLow, Singularity.Kernel.Fx6 RatioHigh, Singularity.Kernel.Fx6 Confidence)
+  method <Clone>$() : Singularity.Session.GoalView
+  method Deconstruct(Singularity.Kernel.Fx6& Ratio, Singularity.Session.GoalStage& Stage, System.Int32& HeldMonths, Singularity.Session.GoalStage& Previous, System.Int64& ChangeMonth, Singularity.Session.GoalStage& Achieved, System.Int32& Rival, System.Boolean& Estimated, System.Boolean& RivalKnown, Singularity.Kernel.Fx6& RatioLow, Singularity.Kernel.Fx6& RatioHigh, Singularity.Kernel.Fx6& Confidence) : System.Void
+  method Equals(Singularity.Session.GoalView? other) : System.Boolean
+  method Equals(System.Object? obj) : System.Boolean
+  method GetHashCode() : System.Int32
+  method ToString() : System.String
+  prop Achieved : Singularity.Session.GoalStage { get; init; }
+  prop ChangeMonth : System.Int64 { get; init; }
+  prop Confidence : Singularity.Kernel.Fx6 { get; init; }
+  prop Estimated : System.Boolean { get; init; }
+  prop HeldMonths : System.Int32 { get; init; }
+  prop Previous : Singularity.Session.GoalStage { get; init; }
+  prop Ratio : Singularity.Kernel.Fx6 { get; init; }
+  prop RatioHigh : Singularity.Kernel.Fx6 { get; init; }
+  prop RatioLow : Singularity.Kernel.Fx6 { get; init; }
+  prop Rival : System.Int32 { get; init; }
+  prop RivalKnown : System.Boolean { get; init; }
+  prop Stage : Singularity.Session.GoalStage { get; init; }
 type Singularity.Session.GridCell [struct]
   ctor(Singularity.Session.GridStep KCatch, Singularity.Session.GridStep KDiff, Singularity.Session.GridStep HMax)
   method Deconstruct(Singularity.Session.GridStep& KCatch, Singularity.Session.GridStep& KDiff, Singularity.Session.GridStep& HMax) : System.Void
@@ -765,9 +791,9 @@ type Singularity.Session.SliceViewMode [enum]
   field Full : Singularity.Session.SliceViewMode = 0 static
   field value__ : System.Int32
 type Singularity.Session.SlotScienceView [sealed class]
-  ctor(System.Int32 InstituteCount, System.Int32 FreeInstituteCount, Singularity.Kernel.Fx6 Coverage, Singularity.Kernel.Fx6 ReturnedToBudget, Singularity.Kernel.Fx6 Mpi, Singularity.Kernel.Fx6 MpiRatio, Singularity.Kernel.Fx6 SpeedCap, System.Int64 FreeNoticeMonth, System.Int32 QueueLength)
+  ctor(System.Int32 InstituteCount, System.Int32 FreeInstituteCount, Singularity.Kernel.Fx6 Coverage, Singularity.Kernel.Fx6 ReturnedToBudget, Singularity.Kernel.Fx6 Mpi, Singularity.Kernel.Fx6 MpiRatio, Singularity.Kernel.Fx6 SpeedCap, System.Int64 FreeNoticeMonth, System.Int32 QueueLength, Singularity.Session.GoalView? Goal)
   method <Clone>$() : Singularity.Session.SlotScienceView
-  method Deconstruct(System.Int32& InstituteCount, System.Int32& FreeInstituteCount, Singularity.Kernel.Fx6& Coverage, Singularity.Kernel.Fx6& ReturnedToBudget, Singularity.Kernel.Fx6& Mpi, Singularity.Kernel.Fx6& MpiRatio, Singularity.Kernel.Fx6& SpeedCap, System.Int64& FreeNoticeMonth, System.Int32& QueueLength) : System.Void
+  method Deconstruct(System.Int32& InstituteCount, System.Int32& FreeInstituteCount, Singularity.Kernel.Fx6& Coverage, Singularity.Kernel.Fx6& ReturnedToBudget, Singularity.Kernel.Fx6& Mpi, Singularity.Kernel.Fx6& MpiRatio, Singularity.Kernel.Fx6& SpeedCap, System.Int64& FreeNoticeMonth, System.Int32& QueueLength, Singularity.Session.GoalView&? Goal) : System.Void
   method Equals(Singularity.Session.SlotScienceView? other) : System.Boolean
   method Equals(System.Object? obj) : System.Boolean
   method GetHashCode() : System.Int32
@@ -775,6 +801,7 @@ type Singularity.Session.SlotScienceView [sealed class]
   prop Coverage : Singularity.Kernel.Fx6 { get; init; }
   prop FreeInstituteCount : System.Int32 { get; init; }
   prop FreeNoticeMonth : System.Int64 { get; init; }
+  prop Goal : Singularity.Session.GoalView? { get; init; }
   prop InstituteCount : System.Int32 { get; init; }
   prop Mpi : Singularity.Kernel.Fx6 { get; init; }
   prop MpiRatio : Singularity.Kernel.Fx6 { get; init; }

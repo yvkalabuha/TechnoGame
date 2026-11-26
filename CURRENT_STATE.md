@@ -1,6 +1,7 @@
 # CURRENT STATE
 
 ## Сводка
+- **2026-11-26:** новая модель науки влита (поезд f12684f): один институт — одна тема, очередь 5, ускорение за деньги, 13 направлений с уровнями, опыт и новые направления, ИИ по пути к самолёту, воздушная мощь каждый месяц (#561–#578); все рычаги волны 1 по умолчанию (TASK-0171); 57 новых тем (TASK-0188). Замер: первые G2/G3/G4 ≈ 1954/1959/1969, простоя до 1990 нет. Влиты: Монголия, рельеф, 3D G1–G6 (Gemini), pace_check, Gemini через подписку (agy, #578 — Gemini ведущий арт-директор), проверка фактов через DeepSeek (#577), CI Windows/macOS раз в сутки. Идут: экран карты технологий этап 1 (TASK-0192, кадры r1 сняты, правки), дерево 1990–2030 (TASK-0193, 55 тем + поздние предпосылки). Долг: DEBT-0108…0115. Вопросы в очереди: A17 (Тибет/Тайвань/Гданьск), A19 (излишек денег науки после 1990), A20 (стиль карты по Gemini).
 - **2026-11-25 (5):** ядро волны рычагов 1 влито целиком: разведка (0160), советник (0153), институты (0151, 0174, 0175; P-7 PASS — 0173), K0 и таблицы Kernel (0162, 0165); Session API v26. Окна рычагов в клиенте (0156 части 1–2) ждут кадров. Включение механик по умолчанию (0171) остановлено: институты сдвигают калибровку 1945–1977 (A16). 3D делает Gemini (#544), набор частей G4 готов.
 - **Фаза: M-play: вердикт партии 2026-11-24 — решений у игрока нет (#470). Идёт волна рычагов 1 (одна сборка для партии, #474, #497) и М1 параллельно (#504, ADR-0027…0029). Режим работы /autopilot (#529).**
   - Срез считает до декабря 2030 (TASK-0121). Поезд 2 влит 2026-11-24 (88fa41b): 99 узлов знаний, G5/G6 с промежуточными ступенями (#457), цена опережения k 0,02 / 2 / 10 (#458, #465), освоение производства (#452), старение парка (#431). Колбы науки и сплава в живой партии (TASK-0119). Правила бюджета измерены (TASK-0122, TASK-0123; `docs/simulation/budget-rule-measurement.md`): вариант А не проходит допуски 1945–1977, Б1 и Б2 проходят и не различаются сверх шума. Записки: бюджеты ред. 3, парк без замены ред. 3 (#430, #431); **владелец правила ещё не утверждал**.
@@ -24,9 +25,10 @@
 - TASK-0166 [IN_PROGRESS] M1: verify 1945 owners of 379 regions against sources (T-M1-10) (research-scientist)
 - TASK-0167 [IN_PROGRESS] Globe colours by political-map traditions (#527): fixed tones for great powers, colony = metropolis tint (developer)
 - TASK-0192 [IN_PROGRESS] Tech map stage 1: node choice card, institute strip, queue, path to goal — Gemini design, then client (#561, #578) (developer)
+- TASK-0193 [IN_PROGRESS] Research + data: knowledge tree 1990-2030 (avionics, stealth, composites, computing, space, missiles) so leaders' institutes do not idle after 1990 (research-scientist)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
-- TASK-0193 [APPROVED] Research + data: knowledge tree 1990-2030 (avionics, stealth, composites, computing, space, missiles) so leaders' institutes do not idle after 1990 (research-scientist)
+- TASK-0194 [APPROVED] Air power goal (#565): Session goal state parity/superiority/dominance and a header indicator in the client (developer)
 <!-- registry:active:end -->
 
 ## Блокеры

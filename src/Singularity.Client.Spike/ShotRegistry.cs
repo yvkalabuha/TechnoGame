@@ -14,7 +14,7 @@ public static class ShotRegistry
     public static readonly (string Id, string[] Bases)[] Groups =
     {
         ("menus_areas", new[] { "menu_ingame", "main_menu", "credits", "credits_end", "new_game_empty", "new_game_selected", "settings_video", "settings_sound", "settings_general", "settings_rollback", "alert_tint5", "area_finance", "area_forces", "area_science", "area_production" }),
-        ("tech_s1", new[] { "tech_s1_overview", "tech_s1_card", "tech_s1_card_disabled", "tech_s1_queue", "tech_s1_path", "tech_s1_plan", "tech_s1_confirm60", "tech_s1_notice" }),
+        ("tech_s1", new[] { "tech_s1_overview", "tech_s1_card", "tech_s1_card_disabled", "tech_s1_queue", "tech_s1_path", "tech_s1_plan", "tech_s1_confirm60", "tech_s1_notice", "tech_s1_header" }),
         ("goal_statement", new[] { "tech_tree_b" }),
         ("icons_all", new[] { "tree_zoom_icons_all" }),
         ("captions", new[] { "tree_caption_turbine", "tree_caption_jet_test", "tree_caption_frontier" }),

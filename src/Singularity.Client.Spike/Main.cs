@@ -1074,6 +1074,11 @@ public sealed partial class Main : Node3D
                     var vw = _host.Snap.View.Actors[_player].Institutes; int freeN = ScienceMapLogic.FreeCount(vw);
                     SciPass($"strip shows {cards} of {inst} institutes, fits the map column and clears the legend and the stamp; {freeN} free by the one view the cards, the header and the banner read");
                     _tree.Select(-1); SaveShot($"tech_s1_overview{sfx}.png", null, true);
+                    // The top bar with the air power goal (TASK-0194): the label must be there, with its number and step word, on the live session of the player.
+                    string goalText = _signal.ShotGoalText;
+                    if (string.IsNullOrEmpty(goalText) || !goalText.Contains(Loc.T("goal.label"))) { SciFail($"the air power goal label is missing in the top bar ('{goalText}')"); return; }
+                    SciPass($"top bar goal label '{goalText}'");
+                    SaveShot($"tech_s1_header{sfx}.png", new Rect2I(0, 0, DisplayServer.WindowGetSize().X, (int)(56 * PxPerDu())), true);
                     sciRow = _tree.ShotRowByState(1); if (sciRow < 0) { SciFail("no frontier node"); return; }
                     _tree.Select(sciRow);
                 });

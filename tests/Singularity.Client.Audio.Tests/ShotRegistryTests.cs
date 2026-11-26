@@ -42,7 +42,7 @@ public class ShotRegistryTests
     {
         var only = new ShotFilter("tech_s1_*");
         var inSource = Regex.Matches(MainSource(), "Shot\\(\\$\"(tech_s1_[a-z0-9_]+)\\{sfx\\}\\.png\"").Select(m => m.Groups[1].Value).Distinct().ToArray();
-        Assert.Equal(8, inSource.Length);
+        Assert.Equal(9, inSource.Length);
         Assert.Equal(inSource.OrderBy(x => x), ShotRegistry.Group("tech_s1").OrderBy(x => x));
         foreach (string name in inSource)
         {
