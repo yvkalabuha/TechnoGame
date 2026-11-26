@@ -1065,12 +1065,14 @@ public sealed partial class Main : Node3D
                 SQ(1.2, () =>
                 {
                     if (MenuOpen || _mainMenu.Visible) { SciFail($"a menu sheet is open over the tech map (new game {_newGame.Visible}, settings {_settings.Visible}, credits {_credits.Visible}, main menu {_mainMenu.Visible})"); return; }
-                    if (!_tree.ShotHasModel) { SciFail($"the tree has no model: shown actor {_tree.ShotActor}, player {_player}, snapshot why actor {_host.Snap.WhyActor}, nodes of the player in the view present {_host.Snap.View.Actors[_player].Nodes.IsPresent}, tree visible {_tree.Visible}"); return; }
+                    if (!_tree.ShotHasModel) { SciFail($"the tree has no model: shown actor {_tree.ShotActor}, player {_player}, snapshot why actor {_host.Snap.WhyActor}, nodes of the shown actor in the view present {_tree.ShotNodesPresent}, tree visible {_tree.Visible}"); return; }
                     if (!_tree.ShotSlotsUi) { SciFail("the institute strip is not shown: the player has no slot science in the live view"); return; }
                     int inst = _host.Snap.View.Actors[_player].Institutes.Length, cards = _tree.ShotStripCards;
                     if (cards != Math.Min(6, inst)) { SciFail($"the strip shows {cards} cards for {inst} institutes"); return; }
                     if (!_tree.ShotStripFits) { SciFail("the institute strip is wider than the map column"); return; }
-                    SciPass($"strip shows {cards} of {inst} institutes and fits the map column");
+                    string lay = _tree.ShotLayoutOverlap(); if (lay != null) { SciFail(lay); return; }
+                    var vw = _host.Snap.View.Actors[_player].Institutes; int freeN = ScienceMapLogic.FreeCount(vw);
+                    SciPass($"strip shows {cards} of {inst} institutes, fits the map column and clears the legend and the stamp; {freeN} free by the one view the cards, the header and the banner read");
                     _tree.Select(-1); SaveShot($"tech_s1_overview{sfx}.png", null, true);
                     sciRow = _tree.ShotRowByState(1); if (sciRow < 0) { SciFail("no frontier node"); return; }
                     _tree.Select(sciRow);

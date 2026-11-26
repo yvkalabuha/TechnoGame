@@ -106,7 +106,7 @@ public sealed partial class TechTree
         foreach (var c in _stripHead.GetChildren()) { _stripHead.RemoveChild(c); c.QueueFree(); }
         foreach (var c in _stripCards.GetChildren()) { _stripCards.RemoveChild(c); c.QueueFree(); }
         int standing = views.Count(v => v.Standing);
-        var head = Ui.Lbl(Loc.T("sci.strip.head", standing, views.Length, slots.FreeInstituteCount), 14, Ui.Ink, FontKind.Draft);
+        var head = Ui.Lbl(Loc.T("sci.strip.head", standing, views.Length, ScienceMapLogic.FreeCount(views)), 14, Ui.Ink, FontKind.Draft);
         head.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _stripHead.AddChild(head);
         int pages = ScienceMapLogic.PageCount(views.Length);
@@ -158,7 +158,7 @@ public sealed partial class TechTree
         var b = Ui.Btn(string.Join("\n", lines.Select(l => ScienceMapLogic.FitText(l, StripCardChars))), () => SelectInstitute(v.Slot), 14, false, true);
         b.CustomMinimumSize = new Vector2(StripCardW, StripCardH); b.ClipText = true;
         b.TooltipText = lines[0] + "\n" + Loc.T("sci.strip.tip." + (int)st.Kind);
-        if (st.Kind == SlotKind.Free) b.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Warn, Ui.Ink, 2, 8));
+        if (st.Kind == SlotKind.Free) b.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Warn, Ui.Ink, 3, 8));   // a heavier frame as well as the amber: not colour alone (A5)
         else if (st.Kind == SlotKind.Unavailable) b.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Paper, Ui.Ink3, 1, 8));
         if (v.Slot == _selInst) b.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Hover, Ui.Ink, 3, 8));
         b.AddThemeStyleboxOverride("focus", Ui.FocusBox());
@@ -170,6 +170,24 @@ public sealed partial class TechTree
     /// <summary>The strip stays inside the map column (it grew past it when a card had a long name and ran over the legend).</summary>
     public bool ShotStripFits => _strip.Position.X + _strip.Size.X <= Area.End.X + 1f && _strip.GetCombinedMinimumSize().X <= _strip.Size.X + 1f;
     public int ShotActor => _actor;
+    public bool ShotNodesPresent
+    {
+        get
+        {
+            if (_host.Snap == null || _actor < 0) return false;
+            var shown = _host.Snap.View.Actors[_actor];
+            return shown.Nodes.IsPresent;
+        }
+    }
+    /// <summary>The strip stays clear of the legend sheet and the stamp (spec: reserved zones); null when it does, else what it touches.</summary>
+    public string ShotLayoutOverlap()
+    {
+        var strip = new Rect2(_strip.Position, _strip.Size);
+        if (LegendOpen && strip.Intersects(LegendSheet)) return $"the strip {strip} covers the legend sheet {LegendSheet}";
+        if (strip.Grow(12f).Intersects(StampRect)) return $"the strip {strip} is closer than 12 du to the stamp {StampRect}";
+        if (LegendOpen && LegendSheet.End.Y > Size.Y - 6f) return "the legend sheet leaves the window";
+        return null;
+    }
     public bool ShotSlotsUi => SlotsUi && _strip.Visible;
     public int ShotStripCards => _stripCards.GetChildCount();
     public bool ShotAssignEnabled => _shotAssignEnabled;
@@ -227,7 +245,7 @@ public sealed partial class TechTree
         _shotConfirm = false; _shotAssignEnabled = false; _shotReason = null; _shotQueueRows = -1;
         var sci = s.Science;
         var views = s.View.Actors[_actor].Institutes;
-        if (_freeNotice)
+        if (ScienceMapLogic.NoticeVisible(_freeNotice, views))
         {
             _inset.AddChild(Ui.MarkedRow(Ui.Warn, Ui.Wrap(Loc.T("sci.notice"), 16, Ui.Ink)));
             _inset.AddChild(Act("sci.notice.ok", () => { _freeNotice = false; _insetDirty = true; }));
@@ -253,7 +271,12 @@ public sealed partial class TechTree
     }
 
     static string Mo(int m) => Loc.T("sci.months", m);
-    static string Units(double v) => Loc.T("sci.units", Loc.N(v, ScienceMapLogic.PriceDecimals(v)));
+    // Money like the budget windows: millions of 1990 dollars (billions from 1000), amounts in index units converted by the session's factor (O-106).
+    static string Units(double index) => Money(ScienceMapLogic.Millions(index));
+    static string Money(double millions) => ScienceMapLogic.InBillions(millions)
+        ? Loc.T("sci.money.bn", Loc.N(millions / 1000, ScienceMapLogic.PriceDecimals(millions / 1000)))
+        : Loc.T("sci.money.m", Loc.N(millions, ScienceMapLogic.PriceDecimals(millions)));
+    static string Rate(double indexPerMonth) => Loc.T("sci.money.rate", Money(ScienceMapLogic.Millions(indexPerMonth)));
 
     void BuildNodeCard(HostSnapshot s, ScienceSnap sci, ImmutableArray<InstituteView> views)
     {
@@ -277,7 +300,7 @@ public sealed partial class TechTree
         else
         {
             var q = sci.Focus[sci.Fit.ToList().FindIndex(f => f.Slot == quoteSlot)];
-            _inset.AddChild(Ui.Wrap(Loc.T("sci.numbers", Units(q[0].Price.ToDouble()), Mo(rows[0].Months)) + (mil == null ? "" : " · " + Loc.T("sci.mil", Loc.T(mil))), 16, Ui.Ink));
+            _inset.AddChild(Ui.Wrap(Loc.T("sci.numbers", Units(q[0].Price.ToDouble()), Rate(rows[0].Flow), Mo(rows[0].Months)) + (mil == null ? "" : " · " + Loc.T("sci.mil", Loc.T(mil))), 16, Ui.Ink));
         }
         // «Research in an institute»
         int missing = 0;
@@ -316,7 +339,7 @@ public sealed partial class TechTree
             int active = heldBy >= 0 && views[heldBy].Active == num ? heldBy : -1;
             foreach (var r in rows)
             {
-                string t = Loc.T("sci.focus." + r.Level) + ": " + Mo(r.Months) + (r.Level > 0 ? " · +" + Units(r.Extra) : "");
+                string t = Loc.T("sci.focus." + r.Level) + ": " + Mo(r.Months) + (r.Level > 0 ? " · +" + Units(r.Extra) + " · " + Rate(r.Flow) : " · " + Rate(r.Flow));
                 int lvl = r.Level;
                 bool on = active >= 0 && views[active].FocusLevel == r.Level;
                 _inset.AddChild(Act((on ? "● " : "○ ") + t, () => Send(new SetFocus(Player, active, lvl, _fromReserve)), active >= 0 && !on));
@@ -421,6 +444,7 @@ public sealed partial class TechTree
             row.AddChild(lab);
             var up = Act("sci.up", () => { var n = ScienceMapLogic.Move(q, idx, -1); if (n != null) Send(new ReorderQueue(Player, v.Slot, [.. n])); }, k > 0);
             var dn = Act("sci.down", () => { var n = ScienceMapLogic.Move(q, idx, 1); if (n != null) Send(new ReorderQueue(Player, v.Slot, [.. n])); }, k < q.Length - 1);
+            up.Visible = k > 0; dn.Visible = k < q.Length - 1;   // the first row has nothing above it, the last nothing below
             var rm = Act("sci.remove", () => Send(new Unassign(Player, v.Slot, node)));
             foreach (var kb in new Control[] { up, dn, rm }) AltMove(kb, () => { var n = ScienceMapLogic.Move(q, idx, -1); if (n != null) Send(new ReorderQueue(Player, v.Slot, [.. n])); }, () => { var n = ScienceMapLogic.Move(q, idx, 1); if (n != null) Send(new ReorderQueue(Player, v.Slot, [.. n])); });
             row.AddChild(up); row.AddChild(dn); row.AddChild(rm);

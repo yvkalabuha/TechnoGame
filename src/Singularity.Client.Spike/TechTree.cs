@@ -37,7 +37,7 @@ public sealed partial class TechTree : Control
     bool _modelDirty = true, _insetDirty = true;
     SliceView _lastView; CmdResult _lastCmd; long _drawnTick = -1; CivilDate _date;
     int _selected = -1;                              // node row
-    int _lastSciNode;
+    int _lastSciNode; long _sciSig;
     St[] _state; bool[] _route; int _root = -1, _goal = -1;
     List<int> _path = new();                         // root -> goal chain (route line)
     NodeView[] _nv; int[] _depth;
@@ -218,6 +218,12 @@ public sealed partial class TechTree : Control
             _modelDirty = false; _lastView = s.View;
             Rebuild(s);
             _insetDirty = true; _drawnTick = -1;
+        }
+        if (SlotsUi)
+        {
+            // The strip, the card table, the queue panel and the banner all read this one view: when anything they show changes, they are rebuilt together.
+            long sig = ScienceMapLogic.Signature(s.View.Actors[_actor].Institutes);
+            if (sig != _sciSig) { _sciSig = sig; _insetDirty = true; _stripKey = ""; }
         }
         UpdateStrip(s);
         if (_state != null) SyncPathRows(s);

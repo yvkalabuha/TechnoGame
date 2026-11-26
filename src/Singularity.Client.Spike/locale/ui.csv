@@ -148,7 +148,7 @@ ntype.5,product,изделие
 state.known,known,известно
 state.unknown,unknown,неизвестно
 state.licence,by licence,по лицензии
-state.frontier,frontier,фронтир
+state.frontier,can be opened,можно открыть
 state.unavail,unavailable,недоступно
 legend.b,"Squares: filled = known, outline = frontier, dot = unavailable   (generations 0–4)   ┃ blue: the longest chain","Квадраты: закрашен — известно, контур — фронтир, точка — недоступно   (поколения 0–4)   ┃ синий — самая длинная цепочка"
 stmt.title,GOAL STATEMENT,ВЕДОМОСТЬ ЦЕЛИ
@@ -483,7 +483,6 @@ sci.focus.head,FOCUS (paid acceleration),ФОКУС (платное ускоре
 sci.focus.when,The focus is bought when an institute works on the node.,"Фокус покупается, когда институт ведёт этот узел."
 sci.reserve,From the reserve,Из резерва
 sci.months,{0} mo.,{0} мес.
-sci.units,{0} units,{0} ед.
 sci.notice,An institute is free: give it a node.,Институт свободен: назначьте ему тему.
 sci.notice.ok,Got it,Понятно
 sci.confirm,The money will cover less than 60 % of what the institutes ask. Start anyway?,Денег хватит меньше чем на 60 % от заявленного институтами. Начать всё равно?
@@ -493,7 +492,7 @@ sci.main,main,осн.
 sci.wait,Waiting for the figures…,Ждём расчёт…
 sci.known,Known already.,Уже освоено.
 sci.nodata,No figures: no institute is built.,Нет данных: нет построенного института.
-sci.numbers,Price: {0} · Time: ≈ {1},Цена: {0} · Срок: ≈ {1}
+sci.numbers,Price: {0} ({1}) · Time: ≈ {2},Цена: {0} ({1}) · Срок: ≈ {2}
 sci.mil,Military value: {0},Военная ценность: {0}
 mil.direct,direct,прямая
 mil.prep,preparation,подготовка
@@ -565,3 +564,8 @@ sci.cmp.same.price,the same price,цена одинаковая
 sci.cmp.same.time,the same time,срок одинаковый
 sci.cmp.swap,Swap A and B,Поменять местами
 sci.cmp.close,Close the comparison,Закрыть сравнение
+sci.money.m,"$"{0} M (1990 prices)
+sci.money.m,${0} M,${0} млн
+sci.money.bn,${0} bn,${0} млрд
+sci.money.rate,{0}/mo.,{0}/мес.
+sci.money.tip,"Constant 1990 US dollars: inflation removed, amounts of different years compare.","Постоянные доллары 1990 года: инфляция убрана, суммы разных лет сравнимы."

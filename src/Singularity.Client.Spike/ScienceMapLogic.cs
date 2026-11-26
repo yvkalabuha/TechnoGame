@@ -26,7 +26,7 @@ public enum AssignWhy { None, Known, NoInstitute, NotInFrontier, AlreadyAssigned
 public readonly record struct AssignState(AssignWhy Why, int Arg = 0) { public bool Enabled => Why == AssignWhy.None; }
 
 /// <summary>A row of the focus selector: level, months and the extra price over level 0, as the session quotes them.</summary>
-public readonly record struct FocusRow(int Level, int Months, double Extra);
+public readonly record struct FocusRow(int Level, int Months, double Extra, double Flow);
 
 /// <summary>Pure rules of the tech map stage 1 (TASK-0192): no Godot, no simulation maths; the session gives the numbers, this only chooses what to show and how.</summary>
 public static class ScienceMapLogic
@@ -62,8 +62,42 @@ public static class ScienceMapLogic
         return new StripSlot(v.Slot, SlotKind.Unavailable, v.Id, 0, 0, 0, 0, 0, 0, 0);
     }
 
+    /// <summary>Institutes standing with no node to work on: the one count the strip header, the cards and the banner all use (never the separate counter of the view).</summary>
+    public static int FreeCount(ImmutableArray<InstituteView> views)
+    {
+        int n = 0;
+        foreach (var v in views) if (v.Standing && v.Active == 0) n++;
+        return n;
+    }
+
+    /// <summary>The «an institute is free» banner shows only while an institute is free in the same view the strip shows (it stayed on with «free: 0»).</summary>
+    public static bool NoticeVisible(bool flagged, ImmutableArray<InstituteView> views) => flagged && FreeCount(views) > 0;
+
+    /// <summary>A number that changes whenever anything the strip, the card table or the queue panel shows changes (FNV-1a over the fields); equal views give equal numbers. Used to rebuild them together, from one view.</summary>
+    public static long Signature(ImmutableArray<InstituteView> views)
+    {
+        unchecked
+        {
+            long h = (long)0xcbf29ce484222325;
+            void Add(long x) { h = (h ^ x) * 0x100000001b3; }
+            foreach (var v in views)
+            {
+                Add(v.Slot); Add(v.Standing ? 1 : 0); Add(v.Active); Add(v.FocusLevel); Add(v.BuildStart); Add(v.BuildMonths); Add(v.MonthsLeft.Raw); Add(v.ActiveProgress.Raw);
+                if (!v.Queue.IsDefault) foreach (int q in v.Queue) Add(q);
+                Add(-1);
+            }
+            return h;
+        }
+    }
+
     /// <summary>Decimals for a money figure: the prices of the model are 0.3…8 units early on, so whole numbers read «0 units» (the first frame showed it).</summary>
     public static int PriceDecimals(double v) => v >= 100 ? 0 : v >= 10 ? 1 : 2;
+
+    /// <summary>Millions of 1990 dollars of an amount in index units, by the factor the session publishes (<see cref="MoneyDisplay"/>).</summary>
+    public static double Millions(double index) => index * MoneyDisplay.UsdMillion1990PerIndex.ToDouble();
+
+    /// <summary>Whether an amount of millions reads in billions (1000 and over).</summary>
+    public static bool InBillions(double millions) => millions >= 1000;
 
     /// <summary>The text cut to <paramref name="maxChars"/> with an ellipsis, so a card never grows wider than its slot.</summary>
     public static string FitText(string s, int maxChars) => s.Length <= maxChars ? s : maxChars <= 1 ? "…" : s[..(maxChars - 1)].TrimEnd() + "…";
@@ -135,7 +169,7 @@ public static class ScienceMapLogic
         if (quote.IsDefaultOrEmpty) return Array.Empty<FocusRow>();
         var rows = new FocusRow[quote.Length];
         for (int i = 0; i < rows.Length; i++)
-            rows[i] = new FocusRow(quote[i].Level, Ceil(quote[i].Months), i == 0 ? 0 : (quote[i].Price - quote[0].Price).ToDouble());
+            rows[i] = new FocusRow(quote[i].Level, Ceil(quote[i].Months), i == 0 ? 0 : (quote[i].Price - quote[0].Price).ToDouble(), quote[i].FlowPerMonth.ToDouble());
         return rows;
     }
 

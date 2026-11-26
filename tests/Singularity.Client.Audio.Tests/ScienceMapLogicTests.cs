@@ -166,4 +166,37 @@ public class ScienceMapLogicTests
         Assert.Equal((7, 7, 7), ScienceMapLogic.PageRange(7, 1));
         Assert.Equal((0, 0, 0), ScienceMapLogic.PageRange(0, 0));
     }
+
+    [Fact]
+    public void Millions_UseTheFactorTheSessionPublishes()
+    {
+        Assert.Equal(Singularity.Session.MoneyDisplay.UsdMillion1990PerIndex.ToDouble() * 0.38, ScienceMapLogic.Millions(0.38), 6);
+        Assert.False(ScienceMapLogic.InBillions(999.9));
+        Assert.True(ScienceMapLogic.InBillions(1000));
+    }
+
+    [Fact]
+    public void StripHeaderCardsAndBanner_ReadOneView_B4()
+    {
+        var views = ImmutableArray.Create(Inst(0), Inst(1, active: 5), Inst(2), Inst(3, false));
+        int free = ScienceMapLogic.FreeCount(views);
+        Assert.Equal(2, free);
+        Assert.Equal(free, views.Count(v => ScienceMapLogic.Strip(v, 0).Kind == SlotKind.Free));   // the header count is the count of free cards
+        Assert.True(ScienceMapLogic.NoticeVisible(true, views));
+        var allBusy = ImmutableArray.Create(Inst(0, active: 5), Inst(1, active: 6));
+        Assert.False(ScienceMapLogic.NoticeVisible(true, allBusy));   // «free: 0» never goes with the banner
+        Assert.False(ScienceMapLogic.NoticeVisible(false, views));
+    }
+
+    [Fact]
+    public void Signature_ChangesWithAnythingTheStripShows_AndOnlyThen()
+    {
+        var a = ImmutableArray.Create(Inst(0, active: 5, queue: [1, 2]), Inst(1));
+        var same = ImmutableArray.Create(Inst(0, active: 5, queue: [1, 2]), Inst(1));
+        Assert.Equal(ScienceMapLogic.Signature(a), ScienceMapLogic.Signature(same));
+        Assert.NotEqual(ScienceMapLogic.Signature(a), ScienceMapLogic.Signature([Inst(0, active: 5, queue: [2, 1]), Inst(1)]));
+        Assert.NotEqual(ScienceMapLogic.Signature(a), ScienceMapLogic.Signature([Inst(0, active: 5, queue: [1, 2]), Inst(1, active: 7)]));
+        Assert.NotEqual(ScienceMapLogic.Signature(a), ScienceMapLogic.Signature([Inst(0, active: 5, queue: [1, 2], focus: 1), Inst(1)]));
+        Assert.NotEqual(ScienceMapLogic.Signature(a), ScienceMapLogic.Signature([Inst(0, active: 5, queue: [1, 2], progress: 0.5, left: 4), Inst(1)]));
+    }
 }
