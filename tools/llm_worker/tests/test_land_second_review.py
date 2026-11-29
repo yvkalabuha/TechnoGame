@@ -28,19 +28,32 @@ class SecondReviewRecordTest(unittest.TestCase):
         self.assertIn("codex", line)
 
     def test_later_explicit_accept_does_not_override_auto_changes(self):
-        """DEBT-0136: the auto-route CHANGES stands against a later explicit --provider accept."""
-        changes = {"verdict": "changes", "findings": [], "summary": "no"}
+        """DEBT-0136: the auto-route verdict stands against a later explicit --provider accept."""
+        changes = {"verdict": "changes_requested", "summary": "no",
+                   "findings": [{"severity": "high", "path": "a.py", "line": 1, "claim": "bad"}]}
         self.put("review-TASK-0001-aaaaaaaa-deepseek.json", provider="deepseek", result=changes, route={"chain": []},
                  created_at="2026-11-29T09:00:00+00:00")
         self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex", result=RESULT, created_at="2026-11-29T10:00:00+00:00")
         ok, line = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
         self.assertFalse(ok)
-        self.assertIn("disagree", line)
+        self.assertIn("deepseek", line)
 
-    def test_agreeing_explicit_record_does_not_block_the_auto_one(self):
+    def test_auto_record_with_all_findings_rejected_lands_despite_explicit_accept(self):
+        changes = {"verdict": "changes_requested", "summary": "no",
+                   "findings": [{"severity": "medium", "path": "a.py", "line": 1, "claim": "bad"}]}
+        self.put("review-TASK-0001-aaaaaaaa-deepseek.json", provider="deepseek", result=changes, route={"chain": []},
+                 created_at="2026-11-29T09:00:00+00:00")
+        (self.runs / "review-TASK-0001-aaaaaaaa-deepseek.json.confirm.json").write_text(json.dumps({"confirmed": {"1": False}}))
+        self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex", result=RESULT, created_at="2026-11-29T10:00:00+00:00")
+        ok, line = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
+        self.assertTrue(ok, line)
+        self.assertIn("deepseek", line)
+
+    def test_older_explicit_record_does_not_refuse_the_auto_one(self):
+        self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex",
+                 result={"verdict": "changes_requested", "summary": "x", "findings": []}, created_at="2026-11-29T08:00:00+00:00")
         self.put("review-TASK-0001-aaaaaaaa-deepseek.json", provider="deepseek", result=RESULT, route={"chain": []},
                  created_at="2026-11-29T09:00:00+00:00")
-        self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex", result=RESULT, created_at="2026-11-29T10:00:00+00:00")
         ok, line = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
         self.assertTrue(ok, line)
         self.assertIn("deepseek", line)

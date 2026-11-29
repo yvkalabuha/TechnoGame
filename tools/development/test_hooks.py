@@ -134,6 +134,15 @@ class RegistryTest(unittest.TestCase):
             """)
         self.assertEqual(self.check(), 0)
 
+    def test_task_link_pointing_outside_the_repository_is_an_error(self):
+        """DEBT-0134: a registry file that is a link out of the repository is never read."""
+        outside = self.tmp.parent / f"{self.tmp.name}-outside.md"
+        outside.write_text("---\nid: TASK-0001\ntitle: t\nstatus: PROPOSED\nlevel: light\nmilestone: MS-M0\nagent: developer\n---\n",
+                           encoding="utf-8")
+        self.addCleanup(outside.unlink)
+        (self.tmp / "development" / "tasks" / "TASK-0001-a.md").symlink_to(outside)
+        self.assertNotEqual(self.check(), 0)
+
     def test_approved_without_approval_fields(self):
         self.task("""\
             ---

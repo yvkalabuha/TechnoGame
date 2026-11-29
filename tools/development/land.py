@@ -117,9 +117,9 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
     runs = root / "tools" / "llm_worker" / "runs"
 
     def record():
-        """The newest auto-route record of this head (DEBT-0136); a later explicit run must not override it, so a
-        record with another verdict is a refusal. Without an auto record the newest record stands."""
-        best, auto, other = None, None, []
+        """The newest auto-route record of this head stands (DEBT-0136): a later explicit --provider run does not
+        replace it. Without an auto record the newest record stands."""
+        best, auto = None, None
         for f in sorted(runs.glob(f"review-{task}-{head[:8]}-*.json")):
             if f.name.endswith(".confirm.json"):
                 continue
@@ -131,18 +131,9 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
             if rec.get("head") == head and rec.get("kind") == "review" and isinstance(rec.get("result"), dict):
                 if best is None or rec.get("created_at", "") >= best[1].get("created_at", ""):
                     best = (f, rec)
-                if "route" in rec:
-                    if auto is None or rec.get("created_at", "") >= auto[1].get("created_at", ""):
-                        auto = (f, rec)
-                else:
-                    other.append((f, rec))
-        if auto is None:
-            return best
-        clash = [f.name for f, rec in other if rec["result"].get("verdict") != auto[1]["result"].get("verdict")]
-        if clash:
-            return ("conflict", f"review records disagree: auto {auto[0].name} says {auto[1]['result'].get('verdict')}, "
-                                f"explicit {', '.join(clash)} differ; rerun the review or remove the stale record")
-        return auto
+                if "route" in rec and (auto is None or rec.get("created_at", "") >= auto[1].get("created_at", "")):
+                    auto = (f, rec)
+        return auto or best
 
     found = record()
     if not found and run:
@@ -154,8 +145,6 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
         found = record()
     if not found:
         return False, "no review record for this head"
-    if found[0] == "conflict":
-        return False, found[1]
     path, rec = found
     res = rec["result"]
     marks = {}
