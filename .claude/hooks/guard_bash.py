@@ -19,14 +19,22 @@ import shlex
 
 from _common import block, read_input
 
-FORBIDDEN = re.compile(r"[;&|<>`]|\$\(")
+FORBIDDEN = re.compile(r"[;&|<>`\n\r]|\$\(")
 # A leading "nice" with or without "-n N" (lower CPU priority, owner rule 2026-11-24) is allowed in front of any allowed command.
 NICE = re.compile(r"^nice(\s+(-n\s*)?-?\d+)?\s+")
 # Allow-list mode: one leading "cd DIR &&" and "git -C DIR" are allowed when DIR is inside the project (main tree or
 # a worktree under .claude/worktrees), so that a reviewer can run git and tests in the branch under review (owner
 # 2026-11-29). DIR has no quotes or spaces; anything else after "&&" is checked like a plain command.
-CD = re.compile(r"^cd\s+([^\s'\"]+)\s+&&\s+(.+)$", re.S)
-GIT_C = re.compile(r"^git\s+-C\s+([^\s'\"]+)\s+")
+CD = re.compile(r"^cd[ \t]+(\S+)[ \t]+&&[ \t]+(.+)$")
+GIT_C = re.compile(r"^git[ \t]+-C[ \t]+(\S+)[ \t]+")
+# A DIR the shell does not expand: plain path characters only (no $, {}, globs, quotes, operators); "~" only as "~" or
+# "~/..." (not ~user, ~+, ~-), and not "-" (cd - goes to $OLDPWD).
+SAFE_DIR = re.compile(r"^(~(/[A-Za-z0-9_./-]*)?|[A-Za-z0-9_./][A-Za-z0-9_./-]*)$")
+# Options that make an allowed command write or read outside the project (reviewer, 2026-11-29): pytest --basetemp
+# clears a directory, -p loads any module, -c/--rootdir/--confcutdir/-o read or override config; git --output writes a
+# file, --no-index compares files anywhere.
+DENY_ARGS = {"pytest": ("--basetemp", "-p", "-c", "--rootdir", "--confcutdir", "-o", "--override-ini"),
+             "git": ("--output", "--no-index")}
 
 DB_TOOLS = {"psql", "redis-cli"}
 SEPS = {";", "&&", "||", "|", "&", "|&", ";;", "(", ")"}
@@ -256,8 +264,27 @@ def deny_db(data: dict) -> None:
           "A psql test on a temporary kbtest_* database is prefixed with SINGULARITY_KB_TEST=1.")
 
 
+def denied_arg(cmd: str) -> str | None:
+    """The first option of DENY_ARGS used by a pytest or git command line (also as --opt=value or -pvalue)."""
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        return "unparsable command"
+    head = words[:4]
+    for tool, opts in DENY_ARGS.items():
+        if tool in (os.path.basename(w) for w in head) or (tool == "pytest" and "pytest" in " ".join(head)):
+            for w in words:
+                for o in opts:
+                    if w == o or w.startswith(o + "=") or (len(o) == 2 and w.startswith(o) and not w.startswith("--")):
+                        return o
+    return None
+
+
 def inside_project(path: str) -> bool:
-    """True when path (relative to the hook's working directory, ~ expanded) resolves inside CLAUDE_PROJECT_DIR."""
+    """True when path (relative to the hook's working directory, ~ expanded) is a SAFE_DIR that resolves inside
+    CLAUDE_PROJECT_DIR."""
+    if not SAFE_DIR.match(path):
+        return False
     root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     real = os.path.realpath(os.path.expanduser(path))
     return real == root or real.startswith(root + os.sep)
@@ -287,7 +314,10 @@ def main() -> None:
             block(f"Blocked: {args.agent} may use git -C only inside the project or its worktrees.")
         cmd = "git " + cmd[m.end():]
     if FORBIDDEN.search(cmd):
-        block(f"Blocked: {args.agent} may not use shell operators (; & | < > ` $()).")
+        block(f"Blocked: {args.agent} may not use shell operators or line breaks (; & | < > ` $() newline).")
+    bad = denied_arg(cmd)
+    if bad:
+        block(f"Blocked: {args.agent} may not use {bad} here (writes or reads outside the project).")
     if not any(cmd == p or cmd.startswith(p + " ") for p in args.allow):
         block(f"Blocked: {args.agent} may run only: {', '.join(args.allow)}.")
 
