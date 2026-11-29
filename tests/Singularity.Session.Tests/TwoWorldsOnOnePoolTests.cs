@@ -54,7 +54,7 @@ public class TwoWorldsOnOnePoolTests
     // Re-recorded once in TASK-0193: 55 new nodes 160-214 (1990-2030) and 3 new processes move every trajectory; explanation in the task file.
     // Re-recorded once in TASK-0199 (#589): schema columns inst.surplus and inst.surplus_built (slot model, all zero before 1990, so the old columns are unchanged: EraPriceSurplusTests.TheWorldBefore1990...); the era price and the AI surplus rule act only from 1990.
     // Re-recorded once in the train of TASK-0193 + TASK-0199 + TASK-0205 (O-113, O-114): the 31 institute candidates of 1960-2016 add slots (the slots of an actor are in id order, so the 1945-era candidates move), change run.inst.data and the institute columns; explanation in TASK-0205.
-    // Re-recorded again in the same train: second review of the train: new column know.stepBudget (the research money of the step; the surplus share is taken against it); a column moved, no value before 1990.
+    // Re-recorded again in the same train: second review of the train: new column know.stepBudget (the research money of the step; the surplus share is taken against it); a new record column, filled from 1945; it changes no other column before 1990.
     private static readonly Dictionary<ulong, string> Pinned = new()
     {
         [1] = "89257ac2d0c7247256053d245637ddd0d3ca4f15022896cbdd8e2ac6076db7de", [2] = "ea95647ead724c62f73807319d2ba4feeee43d9d438a99dd852b23208bd3cd5d", [3] = "fad6bfa27b8fc29d387702ffcf7c1586dfa609c7086c0543f5fe2f7b12a9a698", [4] = "681e67b945b1224f95707967552106da8800ac32c22a791341a52df3ff49ce43", [5] = "60620dcf50215cbbb9fcd061db573cfd93fbed9517f363638f3dc7f00c8f8875", [7] = "9787acc6f52521acfb119f3dc25ee88bef3e830c84304434dd98822fa3ab0274",

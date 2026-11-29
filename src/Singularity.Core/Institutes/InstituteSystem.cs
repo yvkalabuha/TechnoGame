@@ -427,6 +427,20 @@ public sealed partial class InstituteSystem : ITickSystem
         bySurplus = false;
         if (CanBuild(h, t) != BuildCheck.Ok)
             return false;
+        if (_slots is not null && SurplusActive(t))
+        {
+            // From the first year of the surplus rule at most one AI project per country starts and runs, whichever rule asks for it (historical, general, surplus):
+            // each passes the upkeep ceiling alone, together they would not (#574). The first slot in order that wants a start gets it; a later wanting slot waits.
+            if (!AiWants(h, t, out bySurplus))
+                return false;
+            for (int k = 0; k < _l.SlotCount(h.Actor); k++)
+            {
+                var o = new InstituteHandle(h.Actor, k);
+                if (Building(o) || (k < h.Slot && CanBuild(o, t) == BuildCheck.Ok && AiWants(o, t, out _)))
+                    return bySurplus = false;
+            }
+            return true;
+        }
         bool historical = t + 1 >= _l.FirstMonthOf(_l.RefYear(h)) - BuildMonths(h);
         if (historical)
         {
@@ -438,6 +452,15 @@ public sealed partial class InstituteSystem : ITickSystem
         if (_slots is not null && AiGeneralBuild(h, t))
             return true;
         return bySurplus = _slots is not null && AiSurplusBuild(h, t);
+    }
+
+    // Whether any AI rule asks for a start of the slot, before the choice among slots.
+    private bool AiWants(InstituteHandle h, long t, out bool bySurplus)
+    {
+        bySurplus = false;
+        if (t + 1 >= _l.FirstMonthOf(_l.RefYear(h)) - BuildMonths(h) || AiGeneralWants(h, t))
+            return true;
+        return bySurplus = AiSurplusWants(h, t);
     }
 
     /// <summary>

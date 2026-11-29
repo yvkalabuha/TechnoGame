@@ -382,27 +382,26 @@ public sealed partial class InstituteSystem
         return true;
     }
 
-    private bool AiSurplusBuild(InstituteHandle h, long t)
+    private bool AiSurplusBuild(InstituteHandle h, long t) => FirstBuildableAndNoneRunning(h, t) && AiSurplusWants(h, t);
+
+    // The rule's own condition, without the choice among the candidates.
+    private bool AiSurplusWants(InstituteHandle h, long t)
     {
         int a = h.Actor;
         if (!SurplusActive(t) || SurplusAverage(a) <= _slots!.SurplusBuildShare || CanBuild(h, t) != BuildCheck.Ok)
             return false;
         int last = _surplusBuilt!.Current[a];
-        if (last != 0 && t - (last - 1) < _slots.SurplusBuildEveryMonths)
-            return false;
-        if (!FirstBuildableAndNoneRunning(h, t))
-            return false;
-        return true;
+        return last == 0 || t - (last - 1) >= _slots.SurplusBuildEveryMonths;
     }
 
     // AI general building rule (SCIENCE_SLOTS §8): all institutes busy for a year, more nodes on the path than slots, the upkeep after the project at most 15 % of the
     // research money, nothing else under way, and the first buildable candidate by slot order.
-    private bool AiGeneralBuild(InstituteHandle h, long t)
+    private bool AiGeneralBuild(InstituteHandle h, long t) => FirstBuildableAndNoneRunning(h, t) && AiGeneralWants(h, t);
+
+    private bool AiGeneralWants(InstituteHandle h, long t)
     {
         int a = h.Actor;
         if (_busy!.Current[a] < 12 || CanBuild(h, t) != BuildCheck.Ok || UpkeepAfter(h) > _slots!.AiBuildUpkeepShare)
-            return false;
-        if (!FirstBuildableAndNoneRunning(h, t))
             return false;
         Span<byte> tier = _g.Count <= 512 ? stackalloc byte[_g.Count] : new byte[_g.Count];
         tier.Clear();

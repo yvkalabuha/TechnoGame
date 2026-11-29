@@ -24,7 +24,7 @@ public class SurplusBuildTests
     }
 
     // Three USA candidates of 2030 are added to a copy of the data; with a 40-year window they open in 1990 and the historical rule is far from starting them.
-    private static GameData Data()
+    private static GameData Data(string extraRow = "")
     {
         string dir = Directory.CreateTempSubdirectory("surplus-mods").FullName;
         foreach (string f in Directory.GetFiles(TestMods.CoreDir, "*", SearchOption.AllDirectories))
@@ -38,7 +38,7 @@ public class SurplusBuildTests
         File.WriteAllLines(yaml, File.ReadAllLines(yaml).Where(l => !l.Contains("not_before:")));
         string rows = string.Concat(Enumerable.Range(1, 3).Select(i =>
             $"\n  - {{id: usa_surplus{i}, country: USA, founded: 2030, ref_year: 2030, areas: {{mech: 2, metal: 1}}, directions: {{ctrl: 2, elec: 2, mat: 1}}, source: \"test\"}}"));
-        File.AppendAllText(Path.Combine(dir, "institutes.yaml"), rows + "\n");
+        File.AppendAllText(Path.Combine(dir, "institutes.yaml"), rows + extraRow + "\n");
         try
         {
             return ModLoader.Load(dir);
@@ -50,9 +50,9 @@ public class SurplusBuildTests
     }
 
     // First month each of the three candidates is seen building or standing, and the most of them building at once (months 0..720, 1945-09 .. 2005-08).
-    private static (long[] Starts, int MostAtOnce) Run(SlotParams slots, Fx6 surplus)
+    private static (long[] Starts, int MostAtOnce) Run(SlotParams slots, Fx6 surplus, string extraRow = "")
     {
-        GameData data = Data();
+        GameData data = Data(extraRow);
         ScenarioData scenario = data.Scenario("jet_slice_1945");
         var p = new InstituteParams { WindowYears = 40 };
         KnowledgeGraph g = KnowledgeGraph.FromData(data.Nodes, scenario.Disciplines, new KnowledgeParams());
@@ -60,17 +60,18 @@ public class SurplusBuildTests
         int usa = scenario.ActorIndex("USA");
         var table = new Table(layout.ActorCount);
         var sys = new InstituteSystem(table, layout, p, g, new Inputs(surplus), slots: slots);
-        var handles = Enumerable.Range(1, 3).Select(i => new InstituteHandle(usa, Enumerable.Range(0, layout.SlotCount(usa)).Single(k => layout.IdOf(new InstituteHandle(usa, k)) == "usa_surplus" + i))).ToArray();
+        string[] ids = [.. Enumerable.Range(1, 3).Select(i => "usa_surplus" + i), .. extraRow.Length > 0 ? new[] { "usa_z_hist" } : []];
+        var handles = ids.Select(id => new InstituteHandle(usa, Enumerable.Range(0, layout.SlotCount(usa)).Single(k => layout.IdOf(new InstituteHandle(usa, k)) == id))).ToArray();
         var cal = new TickCalendar(new CivilDate(1945, 9, 1));
         var runner = new TickRunner(table, 1, [sys], 1, 1, cal);
-        long[] starts = [-1, -1, -1];
+        long[] starts = [.. handles.Select(_ => -1L)];
         int most = 0;
         for (long m = 0; m < 720; m++)
         {
             while (runner.Tick <= cal.TickOfMonth(m))
                 runner.RunTick();
             int building = 0;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < handles.Length; i++)
             {
                 bool running = sys.BuildStart(handles[i]) >= 0 && !sys.Standing(handles[i]);
                 building += running ? 1 : 0;
@@ -118,5 +119,15 @@ public class SurplusBuildTests
     {
         Assert.NotEmpty(Run(Rule(), Half).Starts);
         Assert.Empty(Run(Rule(ceiling: Fx6.Zero), Half).Starts);
+    }
+
+    // A historical candidate of 1996 (window open for decades, due in 1996-01 minus its 42 months) is due while the surplus build of 1990 still runs (#574).
+    [Fact]
+    public void After1990_AHistoricalStartAndASurplusStart_NeverRunTogether()
+    {
+        const string hist = "\n  - {id: usa_z_hist, country: USA, founded: 1996, ref_year: 1996, areas: {mech: 2, metal: 1}, directions: {ctrl: 2, elec: 2, mat: 1}, source: \"test\"}";
+        (long[] starts, int most) = Run(new SlotParams { EraPrice = [] }, Half, hist);
+        Assert.True(starts.Length >= 2, $"starts {string.Join(",", starts)}");
+        Assert.True(most == 1, $"most projects at once {most}, starts {string.Join(",", starts)}");
     }
 }
