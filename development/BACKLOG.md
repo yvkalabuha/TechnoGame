@@ -233,6 +233,8 @@
 | [TASK-0215](../development/tasks/TASK-0215-platform-mcp-server-pilot.md) | DONE | Platform MCP server singularity-dev pilot: read-only registry, facts, decisions, limits, capacity (#622) | MS-M0 |
 | [TASK-0216](../development/tasks/TASK-0216-second-review-order-deepseek-first.md) | DONE | Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623) | MS-M0 |
 | [TASK-0217](../development/tasks/TASK-0217-kb-db-rebuild-limit.md) | REVIEW | kb_db test: full rebuild limit 10 s scaled by CPU load (O-115, DEBT-0133) | MS-M0 |
+| [TASK-0218](../development/tasks/TASK-0218-debt-sweep-llm-worker.md) | APPROVED | Debt sweep llm_worker: DEBT-0038, 0064, 0086, 0098, 0123, 0137 | MS-M0 |
+| [TASK-0219](../development/tasks/TASK-0219-debt-sweep-tools.md) | APPROVED | Debt sweep tools: DEBT-0095, 0117, 0128, 0134, 0136, 0138, 0139 | MS-M0 |
 
 ## Гипотезы
 

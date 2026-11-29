@@ -20,6 +20,8 @@
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
 - TASK-0217 [REVIEW] kb_db test: full rebuild limit 10 s scaled by CPU load (O-115, DEBT-0133) (developer)
+- TASK-0218 [APPROVED] Debt sweep llm_worker: DEBT-0038, 0064, 0086, 0098, 0123, 0137 (developer)
+- TASK-0219 [APPROVED] Debt sweep tools: DEBT-0095, 0117, 0128, 0134, 0136, 0138, 0139 (developer)
 <!-- registry:active:end -->
 
 ## Блокеры
