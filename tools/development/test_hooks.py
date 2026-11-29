@@ -147,7 +147,10 @@ class GuardBashTest(unittest.TestCase):
                     "dotnet build -flp:logfile=/tmp/x", "dotnet test -logger:x", "dotnet build /fileLoggerParameters:x",
                     "git branch evil", "git branch evil main", "git branch -v evil", "dotnet test -d /tmp/log",
                     "dotnet build -flp1:logfile=/tmp/x", "dotnet build -p:OutputPath=/x",
-                    "dotnet build /p:OutDir=/x", "dotnet build -property:BaseOutputPath=/x"]:
+                    "dotnet build /p:OutDir=/x", "dotnet build -property:BaseOutputPath=/x",
+                    "dotnet test -r /tmp", "dotnet test -l trx", "dotnet build --artifacts-path /tmp/a",
+                    "dotnet build --artifacts-p=/tmp/a", "dotnet test -p:VSTestResultsDirectory=/tmp",
+                    "dotnet build -p:ArtifactsPath=/tmp/a"]:
             self.assertEqual(call(cmd), 2, cmd)
 
     def test_pytest_dangerous_options_blocked(self):
