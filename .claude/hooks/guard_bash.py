@@ -373,14 +373,17 @@ def outside_path(cmd: str) -> str | None:
         w = w.split("::", 1)[0]
         if "://" in w:
             return w  # a URL: a package source or a remote location
-        if not (w.startswith(("/", "~")) or "/" in w or ".." in w or os.path.lexists(w)):
-            continue  # a plain word that names no file (a test name, a branch); an existing file may be a symlink
-        # Containment by real path only: a git range (main..HEAD, origin/main~2) resolves to a name inside the working
-        # directory and passes; "..", "../x", "/tmp", "~root" resolve outside and are refused.
-        root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
-        real = os.path.realpath(os.path.expanduser(w))
-        if not (real == root or real.startswith(root + os.sep)):
-            return w
+        # The word and each part after ":", "=" or "," (html:/tmp/x, a=b=/tmp, x,/tmp) are checked: tools read paths
+        # out of such compound values (second review, 2026-11-29).
+        for part in [w] + re.split(r"[:=,]", w):
+            if not (part.startswith(("/", "~")) or "/" in part or ".." in part or (part and os.path.lexists(part))):
+                continue  # a plain word that names no file (a test name, a branch); an existing file may be a symlink
+            # Containment by real path only: a git range (main..HEAD, origin/main~2) resolves to a name inside the
+            # working directory and passes; "..", "../x", "/tmp", "~root" resolve outside and are refused.
+            root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+            real = os.path.realpath(os.path.expanduser(part))
+            if not (real == root or real.startswith(root + os.sep)):
+                return part
     return None
 
 

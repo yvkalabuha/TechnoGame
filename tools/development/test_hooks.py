@@ -132,7 +132,8 @@ class GuardBashTest(unittest.TestCase):
         for cmd in ["python3 -m pytest tools/mcp_server/tests", "python3 -m pytest tests/x.py::T::t -k foo",
                     f"python3 -m unittest discover -s {wt}/tools/llm_worker/tests", "git diff main..HEAD",
                     "git diff main...HEAD -- tools/x.py", "git diff origin/main", f"bash -n {ROOT}/tools/x.sh",
-                    "dotnet test tests/Singularity.Session.Tests", "git diff origin/main~2..HEAD"]:
+                    "dotnet test tests/Singularity.Session.Tests", "git diff origin/main~2..HEAD",
+                    "git diff HEAD:tools/x.py", "python3 -m pytest --cov-report=html:tools/cov"]:
             self.assertEqual(call(cmd), 0, cmd)
         for cmd in ["python3 -m pytest *", "python3 -m pytest tests/te?t.py", "python3 -m pytest [-]p",
                     "python3 -m pytest /tmp/evil", "python3 -m pytest ../other", "python3 -m pytest ~/x",
@@ -160,7 +161,8 @@ class GuardBashTest(unittest.TestCase):
             self.assertEqual(call("python3 -m pytest evil", d), 2)
             self.assertEqual(call("python3 -m pytest -sevil", d), 2)
         for cmd in ["python3 -m pytest @/tmp/x", "python3 -m pytest x@y", "python3 -m pytest --x=https://e/x",
-                    "python3 -m pytest file:///tmp/p"]:
+                    "python3 -m pytest file:///tmp/p", "python3 -m pytest --cov-report=html:/tmp/x",
+                    "python3 -m pytest --x=a=/tmp", "python3 -m pytest --x=a,/tmp", "python3 -m pytest html:../../x"]:
             self.assertEqual(call(cmd, str(ROOT)), 2, cmd)
 
     def test_git_branch_write_options_blocked(self):
