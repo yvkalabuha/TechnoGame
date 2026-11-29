@@ -258,9 +258,10 @@ def db_commands(raw: str, depth: int = 0, kb_env: bool = False) -> list[str]:
                     if depth < 3:
                         found += db_commands(" ".join(rest), depth + 1, kb_test)
                     # a number left over from an option value the table does not know (watch -Z 5 psql) would hide
-                    # the command: then the next word is read as the command (watch grep psql f still passes)
-                    if rest and re.fullmatch(r"[\d.]+", rest[0]) and len(rest) > 1 and os.path.basename(rest[1]) in DB_TOOLS:
-                        found.append(os.path.basename(rest[1]))
+                    # the command: then the words after it are read as the command line too, through the same parser
+                    # (wrappers, a quoted command, the kbtest_ exception; watch grep psql f still passes)
+                    if depth < 3 and len(rest) > 1 and re.fullmatch(r"[\d.]+", rest[0]):
+                        found += db_commands(" ".join(rest[1:]), depth + 1, kb_test)
             else:
                 break
         if i >= len(ws):
