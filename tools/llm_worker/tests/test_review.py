@@ -62,6 +62,19 @@ class InputTest(unittest.TestCase):
         self.assertNotIn("RULE-CORE", text)  # tools/a.py is R1
         self.assertEqual(meta["risk"], "R1")
 
+    def test_generated_files_are_named_not_shown(self):  # DEBT-0064
+        big = "id: x\n" * 100_000
+        repo, base, head = make_repo(changed={"tools/a.py": "x = 2\n", "mods/core/map/provinces.yaml": big,
+                                              "mods/core/map/geo/manifest.json": "{}\n"})
+        text, meta = review.build_review_input("TASK-0001", base, head, repo.root, max_bytes=100_000)
+        self.assertIn(f"mods/core/map/provinces.yaml: skipped generated file {len(big.encode())} bytes", text)
+        self.assertIn("mods/core/map/geo/manifest.json: skipped generated file 3 bytes", text)
+        self.assertNotIn("id: x", text)
+        self.assertEqual(meta["generated"], ["mods/core/map/geo/manifest.json", "mods/core/map/provinces.yaml"])
+        self.assertEqual(meta["files"], ["tools/a.py"])
+        codex_text, _ = review.build_review_input("TASK-0001", base, head, repo.root, max_bytes=100_000, codex_mode=True)
+        self.assertIn("skipped generated file", codex_text)
+
     def test_r2_adds_rules(self):
         repo, base, head = make_repo(changed={"src/Singularity.Core/X.cs": "class X {}\n"})
         text, meta = review.build_review_input("TASK-0001", base, head, repo.root)

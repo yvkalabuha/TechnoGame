@@ -45,3 +45,13 @@ development/TECH_DEBT.md; ADR-0015; #592.
 - [ ] Тесты (test-engineer) — проходят, покрытие достаточно
 
 ## Результат
+Закрыто полностью (тест падает без правки, проверено откатом правки):
+- DEBT-0038: gate пишет «-invalid» запись с `unique=True` (review.py), сырой ответ неудачного повтора не затирается. Тест: test_debt_0061 GateFailedRetryTest.
+- DEBT-0064: вход второго ревью пропускает `mods/core/map/*.yaml` и `geo/manifest.json`, пишет «skipped generated file N bytes» (review.py GENERATED, meta["generated"]). Тест: test_review InputTest.
+- DEBT-0086 (часть про гонку): блокировка по задаче `task_lock` в run_sketch, второй живой прогон той же задачи отказывает `task_busy`; запись и папка прогона уже уникальны (record_stem, tempdir). Тест: test_sketch. Осталось: сверка правил deny agy и «меньше картинок, чем просили» — не код этой задачи.
+- DEBT-0137: возвращены два теста agy под новый код, убрана пустая проверка assertIsNotNone(ok). Осталось: llm_limits.status() при явном --provider и устаревшая строка docstring build_review_input — не сделано.
+Частично:
+- DEBT-0098: петля симлинков в корне кадров/кадре даёт VisualError вместо RuntimeError (visual.py _real). Разбор причины отклонения (review.py rejected_findings) уже защищён try/except — изменений не потребовалось. Осталось: метка кадра для вложенного пути (схема допускает до 300 символов, причина отказа неясна, нужен воспроизводящий случай).
+Пропущено:
+- DEBT-0123: пункты неоднозначны по семантике (источник при повторе, статистика ворот/тем) и больше ~1 ч; долг остаётся.
+Проверка: `nice python3 -m unittest discover -s tools/llm_worker/tests` — Ran 663 tests, OK.

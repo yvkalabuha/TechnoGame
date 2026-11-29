@@ -102,6 +102,24 @@ class SketchTest(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--mode") + 1], "accept-edits")
         self.assertIn("exactly 2", cmd[2])
 
+    def test_parallel_run_of_the_same_task_is_refused_and_lock_is_released(self):  # DEBT-0086
+        inner = {}
+        base = self.runner()
+
+        def run(cmd, cwd, timeout):
+            if cmd[1] != "--version" and "busy" not in inner:
+                try:
+                    self.go(runner=base)  # a second live run of the same task
+                except sketch.SketchError as e:
+                    inner["busy"] = e.code
+            return base(cmd, cwd, timeout)
+
+        self.go(runner=run)
+        self.assertEqual(inner["busy"], "task_busy")
+        self.assertEqual(len(list(self.runs.glob("sketch-TASK-0141-*.json"))), 1)
+        self.go(runner=base)  # the lock is gone after the run
+        self.assertEqual(len(list(self.runs.glob("sketch-TASK-0141-*.json"))), 2)
+
     def test_old_images_are_not_copied(self):
         (self.brain / MAIN).mkdir()
         old = self.brain / MAIN / "old.jpg"

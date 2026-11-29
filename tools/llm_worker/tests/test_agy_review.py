@@ -430,14 +430,30 @@ class ChainTest(unittest.TestCase):
 
     def test_same_family_reviewer_is_last_and_flagged(self):
         self.use_agy_chain()
-        ok = payload(gemini=[win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
         gem_out = {"gemini": [win("gemini-models:7d", 0, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")]}
         _, _, rec = self.run_review("auto", payload=payload(**gem_out), codex_runner=self.codex_limited,
                                     make_provider=lambda: FakeProvider([RuntimeError("down")]),
                                     agy_runner=self.agy_ok(None, "claude-sonnet-5-5-medium"))
         self.assertEqual((rec["provider"], rec["same_family"], rec["route"]["same_family"]), ("agy-sonnet", True, ["agy-sonnet"]))
         self.assertEqual([f["from"] for f in rec["fallbacks"]], ["agy-gemini", "deepseek", "codex"])
-        self.assertIsNotNone(ok)
+
+    def test_agy_prompt_names_worktree_without_touching_data(self):  # DEBT-0137
+        self.use_agy_chain()
+        prompts = []
+        _, _, rec = self.run_review("agy-sonnet", agy_runner=self.agy_ok(prompts, "claude-sonnet-5-5-medium"))
+        p = prompts[0]
+        self.assertIn("read them in the current directory", p)
+        self.assertNotIn("/work", p)
+        self.assertIn("x = 2", p)  # the diff body is the same bytes the markers were hashed over
+
+    def test_agy_data_containing_adapter_phrase_is_unchanged(self):  # DEBT-0137
+        self.use_agy_chain()
+        repo, base, head = make_repo(changed={"tools/a.py": "# read them in /work\nx = 2\n"})
+        prompts = []
+        review.run_review("TASK-0001", base, head, "agy-sonnet", root=repo.root, runs_dir=self.tmp / "r",
+                          attempts_dir=self.tmp / "a", log=lambda m: None, state_dir=self.state, now=NOW,
+                          agy_runner=self.agy_ok(prompts, "claude-sonnet-5-5-medium"))
+        self.assertIn("+# read them in /work", prompts[0])  # data is never rewritten after its hash was taken
 
     def test_agy_model_is_passed_through_to_agy(self):
         self.use_agy_chain()

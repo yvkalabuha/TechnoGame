@@ -29,6 +29,8 @@ REVIEW_SCHEMA = config.PACKAGE_DIR / "schemas" / "review.schema.json"
 GATE_SCHEMA = config.PACKAGE_DIR / "schemas" / "gate.schema.json"
 DEFAULT_PROFILE = "deepseek-v4-pro"
 TASK_RE = re.compile(r"\ATASK-\d{4}\Z")
+# Generated tables: too big to review, produced by tools/map from the spec (DEBT-0064). The review input names them, never shows them.
+GENERATED = ("mods/core/map/*.yaml", "mods/core/map/geo/manifest.json")
 R2_FILES = (".claude/rules/csharp-core.md", "docs/decisions/ADR-0002-determinism-levels.md")
 
 
@@ -96,6 +98,13 @@ def _fence(label, body):
     return f"=== {label} ===\n{body}\n=== END {label} (sha256 {hashlib.sha256(body.encode()).hexdigest()[:12]}) ==="
 
 
+def _generated_note(root, head, rel):
+    try:
+        return f"skipped generated file {len(context.read_blob(root, head, rel))} bytes"
+    except context.ContextError:
+        return "skipped generated file (deleted)"
+
+
 def build_review_input(task_id, base, head, root=config.REPO_ROOT, max_bytes=MAX_INPUT_BYTES, codex_mode=False,
                        max_work_bytes=MAX_WORK_BYTES, where="/work", rejected=None):
     """(prompt text, meta). Codex reads the changed files from their worktree (`where` names it in the prompt),
@@ -106,10 +115,14 @@ def build_review_input(task_id, base, head, root=config.REPO_ROOT, max_bytes=MAX
     names = _changed_files(root, base, head)
     shown = [n for n in names if paths.normalize(n) and not context.excluded(paths.normalize(n))]
     withheld = [n for n in names if n not in shown]
+    generated = [n for n in shown if paths.matches(n, GENERATED)]
+    shown = [n for n in shown if n not in generated]
     diff = _git(root, "--literal-pathspecs", "diff", "--no-renames", f"{base}...{head}", "--", *shown).decode("utf-8", "replace") if shown else ""
     parts = [_fence(f"TASK {task_id} ({_q(task_path)})", goal), _fence("DIFF", diff)]
     if withheld:
         parts.append(_fence("WITHHELD FILES (sensitive paths)", "\n".join(_q(n) for n in withheld)))
+    if generated:
+        parts.append(_fence("SKIPPED GENERATED FILES", "\n".join(f"- {_q(n)}: {_generated_note(root, head, n)}" for n in generated)))
     extra = 0  # bytes Codex may read from /work: limited by max_work_bytes, apart from the prompt limit
     if codex_mode:
         parts.append(_fence(f"CHANGED FILES (read them in {where})", "\n".join(f"- {_q(n)}" for n in shown)))
@@ -146,7 +159,7 @@ def build_review_input(task_id, base, head, root=config.REPO_ROOT, max_bytes=MAX
     if codex_mode and len(text.encode()) + extra > max_work_bytes:
         raise ReviewError("input_too_large", f"prompt and changed files {len(text.encode()) + extra} bytes > {max_work_bytes}")
     return text, {"base": base, "head": head, "task_path": task_path, "files": shown, "withheld": withheld,
-                  "risk": overall}
+                  "generated": generated, "risk": overall}
 
 
 REJECTED_NOTE = (" The data block PREVIOUSLY REJECTED FINDINGS lists findings the Orchestrator checked and rejected, "
@@ -833,7 +846,7 @@ def run_gate(item, head="HEAD", stance="third", root=config.REPO_ROOT, runs_dir=
     try:
         data = parse_answer(answer, GATE_SCHEMA, "gate")
     except ReviewError as e:
-        write_run(runs_dir, stem + "-invalid.json", {**record, "error": str(e), "raw": answer})
+        write_run(runs_dir, stem + "-invalid.json", {**record, "error": str(e), "raw": answer}, unique=True)  # DEBT-0038: keep an earlier first_attempt_raw record
         raise
     record["result"] = data
     path, digest = write_run(runs_dir, stem + ".json", record)

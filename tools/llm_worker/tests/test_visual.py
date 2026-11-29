@@ -97,6 +97,16 @@ class FramesAndRequest(Base):
         with self.assertRaises(visual.VisualError):
             visual.load_frames([self.shots / "link.png"], self.shots)
 
+    def test_symlink_loop_is_a_refusal_not_a_crash(self):  # DEBT-0098
+        (self.shots / "loop.png").symlink_to(self.shots / "loop.png")
+        with self.assertRaises(visual.VisualError) as cm:
+            visual.load_frames([self.shots / "loop.png"], self.shots)
+        self.assertEqual(cm.exception.code, "bad_frame")
+        (self.tmp / "ring").symlink_to(self.tmp / "ring")
+        with mock.patch.object(config, "SHOTS_DIR", self.tmp / "ring"):
+            with self.assertRaises(visual.VisualError):
+                visual.load_frames([self.shots / "a.png"])
+
     def test_not_an_image_and_too_large_refused(self):
         (self.shots / "t.png").write_bytes(b"text")
         with self.assertRaises(visual.VisualError):
