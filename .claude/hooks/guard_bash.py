@@ -41,6 +41,8 @@ DENY_ARGS = {"pytest": ("--basetemp", "-p", "-c", "--rootdir", "--confcutdir", "
                         "--junit-xml", "--junit-prefix", "--debug", "--log-file", "--cache-dir", "--report-log",
                         "--result-log"),
              "git": ("--output", "--no-index", "-O", "--open-files-in-pager"),
+             "dotnet": ("-o", "--output", "--results-directory", "--diag", "-bl", "-binaryLogger", "-flp",
+                        "-fileLoggerParameters", "-logger", "--logger", "-distributedFileLogger", "-dfl"),
              "git branch": ("-d", "-D", "-f", "-m", "-M", "-c", "-C", "-u", "--delete", "--force", "--move", "--copy",
                             "--set-upstream-to", "--unset-upstream", "--edit-description", "--track", "--no-track")}
 
@@ -281,6 +283,23 @@ def denied_arg(cmd: str) -> str | None:
         return "unparsable command"
     names = [os.path.basename(w) for w in words[:4]]
     groups = []
+    if names[:1] == ["dotnet"]:
+        # MSBuild switches also come as /switch and -switch:value
+        for w in words[1:]:
+            key = re.split(r"[:=]", ("-" + w[1:]) if w.startswith("/") else w, maxsplit=1)[0]
+            for o in DENY_ARGS["dotnet"]:
+                if key.lower() == o.lower() or (key.startswith("--") and len(key) >= 3 and o.startswith(key)):
+                    return o
+        return None
+    if names[:2] == ["git", "branch"] and "--list" not in words and "-l" not in words:
+        takes_value = {"--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format",
+                       "--color", "--column"}
+        prev = ""
+        for w in words[2:]:
+            if not w.startswith("-") and prev not in takes_value:
+                return "a branch name (creates a branch)"
+            prev = w.split("=", 1)[0] if w.startswith("-") and "=" not in w else ""
+
     if "pytest" in names:
         groups.append("pytest")
     if names[:1] == ["git"]:
@@ -318,6 +337,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", default="agent")
     ap.add_argument("--allow", action="append", default=[])
+    # --allow-re: a whole command must match the regex (for commands whose arguments must be fixed, e.g. "bash -n FILE")
+    ap.add_argument("--allow-re", action="append", default=[])
     ap.add_argument("--deny-db", action="store_true")
     args = ap.parse_args()
     data = read_input()
@@ -342,8 +363,9 @@ def main() -> None:
     bad = denied_arg(cmd)
     if bad:
         block(f"Blocked: {args.agent} may not use {bad} here (writes or reads outside the project).")
-    if not any(cmd == p or cmd.startswith(p + " ") for p in args.allow):
-        block(f"Blocked: {args.agent} may run only: {', '.join(args.allow)}.")
+    if not (any(cmd == p or cmd.startswith(p + " ") for p in args.allow)
+            or any(re.fullmatch(r, cmd) for r in args.allow_re)):
+        block(f"Blocked: {args.agent} may run only: {', '.join(args.allow + args.allow_re)}.")
 
 
 if __name__ == "__main__":

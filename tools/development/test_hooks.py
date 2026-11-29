@@ -133,6 +133,21 @@ class GuardBashTest(unittest.TestCase):
                     "git branch --delete x", "git branch --del x", "git branch -u origin/x", "git branch -c a b"]:
             self.assertEqual(call(cmd), 2, cmd)
 
+    def test_allow_re_dotnet_and_branch_names(self):
+        def call(cmd):
+            return run_hook("guard_bash.py", {"tool_input": {"command": cmd}}, "--agent", "reviewer",
+                            "--allow", "dotnet build", "--allow", "dotnet test", "--allow", "git branch",
+                            "--allow-re", "bash -n [A-Za-z0-9_./-]+[.]sh")
+        for cmd in ["bash -n tools/x.sh", "dotnet build -c Release", "dotnet test --filter Foo", "git branch -a",
+                    "git branch --contains abc", "git branch --list w*"]:
+            self.assertEqual(call(cmd), 0, cmd)
+        for cmd in ["bash -n +n -c 'echo PWNED2'", "bash -n -i -c x", "bash -n x.sh y.sh", "bash -n",
+                    "dotnet build -o /home/user/x", "dotnet build --output=/tmp/x", "dotnet test --results-directory /tmp",
+                    "dotnet test --diag /tmp/d", "dotnet build -bl:/tmp/b.binlog", "dotnet build /bl:/tmp/b",
+                    "dotnet build -flp:logfile=/tmp/x", "dotnet test -logger:x", "dotnet build /fileLoggerParameters:x",
+                    "git branch evil", "git branch evil main", "git branch -v evil"]:
+            self.assertEqual(call(cmd), 2, cmd)
+
     def test_pytest_dangerous_options_blocked(self):
         def call(cmd):
             return run_hook("guard_bash.py", {"tool_input": {"command": cmd}}, "--agent", "reviewer",
