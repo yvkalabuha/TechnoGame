@@ -230,8 +230,8 @@
 | [TASK-0212](../development/tasks/TASK-0212-ci-rollover-git-identity.md) | DONE | CI fix: test_kb_structure LandRolloverTest sets git identity in its temporary repo | MS-M0 |
 | [TASK-0213](../development/tasks/TASK-0213-ci-after-doc-split.md) | DONE | CI fix: kb_structure and localization tests after the UI_DESIGN_SYSTEM split (#607) | MS-M0 |
 | [TASK-0214](../development/tasks/TASK-0214-ci-llm-limits-clock.md) | DONE | CI fix: capacity file-source test samples the real clock (MAX_AGE 3 h) | MS-M0 |
-| [TASK-0215](../development/tasks/TASK-0215-platform-mcp-server-pilot.md) | APPROVED | Platform MCP server singularity-dev pilot: read-only registry, facts, decisions, limits, capacity (#622) | MS-M0 |
-| [TASK-0216](../development/tasks/TASK-0216-second-review-order-deepseek-first.md) | APPROVED | Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623) | MS-M0 |
+| [TASK-0215](../development/tasks/TASK-0215-platform-mcp-server-pilot.md) | IN_PROGRESS | Platform MCP server singularity-dev pilot: read-only registry, facts, decisions, limits, capacity (#622) | MS-M0 |
+| [TASK-0216](../development/tasks/TASK-0216-second-review-order-deepseek-first.md) | IN_PROGRESS | Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623) | MS-M0 |
 
 ## Гипотезы
 
