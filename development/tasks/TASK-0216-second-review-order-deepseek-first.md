@@ -1,0 +1,46 @@
+---
+id: TASK-0216
+title: "Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623)"
+tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
+status: APPROVED         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+level: light             # light | gate | gate+research
+milestone: MS-M0
+agent: developer         # ответственный агент
+category: tooling       # core | lab | client | data | tooling | docs | design (lab -> agent simulation-engineer)
+priority: medium         # high | medium | low
+needs_owner: false       # true = ждёт решения владельца
+depends_on: []
+related: []
+approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
+approved_at: 2026-11-29
+approval_ref: "DECISIONS_LOG #623"
+created: 2026-11-29
+---
+
+# TASK-0216 — Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623)
+
+## Цель
+Решение владельца #623: второе ревью кода, написанного Claude, — сначала DeepSeek, затем Codex; agy-sonnet (модель Claude) для кода не используется, потому что это та же «семья», что автор.
+
+## Описание
+- `tools/llm_worker/review.py`: цепочка `auto` для ревью кода — `deepseek`, затем `codex`; `agy-sonnet` в цепочку кода не вставлять (сейчас `_service_skip` и `_chain` вставляют его при лимите Codex). Явный `--provider agy-sonnet` для кода — отказ с понятной причиной.
+- Ревью документов (если есть отдельный путь) не менять.
+- `tools/development/land.py`: комментарий о цепочке (стр. ~61), таймауты под новый порядок; запись `fallbacks` прежняя.
+- Учесть лимиты (#605): DeepSeek — по балансу; при отказе DeepSeek — Codex; при отказе обоих — отказ посадки с причиной (как сейчас для последнего в цепочке).
+- Тесты llm_worker на новый порядок и на отказ agy-sonnet для кода.
+
+## Критерии приёмки
+- [ ] `auto` для кода: deepseek → codex; agy-sonnet не появляется ни при лимите Codex, ни из кэша лимита.
+- [ ] Тесты падают без правки (проверить), `verify.py --full` зелёный.
+- [ ] Факт `second-review` в FACTS.yaml и ADR-0015 правит Orchestrator после посадки (не исполнитель).
+
+## Связанные документы
+DECISIONS_LOG #623, #605, #592; ADR-0015; docs/architecture/notes/platform-ideas-mcp-2026-11-29.md (п. 4).
+
+## REVIEW
+- [ ] Code review (reviewer) — находки high закрыты
+- [ ] Тесты (test-engineer) — проходят, покрытие достаточно
+- [ ] Детерминизм L1/L2 — если затронуты src/
+
+## Результат
+<!-- Заполняет исполнитель: что сделано, файлы, коммит. -->
