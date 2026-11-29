@@ -2,7 +2,7 @@
 """Local equivalent of CI for the tree this script lives in.
 
   python3 tools/development/verify.py            registry, hooks, build, tests, lab selftest
-  python3 tools/development/verify.py --full     + lab/analysis tests, llm_worker tests
+  python3 tools/development/verify.py --full     + lab/analysis tests, llm_worker tests, mcp_server tests (uv)
   python3 tools/development/verify.py --map      + MapBuilder tests, package graph, determinism
   python3 tools/development/verify.py --only build,test
 
@@ -34,6 +34,16 @@ def dotnet() -> str:
     sys.exit("dotnet not found (PATH or ~/.dotnet/dotnet)")
 
 
+def uv() -> str:
+    found = shutil.which("uv")
+    if found:
+        return found
+    home = Path.home() / ".local" / "bin" / "uv"
+    if home.exists():
+        return str(home)
+    sys.exit("uv not found (PATH or ~/.local/bin/uv)")
+
+
 def steps(full: bool, with_map: bool) -> list[tuple[str, list[str]]]:
     dn = dotnet()
     py = sys.executable
@@ -52,6 +62,8 @@ def steps(full: bool, with_map: bool) -> list[tuple[str, list[str]]]:
         out += [
             ("analysis", [py, "-m", "unittest", "discover", "-s", "lab/analysis", "-p", "test_*.py"]),
             ("llm_worker", [py, "-m", "unittest", "discover", "-s", "tools/llm_worker/tests"]),
+            # TASK-0215: the platform MCP server has its own environment (mcp==2.2.0), no network in tests.
+            ("mcp_server", [uv(), "--directory", "tools/mcp_server", "run", "--frozen", "pytest", "-q"]),
         ]
     if with_map:
         out += [
