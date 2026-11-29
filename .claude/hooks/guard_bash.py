@@ -350,9 +350,14 @@ def outside_path(cmd: str) -> str | None:
         return "unparsable command"
     for w in words[1:]:
         if w.startswith("-"):
-            if "=" not in w:
-                continue
-            w = w.split("=", 1)[1]
+            if "=" in w:
+                w = w.split("=", 1)[1]
+            else:
+                # a short option with an attached value (-s/tmp/x, -s..): check from the first path-like character
+                m = re.search(r"[/~]|\.\.", w)
+                if not m:
+                    continue
+                w = w[m.start():]
         w = w.split("::", 1)[0]
         if not (w.startswith(("/", "~")) or "/" in w or ".." in w):
             continue

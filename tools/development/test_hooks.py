@@ -140,7 +140,9 @@ class GuardBashTest(unittest.TestCase):
                     "python3 -m pytest --inifile x.ini", "python3 -m unittest discover -s /tmp/evil",
                     "dotnet test /tmp/x.csproj", "bash -n /etc/x.sh", "git diff --stat=1 -- /etc/passwd",
                     "python3 -m pytest tools/../../x", "python3 -m pytest ..", "python3 -m unittest discover -s ..",
-                    "dotnet test --test-adapter-path=..", "git diff ..", "python3 -m pytest ~root"]:
+                    "dotnet test --test-adapter-path=..", "git diff ..", "python3 -m pytest ~root",
+                    "python3 -m unittest discover -s/tmp/evil", "python3 -m unittest discover -s..",
+                    "python3 -m unittest discover -s~root"]:
             self.assertEqual(call(cmd), 2, cmd)
 
     def test_git_branch_write_options_blocked(self):
