@@ -290,8 +290,10 @@ async def test_text_filter_does_not_match_masked_secret(root: Path) -> None:
     # the fake runner returns every row, as if kb_db had matched both on raw text
     out = await ok(r, root, "items", {"text": "environment"}, masker=masker)
     assert [i["id"] for i in out["items"]] == ["TASK-2"]  # TASK-1 contains the word only inside the secret
+    assert out["truncated"] is True  # a row was dropped by the masked-text check: the answer may be incomplete
     out = await ok(r, root, "items", {"text": "leak"}, masker=masker)
     assert [i["id"] for i in out["items"]] == ["TASK-1", "TASK-2"]  # still visible after masking
+    assert out["truncated"] is False
 
 
 async def test_decision_ref_with_other_filters_is_an_error(root: Path) -> None:

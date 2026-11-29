@@ -49,6 +49,27 @@ class SecondReviewRecordTest(unittest.TestCase):
         self.assertTrue(ok, line)
         self.assertIn("deepseek", line)
 
+    def test_newer_explicit_with_open_medium_refuses_even_if_auto_accepts(self):
+        med = {"verdict": "changes_requested", "summary": "x",
+               "findings": [{"severity": "medium", "path": "a.py", "line": 1, "claim": "bad"}]}
+        self.put("review-TASK-0001-aaaaaaaa-deepseek.json", provider="deepseek", result=RESULT, route={"chain": []},
+                 created_at="2026-11-29T09:00:00+00:00")
+        self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex", result=med, created_at="2026-11-29T10:00:00+00:00")
+        ok, line = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
+        self.assertFalse(ok)
+        self.assertIn("review-TASK-0001-aaaaaaaa-codex.json", line)
+        self.assertIn("review-TASK-0001-aaaaaaaa-deepseek.json", line)
+
+    def test_newer_explicit_with_rejected_findings_does_not_refuse(self):
+        med = {"verdict": "changes_requested", "summary": "x",
+               "findings": [{"severity": "medium", "path": "a.py", "line": 1, "claim": "bad"}]}
+        self.put("review-TASK-0001-aaaaaaaa-deepseek.json", provider="deepseek", result=RESULT, route={"chain": []},
+                 created_at="2026-11-29T09:00:00+00:00")
+        self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex", result=med, created_at="2026-11-29T10:00:00+00:00")
+        (self.runs / "review-TASK-0001-aaaaaaaa-codex.json.confirm.json").write_text(json.dumps({"confirmed": {"1": False}}))
+        ok, line = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
+        self.assertTrue(ok, line)
+
     def test_older_explicit_record_does_not_refuse_the_auto_one(self):
         self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex",
                  result={"verdict": "changes_requested", "summary": "x", "findings": []}, created_at="2026-11-29T08:00:00+00:00")

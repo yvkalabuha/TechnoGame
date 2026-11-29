@@ -86,9 +86,12 @@ class Service:
         rows = parse_json(self.run(argv), "kb_db")
         if not isinstance(rows, list):
             raise ToolFailure("kb_db: unexpected output")
+        dropped = False
         if query:
-            rows = [r for r in rows if isinstance(r, dict) and self._visible_match(r, query)]
-        return [{k: self._clip(v) for k, v in r.items()} for r in rows[:limit]], len(rows) > limit
+            kept = [r for r in rows if isinstance(r, dict) and self._visible_match(r, query)]
+            dropped = len(kept) < len(rows)  # hidden rows may have filled the DB limit: the answer may be incomplete
+            rows = kept
+        return [{k: self._clip(v) for k, v in r.items()} for r in rows[:limit]], dropped or len(rows) > limit
 
     def items(self, type: str | None, status: str | None, agent: str | None,
               milestone: str | None, text: str | None, limit: int) -> ItemsResult:
