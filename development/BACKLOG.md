@@ -236,6 +236,7 @@
 | [TASK-0218](../development/tasks/TASK-0218-debt-sweep-llm-worker.md) | DONE | Debt sweep llm_worker: DEBT-0038, 0064, 0086, 0098, 0123, 0137 | MS-M0 |
 | [TASK-0219](../development/tasks/TASK-0219-debt-sweep-tools.md) | DONE | Debt sweep tools: DEBT-0095, 0117, 0128, 0134, 0136, 0138, 0139 | MS-M0 |
 | [TASK-0220](../development/tasks/TASK-0220-reviewer-bash-filter.md) | DONE | Reviewer Bash filter: allow module tests (pytest, uv run), hardened guard_bash allow-list | MS-M0 |
+| [TASK-0221](../development/tasks/TASK-0221-debt-sweep-hooks.md) | APPROVED | Debt sweep hooks: DEBT-0124, 0125, 0127, 0128, 0142 | MS-M0 |
 
 ## Гипотезы
 
