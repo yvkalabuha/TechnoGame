@@ -19,6 +19,7 @@ from singularity_mcp.runner import Runner, ToolFailure, parse_json
 MAX_LIMIT = 100
 FIELD_CAP = 1500        # characters kept per text field
 FILE_CAP = 40_000       # characters of an item file
+MAX_FILE_BYTES = 1 << 20  # larger files are not read at all
 _WORD_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_. -]{0,59}$")
 _ITEM_ID_RE = re.compile(r"^[A-Za-z]{2,10}-\d{1,6}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -107,6 +108,8 @@ class Service:
             raise ToolFailure("refused: dot-files and dot-directories are not readable")
         if not full.is_file():
             raise ToolFailure("no such file")
+        if full.stat().st_size > MAX_FILE_BYTES:
+            raise ToolFailure("refused: file is larger than 1 MiB")
         return full.read_text(encoding="utf-8", errors="replace")
 
     def facts(self, query: str | None, drift_only: bool, limit: int) -> FactsResult:

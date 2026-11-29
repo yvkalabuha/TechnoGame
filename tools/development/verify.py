@@ -34,14 +34,12 @@ def dotnet() -> str:
     sys.exit("dotnet not found (PATH or ~/.dotnet/dotnet)")
 
 
-def uv() -> str:
+def uv() -> str | None:
     found = shutil.which("uv")
     if found:
         return found
     home = Path.home() / ".local" / "bin" / "uv"
-    if home.exists():
-        return str(home)
-    sys.exit("uv not found (PATH or ~/.local/bin/uv)")
+    return str(home) if home.exists() else None
 
 
 def steps(full: bool, with_map: bool) -> list[tuple[str, list[str]]]:
@@ -59,12 +57,16 @@ def steps(full: bool, with_map: bool) -> list[tuple[str, list[str]]]:
         ("selftest", [dn, "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll", "selftest"]),
     ]
     if full:
+        uv_bin = uv()
         out += [
             ("analysis", [py, "-m", "unittest", "discover", "-s", "lab/analysis", "-p", "test_*.py"]),
             ("llm_worker", [py, "-m", "unittest", "discover", "-s", "tools/llm_worker/tests"]),
             # TASK-0215: the platform MCP server has its own environment (mcp==2.2.0), no network in tests.
-            ("mcp_server", [uv(), "--directory", "tools/mcp_server", "run", "--frozen", "pytest", "-q"]),
         ]
+        if uv_bin:
+            out.append(("mcp_server", [uv_bin, "--directory", "tools/mcp_server", "run", "--frozen", "pytest", "-q"]))
+        else:
+            print("SKIP mcp_server (no uv)")
     if with_map:
         out += [
             ("map-packages", ["bash", "tools/map/check_packages.sh"]),

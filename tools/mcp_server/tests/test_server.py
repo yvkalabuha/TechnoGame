@@ -7,6 +7,7 @@ from typing import Any
 import jsonschema
 import pytest
 from mcp import Client, StdioServerParameters
+from mcp_types.version import SUPPORTED_PROTOCOL_VERSIONS
 
 from singularity_mcp.redact import mask
 from singularity_mcp.runner import Run
@@ -181,6 +182,28 @@ async def test_refuses_symlink_escape(root: Path, tmp_path_factory: pytest.TempP
         assert res.is_error, p
 
 
+async def test_long_item_file_is_cut_and_huge_file_refused(root: Path) -> None:
+    (root / "development" / "tasks" / "long.md").write_text("x" * 50_000, encoding="utf-8")
+    (root / "development" / "tasks" / "huge.md").write_bytes(b"y" * ((1 << 20) + 1))
+    rows = [{**ITEM, "path": "development/tasks/long.md"}]
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "item", {"id": "TASK-1", "include_text": True})
+    assert len(out["text"]) == 40_000 and out["text_truncated"] is True
+    rows = [{**ITEM, "path": "development/tasks/huge.md"}]
+    res, _ = await call(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "item", {"id": "TASK-1", "include_text": True})
+    assert res.is_error
+
+
+async def test_unexpected_exception_is_masked(root: Path) -> None:
+    secret = "ZZZ-environment-secret-ZZZ"
+
+    def boom(_argv: Any) -> Run:
+        raise KeyError(secret)
+
+    res, _ = await call(boom, root, "capacity", {}, masker=lambda o: mask(o, {secret}))  # type: ignore[arg-type]
+    text = res.content[0].text  # type: ignore[union-attr]
+    assert res.is_error and "KeyError" in text and secret not in text
+
+
 async def test_secrets_are_masked_in_results_and_errors(root: Path) -> None:
     secret = "ZZZ-environment-secret-ZZZ"
     rows = [{**ITEM, "title": f"leak {secret} and Bearer abcdefgh12345"}]
@@ -199,4 +222,4 @@ async def test_stdio_subprocess() -> None:
         assert {t.name for t in (await c.list_tools()).tools} == TOOLS
         res = await c.call_tool("item", {"id": "not an id"})
         assert res.is_error
-        print("negotiated protocol:", c.protocol_version)
+        assert c.protocol_version in SUPPORTED_PROTOCOL_VERSIONS

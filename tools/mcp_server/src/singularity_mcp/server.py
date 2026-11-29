@@ -39,6 +39,8 @@ def build_server(runner: Runner | None = None, root: Path = REPO_ROOT, masker: M
             return model.model_validate(mask(result.model_dump(mode="json")))
         except ToolFailure as ex:
             raise ToolError(mask(str(ex))) from None
+        except Exception as ex:  # an unexpected failure must not leak a secret in its message
+            raise ToolError(mask(f"{type(ex).__name__}: {ex}")) from None
 
     def tool(name: str, description: str):
         return server.tool(name=name, description=description, annotations=ANN, structured_output=True)
