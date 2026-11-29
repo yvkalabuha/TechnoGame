@@ -107,3 +107,13 @@ rejections:
   ref: '#622'
   date: '2026-11-29'
   source: review-TASK-0215-5b69e6ce-codex.json#1
+- id: codex|tools/mcp_server/src/singularity_mcp/service.py|even fields masked results returned reveal search secrets
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/service.py
+  summary: Search results can reveal secrets even when the returned fields are masked.
+  reason: The server is local stdio for our own agents, which already read the same repository files; a search-filter
+    oracle over repository text reveals nothing they cannot read directly. Tracked as DEBT-0138 for any future remote
+    use.
+  ref: '#622'
+  date: '2026-11-29'
+  source: review-TASK-0215-8a94bc35-codex.json#1
