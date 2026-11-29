@@ -183,12 +183,18 @@ def default_roots():
     return roots
 
 
+MAX_FRAME_LABEL = 300  # maxLength of "frame" in schemas/visual.schema.json
+
+
 def frame_name(p):
     """Repo-relative path, so frames of the two roots with the same file name stay distinct; the file name outside the repo."""
     try:
-        return p.relative_to(Path(config.REPO_ROOT).resolve()).as_posix()
+        name = p.relative_to(Path(config.REPO_ROOT).resolve()).as_posix()
     except ValueError:
-        return p.name
+        name = p.name
+    if len(name) > MAX_FRAME_LABEL:  # the response schema caps the label: keep the tail and a hash of the whole name
+        name = f"...{name[-(MAX_FRAME_LABEL - 13):]}~{hashlib.sha256(name.encode()).hexdigest()[:8]}"
+    return name
 
 
 def load_frames(frames, shots_dir=None, allow_small=False):

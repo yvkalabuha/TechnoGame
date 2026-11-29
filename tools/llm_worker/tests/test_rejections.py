@@ -57,6 +57,16 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(rej.load_relevant(self.d, ["a.py"], log=msgs.append), [])
         self.assertEqual(len(msgs), 1)
 
+    def test_non_text_fields_are_text_or_refused(self):  # DEBT-0098
+        self.j.parent.mkdir(parents=True)
+        self.j.write_text("rejections:\n  - {id: a, provider: p, area: a.py, summary: s text, reason: 123, date: 2026-11-01}\n")
+        self.assertEqual(rej.load(self.j)[0]["reason"], "123")
+        self.assertEqual(len(rej.as_items(rej.load_relevant(self.d, ["a.py"]))), 1)
+        self.j.write_text("rejections:\n  - {id: a, provider: p, area: a.py, summary: s text, reason: [x], date: 2026-11-01}\n")
+        msgs = []
+        self.assertEqual(rej.load_relevant(self.d, ["a.py"], log=msgs.append), [])
+        self.assertEqual(len(msgs), 1)
+
     def test_cli_for_paths_task_and_empty(self):
         rej.add(self.j, "codex", "tools/x.py", "bad name", "naming is fixed", "#5", today="2026-11-01")
         rej.add(self.j, "deepseek", "docs/y.md", "vague", "intended", "TASK-0001", today="2026-11-02")

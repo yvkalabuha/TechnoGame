@@ -98,12 +98,16 @@ def _fence(label, body):
     return f"=== {label} ===\n{body}\n=== END {label} (sha256 {hashlib.sha256(body.encode()).hexdigest()[:12]}) ==="
 
 
-def _generated_note(root, head, rel):
+def _generated_size(root, head, rel):
+    """Bytes of the file in `head` (size only, no blob read); None when it is deleted."""
     try:
-        size = _git(root, "cat-file", "-s", f"{head}:{rel}").decode().strip()  # size only, no blob read
+        return int(_git(root, "cat-file", "-s", f"{head}:{rel}").decode().strip())
     except ReviewError:
-        return "skipped generated file (deleted)"
-    return f"skipped generated file {size} bytes"
+        return None
+
+
+def _generated_note(size):
+    return "skipped generated file (deleted)" if size is None else f"skipped generated file {size} bytes"
 
 
 def build_review_input(task_id, base, head, root=config.REPO_ROOT, max_bytes=MAX_INPUT_BYTES, codex_mode=False,
@@ -118,12 +122,13 @@ def build_review_input(task_id, base, head, root=config.REPO_ROOT, max_bytes=MAX
     withheld = [n for n in names if n not in shown]
     generated = [n for n in shown if paths.matches(n, GENERATED)]
     shown = [n for n in shown if n not in generated]
+    sizes = {n: _generated_size(root, head, n) for n in generated}
     diff = _git(root, "--literal-pathspecs", "diff", "--no-renames", f"{base}...{head}", "--", *shown).decode("utf-8", "replace") if shown else ""
     parts = [_fence(f"TASK {task_id} ({_q(task_path)})", goal), _fence("DIFF", diff)]
     if withheld:
         parts.append(_fence("WITHHELD FILES (sensitive paths)", "\n".join(_q(n) for n in withheld)))
     if generated:
-        parts.append(_fence("SKIPPED GENERATED FILES", "\n".join(f"- {_q(n)}: {_generated_note(root, head, n)}" for n in generated)))
+        parts.append(_fence("SKIPPED GENERATED FILES", "\n".join(f"- {_q(n)}: {_generated_note(sizes[n])}" for n in generated)))
     extra = 0  # bytes Codex may read from /work: limited by max_work_bytes, apart from the prompt limit
     if codex_mode:
         parts.append(_fence(f"CHANGED FILES (read them in {where})", "\n".join(f"- {_q(n)}" for n in shown)))
@@ -160,7 +165,7 @@ def build_review_input(task_id, base, head, root=config.REPO_ROOT, max_bytes=MAX
     if codex_mode and len(text.encode()) + extra > max_work_bytes:
         raise ReviewError("input_too_large", f"prompt and changed files {len(text.encode()) + extra} bytes > {max_work_bytes}")
     return text, {"base": base, "head": head, "task_path": task_path, "files": shown, "withheld": withheld,
-                  "generated": generated, "risk": overall}
+                  "generated": [{"path": n, "bytes": sizes[n]} for n in generated], "risk": overall}
 
 
 REJECTED_NOTE = (" The data block PREVIOUSLY REJECTED FINDINGS lists findings the Orchestrator checked and rejected, "
@@ -639,6 +644,8 @@ def run_review(task_id, base, head, provider_name="codex", root=config.REPO_ROOT
     record = {"kind": "review", "task": task_id, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "round": 0, "provider": used, "fallback": fallbacks[-1]["reason"] if fallbacks else None, "base": meta["base"],
               "head": meta["head"], "risk": meta["risk"], "usage": usage, "files": meta["files"]}
+    if meta.get("generated"):
+        record["generated_skipped"] = meta["generated"]  # DEBT-0064: what the reviewer did not see
     if fallbacks:
         record["fallbacks"] = fallbacks
     if reset:

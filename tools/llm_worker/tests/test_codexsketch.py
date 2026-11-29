@@ -192,6 +192,14 @@ class CodexSketchTest(unittest.TestCase):
         self.assertNotIn("SECRET_KEY", env)
         self.assertIn("ONE image", prompt)
 
+    def test_gemini_run_of_the_same_task_blocks_codex_run(self):  # DEBT-0086
+        with mock.patch.object(sketch, "SKETCH_LOCK_DIR", Path(self.tmp.name) / "locks"):
+            with sketch.task_lock("TASK-0145"):
+                with self.assertRaises(sketch.SketchError) as c:
+                    self.go(self.runner(stream(ev(type="thread.started", thread_id=THREAD)), save=png()))
+            self.assertEqual(c.exception.code, "task_busy")
+            self.go(self.runner(stream(ev(type="thread.started", thread_id=THREAD)), save=png()))  # released afterwards
+
     def test_one_image_per_call(self):
         with self.assertRaises(sketch.SketchError) as c:
             codexsketch.run_codex_sketch("TASK-0145", self.prompt, count=2, root=self.root)

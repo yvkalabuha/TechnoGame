@@ -25,7 +25,7 @@ from pathlib import Path
 from . import codex, config, gitleaks, limitstate
 from .sandbox import SandboxUnavailable
 from .sketch import (SketchError, attribution_line, check_prompt_file, check_refs, image_complete, one_line, record_stem, summary_md,
-                     IMAGE_EXT, run_sketch as run_gemini)
+                     IMAGE_EXT, run_sketch as run_gemini, task_lock)
 from .visual import write_pair, TASK_RE, VisualError
 
 ENGINES = ("auto", "gemini", "agy", "codex")  # agy: alias of gemini
@@ -162,7 +162,15 @@ def decode_blob(b64):
         return b""
 
 
-def run_codex_sketch(task, prompt_file, refs=(), count=1, runs_dir=config.RUNS_DIR, shots_dir=None, root=config.REPO_ROOT,
+def run_codex_sketch(task, *args, **kw):
+    """One Codex image under the same per-task lock as the Gemini run: both write sketches/<task>/ (DEBT-0086)."""
+    if kw.get("dry_run") or not TASK_RE.match(task):
+        return _run_codex_sketch(task, *args, **kw)
+    with task_lock(task):
+        return _run_codex_sketch(task, *args, **kw)
+
+
+def _run_codex_sketch(task, prompt_file, refs=(), count=1, runs_dir=config.RUNS_DIR, shots_dir=None, root=config.REPO_ROOT,
                      runner=None, timeout_s=DEFAULT_TIMEOUT_S, dry_run=False, daily_cap=DEFAULT_DAILY_CAP,
                      state_dir=limitstate.STATE_DIR, ledger_dir=config.LEDGER_DIR, home=None, environ=os.environ,
                      clock=time.time, fallback=None, find=codex.find_codex, bwrap=None, land_lock=None):
