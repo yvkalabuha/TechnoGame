@@ -296,6 +296,15 @@ async def test_text_filter_does_not_match_masked_secret(root: Path) -> None:
     assert out["truncated"] is False
 
 
+async def test_masked_check_looks_only_at_the_filtered_field(root: Path) -> None:
+    """A match in an unrelated field must not let a row with a secret in the filtered field pass."""
+    secret = "ZZZ-environment-secret-ZZZ"
+    masker = lambda o: mask(o, {secret})  # noqa: E731
+    rows = [{**ITEM, "title": f"leak {secret}", "agent": "environment"}]
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "items", {"text": "environment"}, masker=masker)
+    assert out["items"] == [] and out["truncated"] is True
+
+
 async def test_decision_ref_with_other_filters_is_an_error(root: Path) -> None:
     """DEBT-0139 #2: ref used to drop text and since silently."""
     r = FakeRunner(answers())

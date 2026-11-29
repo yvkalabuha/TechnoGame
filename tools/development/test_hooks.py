@@ -791,6 +791,18 @@ class KbCheckFactsTest(unittest.TestCase):
         commit_file(repo, "docs/decisions/DECISIONS_LOG.md", "| # | Д | Р | С |\n|---|---|---|---|\n| 1 | d | Codex old | r |\n")
         return repo, git_in(repo, "rev-parse", "HEAD")
 
+    def test_landing_refuses_a_probe_on_a_symlink(self):
+        """DEBT-0134: the branch head path must obey the same rule as the working tree."""
+        repo, base = self.landing_repo()
+        commit_file(repo, "development/FACTS.yaml",
+                    "facts:\n  - {id: link, statement: s, probe: {file: data/l.txt, regex: '(\\d)', expect: '7'}}\n")
+        (repo / "data").mkdir()
+        (repo / "data" / "l.txt").symlink_to("/etc/hostname")
+        git_in(repo, "add", "-A")
+        git_in(repo, "commit", "-m", "link")
+        problems = self.kb.landing_problems(repo, base, "HEAD")
+        self.assertTrue(any("link" in p and "links are not read" in p for p in problems), problems)
+
     def test_landing_needs_facts_for_a_new_decision(self):
         repo, base = self.landing_repo()
         log = "| # | Д | Р | С |\n|---|---|---|---|\n| 1 | d | Codex old, edited | r |\n"

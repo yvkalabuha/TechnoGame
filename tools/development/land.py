@@ -157,14 +157,15 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
             except (OSError, ValueError):
                 continue
             if (rec.get("head") != head or rec.get("kind") != "review" or not isinstance(rec.get("result"), dict)
-                    or "route" in rec or rec.get("created_at", "") <= auto[1].get("created_at", "")):
+                    or "route" in rec or rec.get("created_at", "") < auto[1].get("created_at", "")):  # a tie counts as newer
                 continue
             marks = marks_of(f)
-            open_n = [n for n, x in enumerate(rec["result"].get("findings", []), 1)
-                      if x.get("severity") in ("high", "medium") and marks.get(str(n)) is not False]
-            if open_n:
-                return (f"explicit review {f.name} is newer than auto {auto[0].name} and has open high/medium "
-                        f"findings {open_n}")
+            fs = rec["result"].get("findings", [])
+            open_n = [n for n, x in enumerate(fs, 1) if marks.get(str(n)) is not False]
+            blocking = [n for n in open_n if fs[n - 1].get("severity") in ("high", "medium")]
+            if blocking or (rec["result"].get("verdict") != "accept" and open_n):  # would not pass on its own
+                return (f"explicit review {f.name} is newer than (or as new as) auto {auto[0].name} and would not "
+                        f"pass: open findings {open_n or blocking}")
         return None
 
     found = record()

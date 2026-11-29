@@ -70,6 +70,25 @@ class SecondReviewRecordTest(unittest.TestCase):
         ok, line = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
         self.assertTrue(ok, line)
 
+    def test_same_second_explicit_with_open_high_refuses(self):
+        high = {"verdict": "changes_requested", "summary": "x",
+                "findings": [{"severity": "high", "path": "a.py", "line": 1, "claim": "bad"}]}
+        self.put("review-TASK-0001-aaaaaaaa-deepseek.json", provider="deepseek", result=RESULT, route={"chain": []},
+                 created_at="2026-11-29T09:00:00+00:00")
+        self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex", result=high, created_at="2026-11-29T09:00:00+00:00")
+        ok, line = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
+        self.assertFalse(ok)
+        self.assertIn("codex", line)
+
+    def test_newer_explicit_changes_with_a_low_finding_refuses(self):
+        low = {"verdict": "changes_requested", "summary": "x",
+               "findings": [{"severity": "low", "path": "a.py", "line": 1, "claim": "nit"}]}
+        self.put("review-TASK-0001-aaaaaaaa-deepseek.json", provider="deepseek", result=RESULT, route={"chain": []},
+                 created_at="2026-11-29T09:00:00+00:00")
+        self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex", result=low, created_at="2026-11-29T10:00:00+00:00")
+        ok, line = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
+        self.assertFalse(ok)
+
     def test_older_explicit_record_does_not_refuse_the_auto_one(self):
         self.put("review-TASK-0001-aaaaaaaa-codex.json", provider="codex",
                  result={"verdict": "changes_requested", "summary": "x", "findings": []}, created_at="2026-11-29T08:00:00+00:00")
