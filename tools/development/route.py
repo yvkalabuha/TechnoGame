@@ -9,8 +9,8 @@ probes, now) it returns the same answer and the same inputs_sha256. Steps:
   1. base chain of the kind from route_profiles.yaml;
   2. skip links: llmlimits state out (llm_limits.py), links the caller blocks (a remembered Codex limit); low and short stay
      in the chain but block a lift (ADR-yk-0009, D2 of the Orchestrator);
-  3. author independence (#626): links of the author's model family go after the independent ones and are reported in
-     `same_family` (the review record is flagged); nothing is skipped for it;
+  3. author independence (#626, #627): links of the author's model family keep their place in the chain, are reported in
+     `same_family` (the review record is flagged) and are never lifted; nothing is skipped for it;
   4. reorder: a subscription link (Codex, agy Gemini; never a Claude-family one, ADR-yk-0009 2.2) whose weekly window is ahead of the even pace by
      route_limits.surplus_pace_pp (rule A) or almost unused (rule B) is lifted before the first non-subscription link, at
      most probation_max attempts of that link in a sliding 7 days (every attempt counts, also a failed or timed-out one); unknown limits keep the base order (ADR-yk-0009 2.2, 2.4, 2.5).
@@ -82,17 +82,21 @@ def probes_from_attempts(directory=None):
 
 
 def _weekly(payload, spec, now):
-    """(headroom, expected) of a subscription's weekly window, or None when unknown (ADR-yk-0009 2: unstarted = 100, 0)."""
-    prov = next((p for p in (payload or {}).get("providers", []) if p.get("provider") == spec["provider"]), None)
+    """(headroom, expected) of a subscription's weekly window, or None when unknown or unreadable (ADR-yk-0009 2: an
+    unstarted window is (100, 0)). Advisory data may be malformed: that is "unknown", never an error."""
+    prov = next((p for p in (payload or {}).get("providers", []) if isinstance(p, dict) and p.get("provider") == spec["provider"]), None)
     if not prov or not prov.get("ok") or prov.get("stale"):
         return None
-    w = next((w for w in prov.get("windows", []) if w.get("window") == spec["window"]), None)
+    w = next((w for w in prov.get("windows", []) if isinstance(w, dict) and w.get("window") == spec["window"]), None)
     if not w or not w.get("ok", True) or w.get("used_pct") is None:
         return None
-    used, reset = float(w["used_pct"]), w.get("resets_at")
-    if reset is None or str(reset).startswith(EPOCH):
-        return (100.0, 0.0) if used == 0 else None  # a started window without a reset time is unknown
-    left_h = (_utc(reset) - now).total_seconds() / 3600
+    try:
+        used, reset = float(w["used_pct"]), w.get("resets_at")
+        if reset is None or str(reset).startswith(EPOCH):
+            return (100.0, 0.0) if used == 0 else None  # a started window without a reset time is unknown
+        left_h = (_utc(reset) - now).total_seconds() / 3600
+    except (ValueError, TypeError, OverflowError):
+        return None
     if left_h <= 0:
         return None
     return 100.0 - used, min(100.0, 100.0 * left_h / spec["length_h"])
@@ -140,7 +144,6 @@ def pick(kind, author, payload, now, profiles=None, probes=(), blocked=None):
     gone = {s["link"] for s in skipped}
     order = [l for l in spec["chain"] if l not in gone]
     own = [l for l in spec["chain"] if spec.get("independent") and same_family(l, author, prof)]
-    order = [l for l in order if l not in own] + [l for l in order if l in own]  # the author's family goes last, stably
     lim, reorder, weekly = prof.get("route_limits") or {}, [], {}
     since = now - timedelta(days=PROBE_DAYS)
     counts = {l: sum(1 for p in probes if p["link"] == l and since < _utc(p["ts"]) <= now) for l in spec["chain"]}  # ts <= now only
@@ -150,6 +153,7 @@ def pick(kind, author, payload, now, profiles=None, probes=(), blocked=None):
             continue
         w = weekly[link] = _weekly(payload, subs[link], now)
         if w is None:
+            warnings.append(f"{link}: weekly window unknown or unreadable")
             continue
         ahead = w[0] - w[1] >= lim.get("surplus_pace_pp", 20)  # rule A
         idle = 100.0 - w[0] <= lim.get("idle_used_pct", 5) and w[0] >= lim.get("surplus_min_headroom", 15)  # rule B
@@ -160,7 +164,7 @@ def pick(kind, author, payload, now, profiles=None, probes=(), blocked=None):
             order.insert(first, link)
     inputs = {"kind": kind, "author": author, "now": now.isoformat(), "profile": spec, "links": links, "route_limits": lim,
               "subscriptions": subs, "states": states,
-              "weekly": {k: None if v is None else [round(v[0], 1), round(v[1], 1)] for k, v in sorted(weekly.items())},
+              "weekly": {k: None if v is None else [repr(v[0]), repr(v[1])] for k, v in sorted(weekly.items())},  # exact: rule A compares them
               "probes_7d": counts, "blocked": blocked}
     digest = hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
     return {"pick": order[0] if order else None, "chain_pos": spec["chain"].index(order[0]) if order else None, "order": order,

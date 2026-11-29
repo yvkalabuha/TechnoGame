@@ -58,9 +58,10 @@ finally:
 
 
 # Paths whose content verify.py builds or tests.
-# One review may walk the whole router chain (owner #627). Worst case: DeepSeek 2 x 3600 s (config.REQUEST_TIMEOUT_S; an
-# empty answer is retried once) + Codex 1800 s + agy Sonnet and Gemini 2 x (900 + 60) s = 10920 s, rounded up.
-REVIEW_TIMEOUT_S = 11000
+# One review may walk the whole router chain (owner #627). Worst case, with the review limits of tools/llm_worker/review.py
+# (DEEPSEEK_TIMEOUT_S 1500, DEEPSEEK_RETRIES 1, retry pause 30 s): DeepSeek 2 calls (an empty answer is retried once) x
+# (2 requests x 1500 s + 30 s) = 6060 s, Codex 1800 s, agy Sonnet and Gemini 2 x (900 + 60) s = 1920 s; total 9780 s.
+REVIEW_TIMEOUT_S = 10000
 LAND_LOCK = Path.home() / ".cache" / "singularity" / "land.lock"  # flock file, see main()
 LAND_WAIT_S = 900  # how long a landing waits for a running Codex sketch
 LAND_HOLDER_TTL = REVIEW_TIMEOUT_S + 3600  # lock:land in Redis outlives the longest landing; deleted at the end
@@ -124,8 +125,10 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
                 rec = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if rec.get("head") == head and rec.get("kind") == "review":
-                best = (f, rec)
+            # A diagnostic file of a failed provider (*-invalid.json) has no result and never stands for the review.
+            if rec.get("head") == head and rec.get("kind") == "review" and isinstance(rec.get("result"), dict):
+                if best is None or rec.get("created_at", "") >= best[1].get("created_at", ""):
+                    best = (f, rec)
         return best
 
     found = record()

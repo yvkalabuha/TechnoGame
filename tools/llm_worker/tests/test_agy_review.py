@@ -418,15 +418,14 @@ class ChainTest(unittest.TestCase):
                             state_dir=self.tmp / "other-state")  # the first call remembered the Codex limit here
         self.assertEqual(cm.exception.code, "codex_failed")
 
-    def test_auto_order_deepseek_codex_gemini_and_sonnet_comes_last_for_claude_code(self):
+    def test_auto_order_is_deepseek_codex_sonnet_gemini_and_sonnet_is_flagged_for_claude_code(self):
         self.use_agy_chain()
         ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
         prompts = []
         _, _, rec = self.run_review("auto", payload=ok, make_provider=lambda: FakeProvider([RuntimeError("down")]),
                                     codex_runner=self.codex_failing, agy_runner=self.agy_ok(prompts, "gemini-4-neon-high"))
-        self.assertEqual((rec["provider"], rec["model"], rec["fallback"]), ("agy-gemini", "gemini-4-neon-high", "codex_failed"))
-        self.assertNotIn("same_family", rec)
-        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-gemini", "agy-sonnet"])
+        self.assertEqual((rec["provider"], rec["fallback"], rec["same_family"]), ("agy-sonnet", "codex_failed", True))  # owner #627
+        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
         self.assertNotIn("/work", prompts[0])
 
     def test_same_family_reviewer_is_last_and_flagged(self):
@@ -485,14 +484,31 @@ class ChainTest(unittest.TestCase):
         def agy(prompt, wt):
             calls.append(1)
             if len(calls) == 1:
-                raise agyreview.AgyFailed("boom")  # Gemini (independent of Claude) goes first and fails
-            return json.dumps(GOOD), {}, "claude-sonnet-5-5-medium"
+                raise agyreview.AgyFailed("boom")  # Sonnet (the author's family, flagged) is tried first and fails
+            return json.dumps(GOOD), {}, "gemini-4-neon-high"
 
         _, _, rec = self.run_review("auto", payload=ok, codex_runner=self.codex_failing, agy_runner=agy,
                                     make_provider=lambda: FakeProvider([RuntimeError("down")]))
-        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-gemini", "agy-sonnet"])
-        self.assertEqual((rec["provider"], rec["same_family"], [f["reason"] for f in rec["fallbacks"]]),
-                         ("agy-sonnet", True, ["deepseek_failed", "codex_failed", "agy_failed"]))
+        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
+        self.assertEqual((rec["provider"], "same_family" in rec, [f["reason"] for f in rec["fallbacks"]]),
+                         ("agy-gemini", False, ["deepseek_failed", "codex_failed", "agy_failed"]))
+
+    def test_deepseek_input_too_large_falls_through_to_codex(self):
+        repo, base, head = make_repo(changed={"tools/a.py": "x = 2\n" + "# padding line\n" * 200})
+        codex_text, _ = review.build_review_input("TASK-0001", base, head, repo.root, codex_mode=True)
+        deepseek_text, _ = review.build_review_input("TASK-0001", base, head, repo.root)
+        limit = len(codex_text.encode()) + 100  # Codex reads the files from its worktree, DeepSeek would get them in the prompt
+        self.assertGreater(len(deepseek_text.encode()), limit)
+        fake = FakeProvider([])
+        _, _, rec = review.run_review("TASK-0001", base, head, "auto", root=repo.root, runs_dir=self.tmp / "r",
+                                      attempts_dir=self.tmp / "a", log=lambda m: None, state_dir=self.state, now=NOW,
+                                      max_bytes=limit, codex_runner=self.codex_ok, make_provider=lambda: fake)
+        self.assertEqual((rec["provider"], rec["fallback"], fake.calls), ("codex", "deepseek_input_too_large", []))
+        with self.assertRaises(ReviewError) as cm:  # explicit deepseek has nothing to fall back to
+            review.run_review("TASK-0001", base, head, "deepseek", root=repo.root, runs_dir=self.tmp / "r2",
+                              attempts_dir=self.tmp / "a", log=lambda m: None, state_dir=self.state, now=NOW, max_bytes=limit,
+                              make_provider=lambda: fake)
+        self.assertEqual(cm.exception.code, "input_too_large")
 
     def test_explicit_agy_fails_closed_without_the_paid_provider(self):
         for name in ("agy-sonnet", "agy-gemini"):

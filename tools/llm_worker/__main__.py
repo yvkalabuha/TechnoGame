@@ -55,7 +55,7 @@ def main(argv=None):
     p.add_argument("--head", required=True)
     p.add_argument("--provider", choices=["auto", "codex", "agy-sonnet", "agy-gemini", "deepseek"], default="auto",
                    help="auto: chain from tools/development/route.py (DeepSeek, Codex, agy-sonnet, agy-gemini; a provider of the author's "
-                        "family goes last and is flagged same_family), remembers the Codex limit reset time; codex: Codex then DeepSeek; "
+                        "family keeps its place and is flagged same_family), remembers the Codex limit reset time; codex: Codex then DeepSeek; "
                         "deepseek, agy-sonnet, agy-gemini: that provider only")
     _thinking_flags(p, default="on")
     p = sub.add_parser("review-confirm", help="mark one finding of a review record as confirmed or rejected")

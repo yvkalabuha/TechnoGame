@@ -35,10 +35,10 @@ class PickTest(unittest.TestCase):
     def pick(self, p, author="claude", **kw):
         return route.pick("review-diff", author, p, NOW, **kw)
 
-    def test_deepseek_when_free_and_codex_last_for_claude_code(self):
+    def test_deepseek_when_free_and_sonnet_flagged_for_claude_code(self):
         r = self.pick(full())
         self.assertEqual((r["pick"], r["chain_pos"]), ("deepseek", 0))
-        self.assertEqual(r["order"], ["deepseek", "codex", "agy-gemini", "agy-sonnet"])  # Sonnet shares Claude's family: last
+        self.assertEqual(r["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])  # owner #627, exactly; Sonnet is only flagged
         self.assertEqual(r["same_family"], ["agy-sonnet"])
         self.assertEqual(r["skipped"], [])
 
@@ -67,7 +67,7 @@ class PickTest(unittest.TestCase):
         p = full()
         p["providers"][0]["windows"][0] = win(G7, 97, (NOW + timedelta(days=6)).isoformat(), used=3)  # 97 left vs 85.7 expected: A fails
         r = self.pick(p)
-        self.assertEqual(r["reorder"], [{"link": "agy-gemini", "from": 2, "to": 0, "reason": "idle"}])
+        self.assertEqual(r["reorder"], [{"link": "agy-gemini", "from": 3, "to": 0, "reason": "idle"}])
         p["providers"][0]["windows"][0] = win(G7, 90, (NOW + timedelta(days=6)).isoformat(), used=10)  # neither A nor B
         self.assertEqual(self.pick(p)["reorder"], [])
 
@@ -89,7 +89,7 @@ class PickTest(unittest.TestCase):
 
     def test_unknown_limits_keep_the_base_order(self):
         r = self.pick(None)
-        self.assertEqual(r["order"], ["deepseek", "codex", "agy-gemini", "agy-sonnet"])
+        self.assertEqual(r["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
         self.assertEqual(len(r["warnings"]), 4)
 
     def test_independent_author_keeps_base_order_and_no_same_family(self):
@@ -97,19 +97,18 @@ class PickTest(unittest.TestCase):
         self.assertEqual(r["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
         self.assertEqual(r["same_family"], ["agy-gemini"])
         r = self.pick(full(), author="deepseek")
-        self.assertEqual(r["same_family"], ["deepseek"])
-        self.assertEqual(r["order"][-1], "deepseek")
+        self.assertEqual((r["same_family"], r["order"]), (["deepseek"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"]))  # flagged, not moved
 
     def test_idle_subscription_ahead_of_pace_is_lifted_before_deepseek(self):
         r = self.pick(full(gem=5, son=60))  # Gemini week: 95 % left, 50 % expected: rule A
         self.assertEqual(r["order"][:2], ["agy-gemini", "deepseek"])
-        self.assertEqual(r["reorder"], [{"link": "agy-gemini", "from": 2, "to": 0, "reason": "surplus_pace"}])
+        self.assertEqual(r["reorder"], [{"link": "agy-gemini", "from": 3, "to": 0, "reason": "surplus_pace"}])
         r = self.pick(full(gem=60, son=60))  # 40 % left against 50 % expected: no lift
         self.assertEqual((r["order"][0], r["reorder"]), ("deepseek", []))
 
     def test_codex_is_lifted_when_idle_and_the_same_family_link_never_is(self):
         r = self.pick(full(gem=60, son=0, codex=0))
-        self.assertEqual(r["order"], ["codex", "deepseek", "agy-gemini", "agy-sonnet"])
+        self.assertEqual(r["order"], ["codex", "deepseek", "agy-sonnet", "agy-gemini"])
         self.assertEqual([x["link"] for x in r["reorder"]], ["codex"])  # Sonnet is idle too, but it is Claude's own family
         r = self.pick(full(gem=0, son=0, codex=60), author="gemini")  # Gemini's own link is idle but stays last
         self.assertEqual(r["order"][-1], "agy-gemini")
@@ -136,23 +135,53 @@ class PickTest(unittest.TestCase):
         self.assertNotEqual(a["inputs_sha256"], self.pick(full(gem=5, ds=0))["inputs_sha256"])
         self.assertNotEqual(a["inputs_sha256"], route.pick("review-diff", "claude", full(gem=5), NOW + timedelta(minutes=2))["inputs_sha256"])
 
+    def test_unreadable_weekly_window_is_unknown_not_a_crash(self):
+        for bad in ("bad", 12345, {"x": 1}):
+            p = full()
+            p["providers"][0]["windows"][0] = win(G7, 95, bad, used=5)
+            r = self.pick(p)  # a usable forecast.headroom makes the state ok, the reset time is garbage
+            self.assertEqual((r["order"][0], r["reorder"]), ("deepseek", []))
+            self.assertTrue(any("agy-gemini" in w and "weekly" in w for w in r["warnings"]))
+
+    def test_hash_follows_the_exact_values_rule_a_compares(self):
+        def pick_with(used):
+            return self.pick(payload(gemini=pool(60, 60), deepseek=[win("balance", None, value=4)],
+                                     codex=[win("7d", 100 - used, WEEK_END, used=used)]))
+        lift, stay = pick_with(29.999), pick_with(30.001)  # 70.0 - 50.0 against the 20 points threshold
+        self.assertEqual((lift["order"][0], stay["order"][0]), ("codex", "deepseek"))
+        self.assertNotEqual(lift["inputs_sha256"], stay["inputs_sha256"])
+
     def test_unknown_kind_and_link_are_errors(self):
         with self.assertRaises(route.RouteError):
             route.pick("nope", "claude", None, NOW)
 
 
 class CliTest(unittest.TestCase):
-    def test_pick_cli_is_read_only_and_repeatable(self):
+    def run_cli(self, p):
         d = Path(tempfile.mkdtemp())
         f = d / "limits.json"
-        f.write_text(json.dumps(full(gem=5)))
+        f.write_text(json.dumps(p))
         args = [sys.executable, str(ROOT / "tools/development/route.py"), "pick", "--kind", "review-diff", "--author", "claude",
                 "--now", NOW.isoformat(), "--limits-file", str(f), "--attempts", str(d)]
         a = subprocess.run(args, capture_output=True, text=True, timeout=30, cwd=ROOT)
         b = subprocess.run(args, capture_output=True, text=True, timeout=30, cwd=ROOT)
-        self.assertEqual((a.returncode, a.stdout), (0, b.stdout))
-        self.assertEqual(json.loads(a.stdout)["pick"], "agy-gemini")
-        self.assertEqual(sorted(p.name for p in d.iterdir()), ["limits.json"])
+        self.assertEqual((a.returncode, a.stdout), (b.returncode, b.stdout))  # repeatable
+        self.assertEqual(sorted(x.name for x in d.iterdir()), ["limits.json"])  # read-only
+        return a, json.loads(a.stdout)
+
+    def test_deepseek_when_it_has_balance(self):
+        a, out = self.run_cli(full())
+        self.assertEqual((a.returncode, out["pick"], out["same_family"]), (0, "deepseek", ["agy-sonnet"]))
+
+    def test_codex_when_deepseek_is_out(self):
+        a, out = self.run_cli(full(ds=0))
+        self.assertEqual((a.returncode, out["pick"], out["skipped"][0]["reason"]), (0, "codex", "limit_out"))
+
+    def test_gemini_lift_and_nothing_to_pick(self):
+        self.assertEqual(self.run_cli(full(gem=5))[1]["pick"], "agy-gemini")
+        a, out = self.run_cli(payload(deepseek=[win("balance", None, value=0)], gemini=[win(G7, 0, WEEK_END), win(S7, 0, WEEK_END)],
+                                      codex=[win("7d", 0, WEEK_END)]))
+        self.assertEqual((a.returncode, out["pick"]), (3, None))
 
 
 if __name__ == "__main__":
