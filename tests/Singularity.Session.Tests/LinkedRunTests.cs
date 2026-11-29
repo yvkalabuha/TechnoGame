@@ -43,7 +43,8 @@ public class LinkedRunTests
     // Re-recorded in TASK-0182: schema v15, new column pol.flt.gFront; old columns unchanged (ColumnProjection hash not changed).
     // Re-recorded once in the golden batch of TASK-0187 (merged state): slot model on by default + 57 new nodes (#575) + directions and research_speed effects in the hashes + FRA starts with 2 institutes (CEA, 1945-10) + the AI reads the air power index from a column (review fixes) + no capacity bonus of project-built institutes in the research money (review 2; moves the runs that pass the opening of DARPA, month ~160).
     // Re-recorded once in TASK-0199 (#589): new institute columns inst.surplus and inst.surplus_built (zero before 1990; the old columns are unchanged, see EraPriceSurplusTests).
-    private const string Golden60 = "32cce12659a7893b51cc63128fea23505c1ed1a66416601029fb6013c2c4d91f";
+    // Re-recorded once in the train of TASK-0193 + TASK-0199 + TASK-0205 (O-113, O-114): 31 institute candidates (slots by id order, run.inst.data); the pre-1990 world is unchanged by value (Pre1990CandidatesTests).
+    private const string Golden60 = "ec4c66a32a85234ec0dd636c4681d072aa74359d35e4985631e641dcb19f2903";
 
     private sealed class Run
     {

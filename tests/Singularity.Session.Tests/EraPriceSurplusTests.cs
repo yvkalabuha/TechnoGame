@@ -82,7 +82,8 @@ public class EraPriceSurplusTests
     [Fact]
     public void TheWorldBefore1990_EqualsTheBuildBeforeTheTask_OnTheOldColumns()
     {
-        SliceSession s = Make(null);
+        // The data without the 31 candidates of 1960-2016 (TASK-0205): they change the slot order and the data hash, and are checked by value in Pre1990CandidatesTests.
+        SliceSession s = SliceSession.Create(Pre1990CandidatesTests.DataWithoutCandidates(), new SliceRunConfig { Seed = 3 });
         for (long t = 0; t <= 529; t++)
             s.StepThroughMonth(t);
         HashAssert.Equal(Before1990OnMain, ColumnProjection.Hash(s, n => !n.StartsWith("inst.surplus", StringComparison.Ordinal)), "old columns at month 529");

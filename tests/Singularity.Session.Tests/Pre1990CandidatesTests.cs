@@ -12,7 +12,7 @@ public class Pre1990CandidatesTests
 {
     private const string CandidateMark = "2026-11-26";
 
-    private static GameData DataWithoutCandidates()
+    internal static GameData DataWithoutCandidates()
     {
         string dir = Directory.CreateTempSubdirectory("pre1990-mods").FullName;
         try

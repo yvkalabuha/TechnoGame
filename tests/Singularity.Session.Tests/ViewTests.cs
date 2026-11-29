@@ -531,7 +531,8 @@ public class ViewTests(ViewWalk walk) : IClassFixture<ViewWalk>
         // Re-recorded in TASK-0182: schema v15, new column pol.flt.gFront; old columns unchanged (ColumnProjection hash not changed).
         // Re-recorded once in the golden batch of TASK-0187 (merged state): slot model on by default + 57 new nodes (#575) + directions and research_speed effects in the hashes + FRA starts with 2 institutes (CEA, 1945-10) + the AI reads the air power index from a column (review fixes) + no capacity bonus of project-built institutes in the research money (review 2; moves the runs that pass the opening of DARPA, month ~160).
         // Re-recorded once in TASK-0199 (#589): new institute columns inst.surplus and inst.surplus_built (zero before 1990; the old columns are unchanged, see EraPriceSurplusTests).
-        HashAssert.Equal("f11d6ec4f0c644c5828fa305bcad451c07cf6f54bc060b766e74ffa7a9649538", a.LastHash);
+        // Re-recorded once in the train of TASK-0193 + TASK-0199 + TASK-0205 (O-113, O-114): 31 institute candidates (slots by id order, run.inst.data); the pre-1990 world is unchanged by value (Pre1990CandidatesTests).
+        HashAssert.Equal("a4c2d98ac239c3496372b926667118e8eefde75784effccb407d88f746ce30ff", a.LastHash);
     }
 
     [Fact]
