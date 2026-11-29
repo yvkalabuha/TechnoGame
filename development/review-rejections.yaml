@@ -96,3 +96,14 @@ rejections:
   ref: '#622'
   date: '2026-11-29'
   source: review-TASK-0215-04b50168-codex.json#2
+- id: codex|tools/mcp_server/src/singularity_mcp/service.py|files metadata outside query read registry repository
+    return
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/service.py
+  summary: A registry query can read and return metadata from files outside the repository.
+  reason: 'Same class as the rejected #2 of the 04b50168 review: registry files live in development/ of the repository
+    and only the Orchestrator and agents in their zones write them; a symlink there is a repository change seen
+    in review. Hardening registry.load_items and kb_check against symlinks out of the re'
+  ref: '#622'
+  date: '2026-11-29'
+  source: review-TASK-0215-5b69e6ce-codex.json#1
