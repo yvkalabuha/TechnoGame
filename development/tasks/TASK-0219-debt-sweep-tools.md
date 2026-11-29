@@ -2,7 +2,7 @@
 id: TASK-0219
 title: "Debt sweep tools: DEBT-0095, 0117, 0128, 0134, 0136, 0138, 0139"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: orchestrator       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "владелец 2026-11-29: «тех долги, разбери … и отработай по возможности»"
+review_ref: "reviewer: APPROVE 46661fc4 (3 rounds); codex changes_requested 46661fc4 (3rd return, stop rule #592, tail in DEBT-0140); landed cff9892"
 created: 2026-11-29
 ---
 

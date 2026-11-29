@@ -2,7 +2,7 @@
 id: TASK-0218
 title: "Debt sweep llm_worker: DEBT-0038, 0064, 0086, 0098, 0123, 0137"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: orchestrator       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "владелец 2026-11-29: «тех долги, разбери … и отработай по возможности»"
+review_ref: "reviewer: APPROVE 49297628 (3 rounds); codex changes_requested 49297628 (3rd return, stop rule #592, tail in DEBT-0141); landed 015cb92"
 created: 2026-11-29
 ---
 
