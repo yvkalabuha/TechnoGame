@@ -44,7 +44,9 @@ class CodexSketchTest(unittest.TestCase):
         self.prompt.write_text("Draw a desk.", encoding="utf-8")
         self.calls = []
         type(self)._real_bwrap = staticmethod(codex.bwrap_argv)  # before the mock below hides it
-        for p in (mock.patch("tools.llm_worker.gitleaks.scan_text"),
+        self.real_lock_dir = sketch.SKETCH_LOCK_DIR
+        for p in (mock.patch.object(sketch, "SKETCH_LOCK_DIR", t / "sketch-locks"),  # never the user's real lock dir
+                  mock.patch("tools.llm_worker.gitleaks.scan_text"),
                   mock.patch.object(codexsketch, "LAND_LOCK", t / "no-land.lock"),  # never the real lock of a running land.py
                   mock.patch.object(codex, "bwrap_argv", lambda *a, **k: ["bwrap"]),
                   mock.patch.object(codex, "codex_mounts", lambda exe, home=None: (Path(exe), [], Path("/usr/bin")))):
@@ -191,6 +193,21 @@ class CodexSketchTest(unittest.TestCase):
         self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", argv)
         self.assertNotIn("SECRET_KEY", env)
         self.assertIn("ONE image", prompt)
+
+    def test_gemini_run_of_the_same_task_blocks_codex_run(self):  # DEBT-0086
+        with mock.patch.object(sketch, "SKETCH_LOCK_DIR", Path(self.tmp.name) / "locks"):
+            with sketch.task_lock("TASK-0145"):
+                with self.assertRaises(sketch.SketchError) as c:
+                    self.go(self.runner(stream(ev(type="thread.started", thread_id=THREAD)), save=png()))
+            self.assertEqual(c.exception.code, "task_busy")
+            self.go(self.runner(stream(ev(type="thread.started", thread_id=THREAD)), save=png()))  # released afterwards
+
+    def test_tests_do_not_touch_the_real_lock_dir(self):
+        self.assertNotEqual(sketch.SKETCH_LOCK_DIR, self.real_lock_dir)
+        before = (self.real_lock_dir / "TASK-0145.lock").exists()
+        self.go(self.runner(stream(ev(type="thread.started", thread_id=THREAD)), save=png()))
+        self.assertTrue(any(sketch.SKETCH_LOCK_DIR.glob("TASK-0145.lock")))
+        self.assertEqual((self.real_lock_dir / "TASK-0145.lock").exists(), before)  # the real dir is untouched
 
     def test_one_image_per_call(self):
         with self.assertRaises(sketch.SketchError) as c:

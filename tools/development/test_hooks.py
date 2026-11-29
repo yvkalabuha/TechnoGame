@@ -203,6 +203,15 @@ class RegistryTest(unittest.TestCase):
             """)
         self.assertEqual(self.check(), 0)
 
+    def test_task_link_pointing_outside_the_repository_is_an_error(self):
+        """DEBT-0134: a registry file that is a link out of the repository is never read."""
+        outside = self.tmp.parent / f"{self.tmp.name}-outside.md"
+        outside.write_text("---\nid: TASK-0001\ntitle: t\nstatus: PROPOSED\nlevel: light\nmilestone: MS-M0\nagent: developer\n---\n",
+                           encoding="utf-8")
+        self.addCleanup(outside.unlink)
+        (self.tmp / "development" / "tasks" / "TASK-0001-a.md").symlink_to(outside)
+        self.assertNotEqual(self.check(), 0)
+
     def test_approved_without_approval_fields(self):
         self.task("""\
             ---
@@ -772,6 +781,21 @@ class KbCheckFactsTest(unittest.TestCase):
                                                                            "expect": 1}}])
         self.assertIn("missing", errors[0])
 
+    def test_probe_path_outside_the_repository_is_refused(self):
+        """DEBT-0134: absolute paths, '..' and links out of the repository are a probe error, never read."""
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base / "repo").mkdir()
+            (base / "outside.txt").write_text("secret 7", encoding="utf-8")
+            (base / "repo" / "in.txt").write_text("v 7", encoding="utf-8")
+            (base / "repo" / "link.txt").symlink_to(base / "outside.txt")
+            root = base / "repo"
+            for name in ("link.txt", "../outside.txt", str(base / "outside.txt")):
+                why = self.kb.probe_drift({"probe": {"file": name, "regex": r"(\d)", "expect": "0"}}, root=root)
+                self.assertIn("outside the repository", why, name)
+            why = self.kb.probe_drift({"probe": {"file": "in.txt", "regex": r"(\d)", "expect": "7"}}, root=root)
+            self.assertIsNone(why)
+
     def test_superseded_source_is_an_error_partial_a_warning(self):
         dec = {422: "**SUPERSEDED by #565, #569 (2026-11-25).** old goal", 450: "**Verdict part SUPERSEDED by #578.** x",
                565: "air power"}
@@ -835,6 +859,18 @@ class KbCheckFactsTest(unittest.TestCase):
                     "facts:\n  - {id: codex, statement: s, keywords: [Codex, ревью]}\n  - {id: map, statement: m, keywords: [карта, регион]}\n")
         commit_file(repo, "docs/decisions/DECISIONS_LOG.md", "| # | Д | Р | С |\n|---|---|---|---|\n| 1 | d | Codex old | r |\n")
         return repo, git_in(repo, "rev-parse", "HEAD")
+
+    def test_landing_refuses_a_probe_on_a_symlink(self):
+        """DEBT-0134: the branch head path must obey the same rule as the working tree."""
+        repo, base = self.landing_repo()
+        commit_file(repo, "development/FACTS.yaml",
+                    "facts:\n  - {id: link, statement: s, probe: {file: data/l.txt, regex: '(\\d)', expect: '7'}}\n")
+        (repo / "data").mkdir()
+        (repo / "data" / "l.txt").symlink_to("/etc/hostname")
+        git_in(repo, "add", "-A")
+        git_in(repo, "commit", "-m", "link")
+        problems = self.kb.landing_problems(repo, base, "HEAD")
+        self.assertTrue(any("link" in p and "links are not read" in p for p in problems), problems)
 
     def test_landing_needs_facts_for_a_new_decision(self):
         repo, base = self.landing_repo()

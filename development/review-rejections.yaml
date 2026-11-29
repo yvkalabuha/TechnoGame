@@ -96,3 +96,115 @@ rejections:
   ref: '#622'
   date: '2026-11-29'
   source: review-TASK-0215-04b50168-codex.json#2
+- id: codex|tools/mcp_server/src/singularity_mcp/service.py|files metadata outside query read registry repository
+    return
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/service.py
+  summary: A registry query can read and return metadata from files outside the repository.
+  reason: 'Same class as the rejected #2 of the 04b50168 review: registry files live in development/ of the repository
+    and only the Orchestrator and agents in their zones write them; a symlink there is a repository change seen
+    in review. Hardening registry.load_items and kb_check against symlinks out of the re'
+  ref: '#622'
+  date: '2026-11-29'
+  source: review-TASK-0215-5b69e6ce-codex.json#1
+- id: codex|tools/mcp_server/src/singularity_mcp/service.py|even fields masked results returned reveal search secrets
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/service.py
+  summary: Search results can reveal secrets even when the returned fields are masked.
+  reason: The server is local stdio for our own agents, which already read the same repository files; a search-filter
+    oracle over repository text reveals nothing they cannot read directly. Tracked as DEBT-0138 for any future remote
+    use.
+  ref: '#622'
+  date: '2026-11-29'
+  source: review-TASK-0215-8a94bc35-codex.json#1
+- id: codex|tools/mcp_server/src/singularity_mcp/redact.py|assignment key leave masking mcp multiline private response
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/redact.py
+  summary: Assignment masking can leave a multiline private key in an MCP response.
+  reason: 'Stop rule #432/#592: fourth Codex return, reviewer APPROVE on d756c545. The server reads only repository
+    files and tool outputs; private keys cannot enter the repository (pre-commit gitleaks, ADR-0009 secrets rule).
+    Multiline PEM masking is tracked in DEBT-0139.'
+  ref: '#592'
+  date: '2026-11-29'
+  source: review-TASK-0215-d756c545-codex.json#1
+- id: codex|tools/mcp_server/src/singularity_mcp/service.py|decision discards filters lookup other reference silently
+    supplied
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/service.py
+  summary: A decision lookup by reference silently discards other supplied filters.
+  reason: 'Deferred by the stop rule #432/#592 (fourth Codex return, reviewer APPROVE): tracked in DEBT-0139.'
+  ref: '#592'
+  date: '2026-11-29'
+  source: review-TASK-0215-d756c545-codex.json#2
+- id: codex|tools/development/verify.py|cache environment needs offline omits prepopulated prerequisite readme step
+    verification
+  provider: codex
+  area: tools/development/verify.py
+  summary: The offline verification step needs a prepopulated uv environment or cache, and the README omits that
+    prerequisite.
+  reason: 'Deferred by the stop rule #432/#592 (fourth Codex return, reviewer APPROVE): tracked in DEBT-0139.'
+  ref: '#592'
+  date: '2026-11-29'
+  source: review-TASK-0215-d756c545-codex.json#3
+- id: codex|tools/development/land.py|acceptance automatic gate landing make older recorded reviews same second
+    select two
+  provider: codex
+  area: tools/development/land.py
+  summary: Two automatic reviews recorded in the same second can make the landing gate select an older acceptance.
+  reason: 'deferred to DEBT-0140 by stop rule #592 (third Codex return); reviewer APPROVE 46661fc4; not destructive'
+  ref: DEBT-0140
+  date: '2026-11-29'
+  source: review-TASK-0219-46661fc4-codex.json#1
+- id: codex|tools/development/llm_limits.py|caller concurrent failed fetch good overwrite response still written
+  provider: codex
+  area: tools/development/llm_limits.py
+  summary: A failed fetch can still overwrite a good response written by a concurrent caller.
+  reason: 'deferred to DEBT-0140 by stop rule #592 (third Codex return); reviewer APPROVE 46661fc4; not destructive'
+  ref: DEBT-0140
+  date: '2026-11-29'
+  source: review-TASK-0219-46661fc4-codex.json#2
+- id: codex|tools/development/kb_check.py|check fail files landing pass probe repository same symlink through tree
+    working
+  provider: codex
+  area: tools/development/kb_check.py
+  summary: A probe through an in-repository symlink can pass the working-tree check and fail landing for the same
+    files.
+  reason: 'deferred to DEBT-0140 by stop rule #592 (third Codex return); reviewer APPROVE 46661fc4; not destructive'
+  ref: DEBT-0140
+  date: '2026-11-29'
+  source: review-TASK-0219-46661fc4-codex.json#3
+- id: codex|tools/mcp_server/README.md|documentation guarantees masked new overstates safety search what
+  provider: codex
+  area: tools/mcp_server/README.md
+  summary: The new safety documentation overstates what masked search guarantees.
+  reason: 'deferred to DEBT-0140 by stop rule #592 (third Codex return); reviewer APPROVE 46661fc4; not destructive'
+  ref: DEBT-0140
+  date: '2026-11-29'
+  source: review-TASK-0219-46661fc4-codex.json#4
+- id: codex|tools/llm_worker/review.py|abort before called malformed next provider reason rejection review saved
+    still
+  provider: codex
+  area: tools/llm_worker/review.py
+  summary: A malformed saved rejection reason can still abort the next review before the provider is called.
+  reason: 'deferred to DEBT-0141 by stop rule #592 (third Codex return); reviewer APPROVE 49297628; not destructive'
+  ref: DEBT-0141
+  date: '2026-11-29'
+  source: review-TASK-0218-49297628-codex.json#1
+- id: codex|tools/llm_worker/sketch.py|0086 debt directory one output per requires run runs same share still successful
+    task unique
+  provider: codex
+  area: tools/llm_worker/sketch.py
+  summary: DEBT-0086 requires a unique output directory per run, but successful runs of the same task still share
+    one directory.
+  reason: 'deferred to DEBT-0141 by stop rule #592 (third Codex return); reviewer APPROVE 49297628; not destructive'
+  ref: DEBT-0141
+  date: '2026-11-29'
+  source: review-TASK-0218-49297628-codex.json#2
+- id: codex|tools/llm_worker/rejections.py|discard entry every journal malformed one prompt rejection review valid
+  provider: codex
+  area: tools/llm_worker/rejections.py
+  summary: One malformed journal entry can discard every valid rejection from the review prompt.
+  reason: 'deferred to DEBT-0141 by stop rule #592 (third Codex return); reviewer APPROVE 49297628; not destructive'
+  ref: DEBT-0141
+  date: '2026-11-29'
+  source: review-TASK-0218-49297628-codex.json#3

@@ -62,6 +62,28 @@ class InputTest(unittest.TestCase):
         self.assertNotIn("RULE-CORE", text)  # tools/a.py is R1
         self.assertEqual(meta["risk"], "R1")
 
+    def test_generated_files_are_named_not_shown(self):  # DEBT-0064
+        big = "id: x\n" * 100_000
+        repo, base, head = make_repo(changed={"tools/a.py": "x = 2\n", "mods/core/map/provinces.yaml": big,
+                                              "mods/core/map/geo/manifest.json": "{}\n"})
+        text, meta = review.build_review_input("TASK-0001", base, head, repo.root, max_bytes=100_000)
+        self.assertIn(f"mods/core/map/provinces.yaml: skipped generated file {len(big.encode())} bytes", text)
+        self.assertIn("mods/core/map/geo/manifest.json: skipped generated file 3 bytes", text)
+        self.assertNotIn("id: x", text)
+        self.assertEqual(meta["generated"], [{"path": "mods/core/map/geo/manifest.json", "bytes": 3},
+                                              {"path": "mods/core/map/provinces.yaml", "bytes": len(big.encode())}])
+        self.assertEqual(meta["files"], ["tools/a.py"])
+        real_read = review.context.read_blob
+
+        def no_generated(root, head, rel):
+            self.assertFalse(rel.startswith("mods/core/map/"), "generated blob read")
+            return real_read(root, head, rel)
+
+        with mock.patch.object(review.context, "read_blob", no_generated):
+            review.build_review_input("TASK-0001", base, head, repo.root, max_bytes=100_000)
+        codex_text, _ = review.build_review_input("TASK-0001", base, head, repo.root, max_bytes=100_000, codex_mode=True)
+        self.assertIn("skipped generated file", codex_text)
+
     def test_r2_adds_rules(self):
         repo, base, head = make_repo(changed={"src/Singularity.Core/X.cs": "class X {}\n"})
         text, meta = review.build_review_input("TASK-0001", base, head, repo.root)
@@ -149,6 +171,25 @@ class RunTest(unittest.TestCase):
     def run_review(self, provider, **kw):
         return review.run_review("TASK-0001", self.base, self.head, provider, root=self.repo.root,
                                  runs_dir=self.tmp / "runs", attempts_dir=self.tmp / "attempts", log=lambda m: None, **kw)
+
+    def test_record_lists_skipped_generated_files(self):  # DEBT-0064
+        self.repo, self.base, self.head = make_repo(changed={"tools/a.py": "x = 2\n", "mods/core/map/regions.yaml": "a: 1\n"})
+        _, _, rec = self.run_review("deepseek", make_provider=lambda: FakeProvider([GOOD]))
+        self.assertEqual(rec["generated_skipped"], [{"path": "mods/core/map/regions.yaml", "bytes": 5}])
+        self.assertEqual(rec["files"], ["tools/a.py"])
+
+    def test_malformed_rejection_journal_entry_does_not_stop_the_review(self):  # DEBT-0098
+        journal = self.repo.root / "development" / "review-rejections.yaml"
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        base = {"id": "i", "provider": "codex", "area": "tools/a.py", "summary": "x is wrong here", "date": "2026-11-01"}
+        for bad in ({"reason": 123}, {"reason": ["a", "b"]}, {"reason": {"k": 1}}, {"reason": "ok", "area": ["tools/a.py"]},
+                    {"reason": None}, {"drop": "reason"}, {"drop": "summary"}):
+            entry = {**base, "reason": "ok", **bad}
+            if "drop" in entry:
+                entry.pop(entry.pop("drop"))
+            journal.write_text("rejections:\n  - " + json.dumps(entry) + "\n", encoding="utf-8")
+            _, _, rec = self.run_review("deepseek", make_provider=lambda: FakeProvider([GOOD]))
+            self.assertEqual(rec["provider"], "deepseek")
 
     def test_deepseek_review_writes_record_and_line(self):
         fake = FakeProvider([GOOD])
@@ -541,6 +582,15 @@ class GateTest(unittest.TestCase):
         self.repo, _, self.head = make_repo(changed={"docs/decisions/ADR-9-doc.md": GATE_DOC,
                                                      "lab/results/r.txt": "RESULT-DATA\n"})
         self.item = "docs/decisions/ADR-9-doc.md"
+
+    def test_journal_entry_without_reason_does_not_stop_the_gate(self):  # DEBT-0098
+        journal = self.repo.root / "development" / "review-rejections.yaml"
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        journal.write_text('rejections:\n  - {"id": "i", "provider": "codex", "area": "tools/a.py", "summary": "x is wrong here", '
+                           '"date": "2026-11-01"}\n', encoding="utf-8")
+        _, rec = review.run_gate(self.item, self.head, "third", root=self.repo.root, runs_dir=self.tmp / "runs",
+                                 make_provider=lambda: FakeProvider([GATE_OK]), dry_run=False)
+        self.assertEqual(rec["result"]["STATUS"], "changes_requested")
 
     def test_input_has_related_and_linked_files(self):
         text, meta = review.build_gate_input(self.item, self.head, self.repo.root)

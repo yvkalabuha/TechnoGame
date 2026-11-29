@@ -2,7 +2,7 @@
 id: TASK-0215
 title: "Platform MCP server singularity-dev pilot: read-only registry, facts, decisions, limits, capacity (#622)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "DECISIONS_LOG #622"
+review_ref: "reviewer: APPROVE d756c545 (5 rounds); codex changes_requested d756c545 (4th return, stop rule #432/#592, tail in DEBT-0139)"
 created: 2026-11-29
 ---
 
@@ -49,4 +50,10 @@ docs/architecture/notes/platform-ideas-mcp-2026-11-29.md; DECISIONS_LOG #622, #6
 - [ ] Детерминизм L1/L2 — если затронуты src/
 
 ## Результат
-<!-- Заполняет исполнитель: что сделано, файлы, коммит. -->
+Сделано (developer, ветка worktree): пакет `singularity_mcp` в `tools/mcp_server/` (свой `pyproject.toml`, `mcp==2.2.0`, `uv.lock`), stdio, 6 инструментов только чтения: `items`, `item`, `facts`, `decisions`, `limits`, `capacity`. Аннотации readOnly/idempotent/не destructive/closed world, structured output (Pydantic → outputSchema), `instructions`. Существующие скрипты (`kb_db.py`, `llm_limits.py`, `capacity.py`) вызываются подпроцессами через заменяемый runner; фильтры kb_db строятся из проверенных параметров; чтение файлов только внутри репозитория без dot-компонентов и с проверкой симлинков; секреты маскируются по значению. README с примером для `.mcp.json`. Шаг `mcp_server` добавлен в `verify.py --full` (через uv).
+
+Файлы: `tools/mcp_server/**`, `tools/development/verify.py`.
+
+Проверка: `uv run pytest` — 35 тестов (в процессе через `mcp.Client`, по реальному stdio, маскирование, отказ читать вне репозитория, валидация structuredContent по outputSchema); без сети и PostgreSQL. Мутации (снять защиту пути; снять маскирование) роняют тесты. Клиент SDK согласует ревизию 2026-07-28.
+
+Не проверено: работа в Claude Code 2.1.332 (какую ревизию он согласует, как показывает structuredContent); CI GitHub не запускает шаг (в `ci.yml` нет uv).

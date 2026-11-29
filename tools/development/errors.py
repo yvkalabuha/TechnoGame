@@ -193,6 +193,8 @@ def add_entry(entries: list[dict], today: str, **f) -> tuple[dict, bool]:
             else:  # the repeat keeps who made it and where (a branch), so stats attribute it correctly
                 e["repeats"].append({k: v for k, v in (("date", today), ("executor", f["executor"]),
                                                        ("detail", detail)) if v})
+            if e["status"] == "prevented":
+                e["status"] = "open"  # the prevention did not hold (DEBT-0117 #2); the old record stays for the review
             if event:
                 e.setdefault("events", []).append(event)
             return e, False
@@ -343,6 +345,13 @@ def read_new_lines(path: Path, offset: int) -> tuple[list[tuple[str, dict]], int
     return recs, offset + cut
 
 
+def cut_msg(msg: str) -> str:
+    """The first 120 chars plus a digest of the whole text, so refusals that differ only late stay distinct entries."""
+    if len(msg) <= 120:
+        return msg
+    return f"{msg[:120]} [{hashlib.sha1(msg.encode()).hexdigest()[:8]}]"
+
+
 def state_drafts(records: dict[str, list[tuple[str, dict]]]) -> tuple[list[dict], int]:
     """Drafts from hook refusals and land failures, and the number of ignored lines."""
     drafts, skipped = [], 0
@@ -354,7 +363,7 @@ def state_drafts(records: dict[str, list[tuple[str, dict]]]) -> tuple[list[dict]
             skipped += 1
             continue
         drafts.append({"date": day(r.get("t")), "executor": f"tool:{hook}", "kind": "process", "area": "hooks",
-                       "symptom": f"{hook} refused: {str(r.get('msg', ''))[:120]}", "found_by": "hook", "event": eid})
+                       "symptom": f"{hook} refused: {cut_msg(str(r.get('msg', '')))}", "found_by": "hook", "event": eid})
     for eid, r in lands:
         code = r.get("code")
         why = "second review missing or not passed" if code == 6 else "verify failed on the merged tree"
@@ -541,6 +550,8 @@ def execute(args) -> int:
             return 2
         if args.cmd == "repeat":
             e["repeats"].append(today)
+            if e["status"] == "prevented":
+                e["status"] = "open"
         elif args.wontfix:
             if not args.reason:
                 print("--wontfix needs --reason")

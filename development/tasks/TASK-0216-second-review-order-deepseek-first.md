@@ -2,7 +2,7 @@
 id: TASK-0216
 title: "Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "DECISIONS_LOG #623"
+review_ref: "reviewer: APPROVE e9aab0e3 (3 rounds); second review agy-sonnet accept e9aab0e3 (1 medium, 3 low to DEBT-0137)"
 created: 2026-11-29
 ---
 
@@ -54,4 +55,8 @@ DECISIONS_LOG #623, #605, #592; ADR-0015; docs/architecture/notes/platform-ideas
 - [ ] Детерминизм L1/L2 — если затронуты src/
 
 ## Результат
-<!-- Заполняет исполнитель: что сделано, файлы, коммит. -->
+Сделано (с учётом дополнений владельца 2026-11-29):
+- `tools/development/route.py` + `route_profiles.yaml`: перенос алгоритма devLLMex (`rp route pick`, ADR-yk-0009), только чтение. Вид review-diff: deepseek, codex, agy-sonnet, agy-gemini. Пропуск по `llm_limits.py` (out/short) и по запомненному лимиту Codex; семья автора идёт после независимых (флаг same_family); подъём подписки по правилам А/Б, пробы по записям runs/ (≤3 за 7 суток, ts ≤ now); `inputs_sha256`, `skipped`, `reorder` в записи ревью (`route`).
+- `tools/llm_worker/review.py`: `auto` берёт цепочку у роутера; DeepSeek в цепочке может отказать и уступить следующему; последний в цепочке — отказ с причиной (`no_reviewer`, `codex_limit`, `agy_*`); новые поставщики agy-gemini и agy-sonnet (модель из профиля, `agyreview.run_agy`), same_family в записи.
+- `land.py`: таймаут 7500 с под новую цепочку, вывод fallbacks. README llm_worker обновлён.
+Проверка после ревью (Codex раунд 1, b0b69dfe): `python3 -m unittest discover -s tools/llm_worker/tests` — `Ran 657 tests in 87.251s`, `OK`. `verify.py --full`: geo, registry, hooks, errors, kb_structure, build 9.7 s, test 333.2 s, selftest 71.7 s, analysis 216.5 s, llm_worker 68.6 s — OK; kb_db упал на пороге 5 с (5,87 с при loadavg 11–20, DEBT-0133), отдельный повтор `python3 -m unittest tools/development/test_kb_db.py` — `Ran 33 tests in 20.566s`, `OK`. Первый полный прогон до правок (b0b69dfe): все шаги OK, `verify: OK`.

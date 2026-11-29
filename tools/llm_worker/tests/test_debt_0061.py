@@ -184,3 +184,15 @@ class GateFailedRetryTest(test_review.GateTest):
                             make_provider=lambda: _Boom([comp("  ")]))
         recs = [json.loads(p.read_text()) for p in (self.tmp / "runs").glob("gate-*-invalid.json")]
         self.assertEqual([r["first_attempt_raw"] for r in recs], ["RAW1"])
+
+    def test_later_invalid_answer_keeps_the_failed_retry_raw(self):  # DEBT-0038
+        with self.assertRaises(RuntimeError):
+            review.run_gate(self.item, self.head, "third", root=self.repo.root, runs_dir=self.tmp / "runs",
+                            make_provider=lambda: _Boom([comp("  ")]))
+        with self.assertRaises(review.ReviewError):
+            review.run_gate(self.item, self.head, "third", root=self.repo.root, runs_dir=self.tmp / "runs",
+                            make_provider=lambda: RawSeq([comp("not json")]))
+        recs = [json.loads(q.read_text()) for q in sorted((self.tmp / "runs").glob("gate-*-invalid*.json"))]
+        self.assertEqual(len(recs), 2)
+        self.assertEqual([r.get("first_attempt_raw") for r in recs].count("RAW1"), 1)
+        self.assertEqual([r.get("raw") for r in recs].count("not json"), 1)

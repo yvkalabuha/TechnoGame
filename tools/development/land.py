@@ -58,8 +58,10 @@ finally:
 
 
 # Paths whose content verify.py builds or tests.
-# One review may walk the whole chain: Codex (up to 1800 s), agy (900 s + 60 s grace), then DeepSeek.
-REVIEW_TIMEOUT_S = 3600
+# One review may walk the whole router chain (owner #627). Worst case, with the review limits of tools/llm_worker/review.py
+# (DEEPSEEK_TIMEOUT_S 1500, DEEPSEEK_RETRIES 1, retry pause 30 s): DeepSeek 2 calls (an empty answer is retried once) x
+# (2 requests x 1500 s + 30 s) = 6060 s, Codex 1800 s, agy Sonnet and Gemini 2 x (900 + 60) s = 1920 s; total 9780 s.
+REVIEW_TIMEOUT_S = 10000
 LAND_LOCK = Path.home() / ".cache" / "singularity" / "land.lock"  # flock file, see main()
 LAND_WAIT_S = 900  # how long a landing waits for a running Codex sketch
 LAND_HOLDER_TTL = REVIEW_TIMEOUT_S + 3600  # lock:land in Redis outlives the longest landing; deleted at the end
@@ -115,7 +117,9 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
     runs = root / "tools" / "llm_worker" / "runs"
 
     def record():
-        best = None
+        """The newest auto-route record of this head stands (DEBT-0136): a later explicit --provider run does not
+        replace it (but see newer_explicit_refusal). Without an auto record the newest record stands."""
+        best, auto = None, None
         for f in sorted(runs.glob(f"review-{task}-{head[:8]}-*.json")):
             if f.name.endswith(".confirm.json"):
                 continue
@@ -123,9 +127,46 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
                 rec = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if rec.get("head") == head and rec.get("kind") == "review":
-                best = (f, rec)
-        return best
+            # A diagnostic file of a failed provider (*-invalid.json) has no result and never stands for the review.
+            if rec.get("head") == head and rec.get("kind") == "review" and isinstance(rec.get("result"), dict):
+                if best is None or rec.get("created_at", "") >= best[1].get("created_at", ""):
+                    best = (f, rec)
+                if "route" in rec and (auto is None or rec.get("created_at", "") >= auto[1].get("created_at", "")):
+                    auto = (f, rec)
+        return auto or best
+
+    def marks_of(path):
+        side = path.with_name(path.name + ".confirm.json")  # same name as tools/llm_worker/review.py confirm_path
+        if side.exists():
+            try:
+                return json.loads(side.read_text(encoding="utf-8")).get("confirmed", {})
+            except (OSError, ValueError):
+                pass
+        return {}
+
+    def newer_explicit_refusal(auto):
+        """A later explicit run that would not pass on its own (open high or medium finding) is not ignored;
+        a later explicit accept never overrides an auto refusal."""
+        if "route" not in auto[1]:
+            return None
+        for f in sorted(runs.glob(f"review-{task}-{head[:8]}-*.json")):
+            if f.name.endswith(".confirm.json"):
+                continue
+            try:
+                rec = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if (rec.get("head") != head or rec.get("kind") != "review" or not isinstance(rec.get("result"), dict)
+                    or "route" in rec or rec.get("created_at", "") < auto[1].get("created_at", "")):  # a tie counts as newer
+                continue
+            marks = marks_of(f)
+            fs = rec["result"].get("findings", [])
+            open_n = [n for n, x in enumerate(fs, 1) if marks.get(str(n)) is not False]
+            blocking = [n for n in open_n if fs[n - 1].get("severity") in ("high", "medium")]
+            if blocking or (rec["result"].get("verdict") != "accept" and open_n):  # would not pass on its own
+                return (f"explicit review {f.name} is newer than (or as new as) auto {auto[0].name} and would not "
+                        f"pass: open findings {open_n or blocking}")
+        return None
 
     found = record()
     if not found and run:
@@ -139,13 +180,9 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
         return False, "no review record for this head"
     path, rec = found
     res = rec["result"]
-    marks = {}
-    side = path.with_name(path.name + ".confirm.json")  # same name as tools/llm_worker/review.py confirm_path
-    if side.exists():
-        try:
-            marks = json.loads(side.read_text(encoding="utf-8")).get("confirmed", {})
-        except (OSError, ValueError):
-            marks = {}
+    if clash := newer_explicit_refusal(found):
+        return False, clash
+    marks = marks_of(path)
     open_high = []
     for n, f in enumerate(res.get("findings", []), 1):
         rejected = marks.get(str(n)) is False
@@ -156,7 +193,7 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
     provider = rec.get("provider", "?")
     model = f" ({rec['model']})" if rec.get("model") else ""
     replaced = rec.get("fallbacks") or []
-    why = f", replacing codex: {replaced[0]['reason']}" if replaced and replaced[0].get("from") == "codex" else ""
+    why = ", after " + ", ".join(f"{x['from']}: {x['reason']}" for x in replaced) if replaced else ""
     print(f"land: second review by {provider}{model}{why}")
     line = (f"Second-Review: {provider}{model} {res['verdict']}, {len(res.get('findings', []))} findings, "
             f"record {path.name}")

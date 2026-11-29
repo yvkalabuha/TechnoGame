@@ -1,0 +1,25 @@
+# Routing chains for delegated work: a port of the devLLMex router (rp route pick, ADR-yk-0008/0009) for this project.
+# Read by tools/development/route.py. Owner decisions: #623, #625, #626, #627 (priority DeepSeek, Codex, agy Sonnet, agy Gemini).
+# links: family = model maker (author independence); consumer = entry of tools/development/llm_limits.yaml;
+#        model = the agy model name (agy links only).
+# subscriptions: weekly window of a subscription link that may be lifted ahead of the base order while it is ahead of
+#        schedule (rule A) or almost unused (rule B of ADR-yk-0009).
+# route_limits: surplus_pace_pp = rule A (headroom minus the even-pace share left, in points);
+#        idle_used_pct and surplus_min_headroom = rule B (an almost unused window is lifted without a pace test);
+#        probation_max = attempts of one link allowed in a sliding 7 days before it is no longer lifted (no verdict
+#        statistics exist here yet). Claude-family links are never lifted (ADR-yk-0009 2.2).
+# A link of the author's own family keeps its place in the chain (owner #627); it is only flagged same_family and never lifted.
+links:
+  deepseek:    {family: deepseek, consumer: deepseek}
+  agy-gemini:  {family: gemini, consumer: gemini-ui, model: gemini-4-neon-high}
+  agy-sonnet:  {family: claude, consumer: agy-sonnet, model: claude-sonnet-5-5-medium}
+  codex:       {family: openai, consumer: codex}
+route_limits: {surplus_pace_pp: 20, idle_used_pct: 5, surplus_min_headroom: 15, probation_max: 3}
+subscriptions:
+  codex:      {provider: codex, window: "7d", length_h: 168}
+  agy-gemini: {provider: gemini, window: "gemini-models:7d", length_h: 168}
+  agy-sonnet: {provider: gemini, window: "claude-and-gpt-models:7d", length_h: 168}
+kinds:
+  review-diff:
+    chain: [deepseek, codex, agy-sonnet, agy-gemini]
+    independent: true

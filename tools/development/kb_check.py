@@ -317,9 +317,13 @@ def probe_drift(fact: dict, root: Path = ROOT, read=None) -> str | None:
     pr = fact.get("probe")
     if not pr:
         return None
+    if Path(pr["file"]).is_absolute() or ".." in Path(pr["file"]).parts:
+        return f"probe file {pr['file']} is outside the repository"
     if read is None:
-        target = root / pr["file"]
-        text = target.read_text(encoding="utf-8", errors="replace") if target.exists() else None
+        target = (root / pr["file"]).resolve()
+        if not target.is_relative_to(root.resolve()):  # DEBT-0134: an absolute path, "..", or a link out of the repository
+            return f"probe file {pr['file']} is outside the repository"
+        text = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
     else:
         text = read(pr["file"])
     if text is None:
@@ -549,6 +553,12 @@ def git_blob(repo: Path, rev: str, path: str) -> str | None:
     return r.stdout if r.returncode == 0 else None
 
 
+def git_is_link(repo: Path, rev: str, path: str) -> bool:
+    """True when the path is a symlink in the tree of rev (git mode 120000)."""
+    r = subprocess.run(["git", "ls-tree", rev, "--", path], cwd=repo, capture_output=True, text=True, timeout=30)
+    return r.returncode == 0 and r.stdout.startswith("120000")
+
+
 def git_show(repo: Path, rev: str, path: str) -> str:
     """File content at a revision; '' when the file is not there."""
     return git_blob(repo, rev, path) or ""
@@ -566,7 +576,10 @@ def landing_problems(repo: Path, base: str, head: str, message: str = "") -> lis
     after = facts_at(repo, head)
     out = []
     for f in after.values():
-        why = probe_drift(f, read=lambda p: git_blob(repo, head, p))
+        if f.get("probe") and git_is_link(repo, head, f["probe"]["file"]):  # DEBT-0134: the same rule as the working tree
+            why = f"probe file {f['probe']['file']} is a link, links are not read"
+        else:
+            why = probe_drift(f, read=lambda p: git_blob(repo, head, p))
         if why:
             out.append(f"fact '{f.get('id')}' drifts on the branch head: {why}. Update development/FACTS.yaml "
                        "or the code before landing")

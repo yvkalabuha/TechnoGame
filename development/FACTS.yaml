@@ -83,8 +83,8 @@ facts:
     stale_patterns: ['цель — догоняние', 'ранг выше стартового']
     keywords: [цель, победа, поражение, партия, догонян, ранг, воздушн, мощь, превосходство]
   - id: second-review
-    statement: "Дифф ядра (Kernel, Core, Session, их тесты, golden, проектные файлы) и tools/** проходит второе ревью Codex до слияния (ADR-0015); land.py запускает его сам."
-    source: "ADR-0015; tools/development/land.py"
+    statement: "Дифф ядра (Kernel, Core, Session, их тесты, golden, проектные файлы) и tools/** проходит второе ревью до слияния (ADR-0015); land.py запускает его сам. Исполнителя выбирает роутер tools/development/route.py: DeepSeek → Codex → Sonnet через agy → Gemini через agy, с распределением нагрузки и пропуском по лимитам (#623, #625–#627)."
+    source: "ADR-0015; DECISIONS_LOG #627; tools/development/route.py; tools/development/route_profiles.yaml"
     keywords: [Codex, ревью, review, слияни, land, DeepSeek]
 
   - id: decision-levels
