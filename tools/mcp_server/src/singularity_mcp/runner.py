@@ -48,7 +48,8 @@ def parse_json(run: Run, what: str) -> Any:
     if run.code != 0:
         # The full text goes out; the server masks it and only then cuts it to size.
         raise ToolFailure(f"{what} failed (exit {run.code}): {run.err.strip() or run.out.strip()}")
-    for line in reversed(run.out.splitlines()):
+    # split("\n"), not splitlines(): U+2028 inside a JSON string must not split the line.
+    for line in reversed(run.out.split("\n")):
         if line.startswith(("[", "{")):
             try:
                 return json.loads(line)

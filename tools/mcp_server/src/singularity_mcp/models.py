@@ -84,7 +84,6 @@ class LockHolder(BaseModel):
     pid: int | None = None
     since: float | None = None
     branch: str | None = None
-    cmd: str | None = None
 
 
 class CapacityResult(BaseModel):

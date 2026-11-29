@@ -189,7 +189,7 @@ class Service:
             raise ToolFailure("capacity: unexpected output")
         locks = d.get("locks")
         holders = None if locks is None else [
-            LockHolder(name=k, pid=v.get("pid"), since=v.get("since"), branch=v.get("branch"), cmd=v.get("cmd"))
+            LockHolder(name=k, pid=v.get("pid"), since=v.get("since"), branch=v.get("branch"))  # never the command line: it may carry secrets
             for k, v in sorted(locks.items())]
         return CapacityResult(
             cores=d["cores"], load1=d["load1"], heavy=d["heavy"], test_runs=d["test_runs"],

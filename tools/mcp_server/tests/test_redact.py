@@ -27,6 +27,8 @@ def test_patterns_are_masked() -> None:
     ("Authorization: Bearer hunter22xyz", "hunter22xyz"),
     ("authorization=hunter22", "hunter22"),
     ("bearer: hunter22", "hunter22"),
+    ("DEEPSEEK_KEY=hunter22", "hunter22"),
+    ("deepseek-key: hunter22", "hunter22"),
     ('{"access_token": "hunter22 with space"}', "hunter22"),
 ])
 def test_assignment_forms_are_masked(text: str, leaked: str) -> None:

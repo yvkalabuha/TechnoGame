@@ -15,7 +15,7 @@ MASK = "***"
 MIN_SECRET_LEN = 8
 _ENV_NAME_RE = re.compile(r"(?i)(key|token|secret|password|passwd|credential)")
 
-_KEY_NAMES = r"password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|authorization|bearer"
+_KEY_NAMES = r"password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|[_-]key|authorization|bearer"
 # name (optionally quoted, with a prefix such as client_), a separator, then a quoted or bare value.
 _ASSIGN_RE = re.compile(
     r"(?P<k>(?<![\w-])[\"']?[\w-]{0,30}(?:" + _KEY_NAMES + r")[\"']?\s*[=:]\s*)"

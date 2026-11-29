@@ -237,6 +237,20 @@ async def test_decisions_are_sorted_before_the_limit(root: Path) -> None:
     assert out["truncated"] is True
 
 
+async def test_capacity_never_returns_command_lines(root: Path) -> None:
+    cap = {**CAPACITY, "locks": {"land": {"pid": 7, "since": 1.0, "branch": "b", "cmd": "tool --password hunter22 -p x"}}}
+    out = await ok(FakeRunner(answers(**{"capacity.py": cap})), root, "capacity", {})
+    assert "hunter22" not in str(out) and "cmd" not in out["locks"][0]
+    assert out["locks"][0]["pid"] == 7
+
+
+async def test_json_with_unicode_line_separators_is_parsed(root: Path) -> None:
+    title = "a" + chr(0x2028) + "b" + chr(0x2029) + "c"
+    rows = [{**ITEM, "title": title}]
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "items", {})
+    assert out["items"][0]["title"] == title
+
+
 async def test_secret_assignments_are_masked_in_errors_and_item_bodies(root: Path) -> None:
     err = Run(1, "", 'failed: {"password": "a b c leakme"} and token=leakme2')
     res, _ = await call(FakeRunner(answers(**{"capacity.py": err})), root, "capacity", {})
