@@ -103,3 +103,17 @@ errors:
     answered or obsolete rows when the related task closes.
   repeats: []
   status: open
+- id: ERR-0008
+  date: '2026-11-29'
+  executor: orchestrator
+  kind: process
+  area: tools/llm_worker
+  symptom: prices.json cap change (#628) pushed to main while test_ledger asserted the old cap 7.00; fixed 2 minutes
+    later
+  cause: 'two unittest runs chained with '';'' in one shell line: exit code of the first (FAILED) was lost, the
+    commit step read only the last exit code'
+  found_by: self
+  cost: low
+  fix: run each test command separately or with '&&', check every 'Ran N tests ... OK' before committing
+  repeats: []
+  status: open
