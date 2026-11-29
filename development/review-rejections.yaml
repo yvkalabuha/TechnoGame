@@ -127,3 +127,22 @@ rejections:
   ref: '#592'
   date: '2026-11-29'
   source: review-TASK-0215-d756c545-codex.json#1
+- id: codex|tools/mcp_server/src/singularity_mcp/service.py|decision discards filters lookup other reference silently
+    supplied
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/service.py
+  summary: A decision lookup by reference silently discards other supplied filters.
+  reason: 'Deferred by the stop rule #432/#592 (fourth Codex return, reviewer APPROVE): tracked in DEBT-0139.'
+  ref: '#592'
+  date: '2026-11-29'
+  source: review-TASK-0215-d756c545-codex.json#2
+- id: codex|tools/development/verify.py|cache environment needs offline omits prepopulated prerequisite readme step
+    verification
+  provider: codex
+  area: tools/development/verify.py
+  summary: The offline verification step needs a prepopulated uv environment or cache, and the README omits that
+    prerequisite.
+  reason: 'Deferred by the stop rule #432/#592 (fourth Codex return, reviewer APPROVE): tracked in DEBT-0139.'
+  ref: '#592'
+  date: '2026-11-29'
+  source: review-TASK-0215-d756c545-codex.json#3
