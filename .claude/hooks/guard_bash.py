@@ -39,10 +39,10 @@ SAFE_DIR = re.compile(r"^(~(/[A-Za-z0-9_./-]*)?|[A-Za-z0-9_./][A-Za-z0-9_./-]*)$
 # branches. Short options are also found inside clusters (-qp, -iO); long ones also as unique prefixes (>= 3 chars).
 DENY_ARGS = {"pytest": ("--basetemp", "-p", "-c", "--rootdir", "--confcutdir", "-o", "--override-ini", "--junitxml",
                         "--junit-xml", "--junit-prefix", "--debug", "--log-file", "--cache-dir", "--report-log",
-                        "--result-log"),
+                        "--result-log", "--pyargs", "-W", "--pythonwarnings", "--pdbcls"),
              "git": ("--output", "--no-index", "-O", "--open-files-in-pager"),
              "dotnet": ("-o", "--output", "--results-directory", "--diag", "-bl", "-binaryLogger", "-flp",
-                        "-fileLoggerParameters", "-logger", "--logger", "-distributedFileLogger", "-dfl"),
+                        "-fileLoggerParameters", "-logger", "--logger", "-distributedFileLogger", "-dfl", "-d"),
              "git branch": ("-d", "-D", "-f", "-m", "-M", "-c", "-C", "-u", "--delete", "--force", "--move", "--copy",
                             "--set-upstream-to", "--unset-upstream", "--edit-description", "--track", "--no-track")}
 
@@ -287,6 +287,9 @@ def denied_arg(cmd: str) -> str | None:
         # MSBuild switches also come as /switch and -switch:value
         for w in words[1:]:
             key = re.split(r"[:=]", ("-" + w[1:]) if w.startswith("/") else w, maxsplit=1)[0]
+            key = re.sub(r"^(-(?:flp|fl|fileLoggerParameters|fileLogger))[1-9]$", r"\1", key)
+            if re.match(r"^[-/](p|property):(OutputPath|OutDir|BaseOutputPath|BaseIntermediateOutputPath|IntermediateOutputPath|PackageOutputPath)=", w, re.I):
+                return "-p:OutputPath and similar"
             for o in DENY_ARGS["dotnet"]:
                 if key.lower() == o.lower() or (key.startswith("--") and len(key) >= 3 and o.startswith(key)):
                     return o

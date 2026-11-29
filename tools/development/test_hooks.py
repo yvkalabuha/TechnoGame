@@ -145,7 +145,9 @@ class GuardBashTest(unittest.TestCase):
                     "dotnet build -o /home/user/x", "dotnet build --output=/tmp/x", "dotnet test --results-directory /tmp",
                     "dotnet test --diag /tmp/d", "dotnet build -bl:/tmp/b.binlog", "dotnet build /bl:/tmp/b",
                     "dotnet build -flp:logfile=/tmp/x", "dotnet test -logger:x", "dotnet build /fileLoggerParameters:x",
-                    "git branch evil", "git branch evil main", "git branch -v evil"]:
+                    "git branch evil", "git branch evil main", "git branch -v evil", "dotnet test -d /tmp/log",
+                    "dotnet build -flp1:logfile=/tmp/x", "dotnet build -p:OutputPath=/x",
+                    "dotnet build /p:OutDir=/x", "dotnet build -property:BaseOutputPath=/x"]:
             self.assertEqual(call(cmd), 2, cmd)
 
     def test_pytest_dangerous_options_blocked(self):
@@ -161,7 +163,8 @@ class GuardBashTest(unittest.TestCase):
                     "uv run pytest x${IFS}--basetemp=/home", "uv run pytest -qp evil", "python3 -m pytest -xc /tmp/x.ini",
                     "python3 -m pytest -vo addopts=-pevil", "python3 -m pytest --basete=/home", "uv run pytest --root=/",
                     "uv run pytest --junitxml=/home/user/.bashrc", "uv run pytest --junit-xml=x", "uv run pytest --debug=x",
-                    "uv run pytest --log-file=x", "uv run pytest --cache-dir=/tmp", "uv run pytest --bas=/home"]:
+                    "uv run pytest --log-file=x", "uv run pytest --cache-dir=/tmp", "uv run pytest --bas=/home",
+                    "uv run pytest --pyargs mod", "uv run pytest -W ignore::m.C", "uv run pytest --pdbcls=m:C"]:
             self.assertEqual(call(cmd), 2, cmd)
 
 
