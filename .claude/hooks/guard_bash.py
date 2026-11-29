@@ -356,9 +356,11 @@ def outside_path(cmd: str) -> str | None:
         w = w.split("::", 1)[0]
         if not (w.startswith(("/", "~")) or "/" in w or ".." in w):
             continue
-        if ".." in w.replace("...", "") and "/" not in w:
-            continue  # a git range such as main..HEAD, not a path
-        if not inside_project(w):
+        # Containment by real path only: a git range (main..HEAD, origin/main~2) resolves to a name inside the working
+        # directory and passes; "..", "../x", "/tmp", "~root" resolve outside and are refused.
+        root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+        real = os.path.realpath(os.path.expanduser(w))
+        if not (real == root or real.startswith(root + os.sep)):
             return w
     return None
 

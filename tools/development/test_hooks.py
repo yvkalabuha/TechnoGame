@@ -132,14 +132,15 @@ class GuardBashTest(unittest.TestCase):
         for cmd in ["python3 -m pytest tools/mcp_server/tests", "python3 -m pytest tests/x.py::T::t -k foo",
                     f"python3 -m unittest discover -s {wt}/tools/llm_worker/tests", "git diff main..HEAD",
                     "git diff main...HEAD -- tools/x.py", "git diff origin/main", f"bash -n {ROOT}/tools/x.sh",
-                    "dotnet test tests/Singularity.Session.Tests"]:
+                    "dotnet test tests/Singularity.Session.Tests", "git diff origin/main~2..HEAD"]:
             self.assertEqual(call(cmd), 0, cmd)
         for cmd in ["python3 -m pytest *", "python3 -m pytest tests/te?t.py", "python3 -m pytest [-]p",
                     "python3 -m pytest /tmp/evil", "python3 -m pytest ../other", "python3 -m pytest ~/x",
                     "python3 -m pytest --config-file=/tmp/x.ini", "python3 -m pytest --config-file x.ini",
                     "python3 -m pytest --inifile x.ini", "python3 -m unittest discover -s /tmp/evil",
                     "dotnet test /tmp/x.csproj", "bash -n /etc/x.sh", "git diff --stat=1 -- /etc/passwd",
-                    "python3 -m pytest tools/../../x"]:
+                    "python3 -m pytest tools/../../x", "python3 -m pytest ..", "python3 -m unittest discover -s ..",
+                    "dotnet test --test-adapter-path=..", "git diff ..", "python3 -m pytest ~root"]:
             self.assertEqual(call(cmd), 2, cmd)
 
     def test_git_branch_write_options_blocked(self):
