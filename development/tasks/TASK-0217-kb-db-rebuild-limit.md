@@ -2,7 +2,7 @@
 id: TASK-0217
 title: "kb_db test: full rebuild limit 10 s scaled by CPU load (O-115, DEBT-0133)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: REVIEW         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: orchestrator # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "O-115"
+review_ref: "reviewer: APPROVE 62a3449 (3 low, not fixed); landed 62a3449"
 created: 2026-11-29
 ---
 
@@ -38,4 +39,4 @@ created: 2026-11-29
 - [ ] Детерминизм L1/L2 — если затронуты src/
 
 ## Результат
-<!-- Заполняет исполнитель: что сделано, файлы, коммит. -->
+Предел полной пересборки в test_kb_db.py: 10 с × max(1, loadavg1 / cpu_count) (O-115, закрывает DEBT-0133). Влито 62a3449. Ревьюер: APPROVE; низкие замечания (потолок множителя, Windows без getloadavg, import os) не исправлялись — не влияют на Linux-машину проекта.
