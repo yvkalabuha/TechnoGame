@@ -44,3 +44,34 @@ rejections:
   ref: TASK-0195
   date: '2026-11-29'
   source: review-TASK-0199-b5ba8b27-codex.json#6
+- id: codex|mods/core/nodes.yaml|1945 base changes diff existing expanded institute relative state supplied tree
+  provider: codex
+  area: mods/core/nodes.yaml
+  summary: The expanded tree changes existing institute state in 1945 relative to the supplied diff base.
+  reason: 'Expected and approved: TASK-0193 adds 55 nodes and 27 late prerequisites (O-105); its commits re-record
+    the Session goldens once and explain the shift from 1945 (b56cc312, a4791cba). The pre-1990 invariance of #589
+    is about the era price and the surplus rule and is checked against the build with the'
+  ref: O-105
+  date: '2026-11-29'
+  source: review-TASK-0199-b88c0fb2-codex.json#1
+- id: codex|src/Singularity.Core/Institutes/InstituteSystem.Slots.cs|before block candidate core due historical
+    new overdue project start
+  provider: codex
+  area: src/Singularity.Core/Institutes/InstituteSystem.Slots.cs
+  summary: A new core candidate can block an overdue historical project before the candidate is due to start.
+  reason: 'Same as finding 4 of the b5ba8b27 review: data-dependent, no such slot with the current data; tracked
+    as DEBT-0130.'
+  ref: TASK-0205
+  date: '2026-11-29'
+  source: review-TASK-0199-b88c0fb2-codex.json#3
+- id: codex|src/Singularity.Lab/Models/Slice/SlotProbe.cs|budget construction era money price reduces report research
+    share slot understates unused upkeep
+  provider: codex
+  area: src/Singularity.Lab/Models/Slice/SlotProbe.cs
+  summary: The era-price report understates the unused share of slot research money when construction or upkeep
+    reduces the slot budget.
+  reason: 'Lab report metric (SlotProbe), not the simulation: it feeds the post-1990 Lab measurement, which is TASK-0195
+    work after the core lands; tracked as DEBT-0131.'
+  ref: TASK-0195
+  date: '2026-11-29'
+  source: review-TASK-0199-b88c0fb2-codex.json#4
