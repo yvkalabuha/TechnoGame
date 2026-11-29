@@ -115,7 +115,9 @@ class GuardBashTest(unittest.TestCase):
                     "git -C $(rm${IFS}-rf${IFS}x) diff", "git -C x;id;: diff", "cd $HOME && dotnet test",
                     "cd $OLDPWD && git diff", "cd ~- && git diff", "cd - && git diff", "cd ~root && git diff",
                     "cd {/tmp,} && git diff", "git diff HEAD\nrm -rf x", f"cd {ROOT} && git diff\nrm x",
-                    "git diff --output=/tmp/x", "git diff --no-index /etc/passwd /etc/hosts"]:
+                    "git diff --output=/tmp/x", "git diff --no-index /etc/passwd /etc/hosts",
+                    "git diff HEAD${IFS}--output=/tmp/x", "git diff $'--output=/tmp/x'", "git diff {--output=/tmp/x,}",
+                    "git diff --outp=/tmp/x", "git diff --no-ind a b", "dotnet test $HOME"]:
             self.assertEqual(self.call(cmd), 2, cmd)
 
     def test_pytest_dangerous_options_blocked(self):
@@ -124,9 +126,12 @@ class GuardBashTest(unittest.TestCase):
                             "--allow", "python3 -m pytest", "--allow", "uv run pytest")
         self.assertEqual(call("python3 -m pytest tools/mcp_server/tests -q"), 0)
         self.assertEqual(call("uv run pytest -k route -x"), 0)
+        self.assertEqual(call("uv run pytest -qx tools/mcp_server/tests"), 0)
         for cmd in ["python3 -m pytest --basetemp=/home", "python3 -m pytest --basetemp /home", "uv run pytest -p evil",
                     "uv run pytest -pevil", "python3 -m pytest -c /tmp/x.ini", "python3 -m pytest --rootdir=/",
-                    "python3 -m pytest -o addopts=-p", "uv run pytest --confcutdir /"]:
+                    "python3 -m pytest -o addopts=-p", "uv run pytest --confcutdir /",
+                    "uv run pytest x${IFS}--basetemp=/home", "uv run pytest -qp evil", "python3 -m pytest -xc /tmp/x.ini",
+                    "python3 -m pytest -vo addopts=-pevil", "python3 -m pytest --basete=/home", "uv run pytest --root=/"]:
             self.assertEqual(call(cmd), 2, cmd)
 
 

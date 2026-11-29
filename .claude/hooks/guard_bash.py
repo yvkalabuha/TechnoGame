@@ -19,7 +19,9 @@ import shlex
 
 from _common import block, read_input
 
-FORBIDDEN = re.compile(r"[;&|<>`\n\r]|\$\(")
+# "$" and "{" are refused outright in allow-list mode: bash expands $VAR, ${IFS}, $'..' and {a,b} into words that a
+# literal check never sees (reviewer, 2026-11-29). Allowed prefixes never need them (the hook's shell expands $HOME in them).
+FORBIDDEN = re.compile(r"[;&|<>`\n\r${]")
 # A leading "nice" with or without "-n N" (lower CPU priority, owner rule 2026-11-24) is allowed in front of any allowed command.
 NICE = re.compile(r"^nice(\s+(-n\s*)?-?\d+)?\s+")
 # Allow-list mode: one leading "cd DIR &&" and "git -C DIR" are allowed when DIR is inside the project (main tree or
@@ -275,8 +277,16 @@ def denied_arg(cmd: str) -> str | None:
         if tool in (os.path.basename(w) for w in head) or (tool == "pytest" and "pytest" in " ".join(head)):
             for w in words:
                 for o in opts:
-                    if w == o or w.startswith(o + "=") or (len(o) == 2 and w.startswith(o) and not w.startswith("--")):
-                        return o
+                    if len(o) == 2:
+                        # a short option, also inside a cluster (-qp, -xc) for pytest
+                        if w.startswith(o) or (tool == "pytest" and re.fullmatch(r"-[A-Za-z]{2,}.*", w)
+                                                and not w.startswith("--") and o[1] in w.split("=")[0][1:]):
+                            return o
+                    else:
+                        key = w.split("=", 1)[0]
+                        # the full option or an abbreviation of it (git and argparse accept unique prefixes)
+                        if key == o or (key.startswith("--") and len(key) >= 4 and o.startswith(key)):
+                            return o
     return None
 
 
