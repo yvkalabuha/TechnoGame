@@ -145,6 +145,15 @@ class GuardBashTest(unittest.TestCase):
                     "python3 -m unittest discover -s~root"]:
             self.assertEqual(call(cmd), 2, cmd)
 
+    def test_cwd_outside_project_blocked(self):
+        def call(cmd, cwd):
+            return run_hook("guard_bash.py", {"tool_input": {"command": cmd}, "cwd": cwd}, "--agent", "reviewer",
+                            "--allow", "python3 -m pytest")
+        self.assertEqual(call("python3 -m pytest tests", str(ROOT)), 0)
+        self.assertEqual(call("python3 -m pytest tests", "/tmp"), 2)
+        self.assertEqual(call("python3 -m pytest ../x", str(ROOT / "tools")), 0)
+        self.assertEqual(call("python3 -m pytest ../../x", str(ROOT / "tools")), 2)
+
     def test_git_branch_write_options_blocked(self):
         def call(cmd):
             return run_hook("guard_bash.py", {"tool_input": {"command": cmd}}, "--agent", "reviewer",
@@ -153,7 +162,8 @@ class GuardBashTest(unittest.TestCase):
                     "git grep -n foo", "git log --oneline -5"]:
             self.assertEqual(call(cmd), 0, cmd)
         for cmd in ["git branch -f main HEAD~5", "git branch -D x", "git branch -a -D x", "git branch -m a b",
-                    "git branch --delete x", "git branch --del x", "git branch -u origin/x", "git branch -c a b"]:
+                    "git branch --delete x", "git branch --del x", "git branch -u origin/x", "git branch -c a b",
+                    "git branch -- -foo", "git branch --"]:
             self.assertEqual(call(cmd), 2, cmd)
 
     def test_allow_re_dotnet_and_branch_names(self):

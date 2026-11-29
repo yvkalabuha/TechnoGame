@@ -302,6 +302,8 @@ def denied_arg(cmd: str) -> str | None:
                        "--color", "--column"}
         prev = ""
         for w in words[2:]:
+            if w == "--":
+                return "a branch name after -- (creates a branch)"
             if not w.startswith("-") and prev not in takes_value:
                 return "a branch name (creates a branch)"
             prev = w.split("=", 1)[0] if w.startswith("-") and "=" not in w else ""
@@ -384,6 +386,15 @@ def main() -> None:
         if not args.allow:
             return
     cmd = ((data.get("tool_input") or {}).get("command") or "").strip()
+    # Relative paths are resolved against the shell's real working directory from the hook input, which itself must be
+    # inside the project (second review, 2026-11-29); without the field the hook's own directory is used.
+    cwd = data.get("cwd")
+    if cwd:
+        root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+        real_cwd = os.path.realpath(cwd)
+        if not (real_cwd == root or real_cwd.startswith(root + os.sep)):
+            block(f"Blocked: {args.agent} may run commands only from inside the project or its worktrees.")
+        os.chdir(real_cwd)
     m = CD.match(cmd)
     if m:
         if not inside_project(m.group(1)):
