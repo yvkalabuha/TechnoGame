@@ -1536,7 +1536,8 @@ class GuardBashDenyDbTest(unittest.TestCase):
                     "watch -q 5 psql", "watch --equexit 5 psql", "watch -Z 5 psql -c 1", "watch 'psql -c 1'",
                     "watch -n 1 'redis-cli ping'", "watch -x -- psql"]:
             self.assertEqual(self.call(cmd), 2, cmd)
-        for cmd in ["watch git status", "watch -n 5 'ls -l'", "watch -d grep -c x f"]:
+        for cmd in ["watch git status", "watch -n 5 'ls -l'", "watch -d grep -c x f", "watch grep psql f",
+                    "watch -n 5 git grep psql"]:
             self.assertEqual(self.call(cmd), 0, cmd)
         self.assertEqual(self.call("SINGULARITY_KB_TEST=1 watch 'psql -d kbtest_x -c 1'"), 0)
         self.assertEqual(self.call("SINGULARITY_KB_TEST=1 watch 'psql -d prod -c 1'"), 2)
