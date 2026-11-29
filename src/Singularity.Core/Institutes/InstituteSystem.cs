@@ -225,7 +225,7 @@ public sealed partial class InstituteSystem : ITickSystem
             return BuildCheck.AlreadyStanding;
         if (BuildStart(h) >= 0)
             return BuildCheck.AlreadyBuilding;
-        if (_l.YearOf(month) < _l.RefYear(h) - _p.WindowYears)
+        if (_l.YearOf(month) < _l.EarliestBuildYear(h, _p.WindowYears))
             return BuildCheck.TooEarly;
         if (_l.IsSmallCountry(h.Actor) && _l.TotalLevels(h) > _p.SmallCountryLevelCap)
             return BuildCheck.SmallCountryCap;
