@@ -20,8 +20,13 @@ import shlex
 from _common import block, read_input
 
 FORBIDDEN = re.compile(r"[;&|<>`]|\$\(")
-# A leading "nice -n N" (lower CPU priority, owner rule 2026-11-24) is allowed in front of any allowed command.
-NICE = re.compile(r"^nice\s+(-n\s*)?-?\d+\s+")
+# A leading "nice" with or without "-n N" (lower CPU priority, owner rule 2026-11-24) is allowed in front of any allowed command.
+NICE = re.compile(r"^nice(\s+(-n\s*)?-?\d+)?\s+")
+# Allow-list mode: one leading "cd DIR &&" and "git -C DIR" are allowed when DIR is inside the project (main tree or
+# a worktree under .claude/worktrees), so that a reviewer can run git and tests in the branch under review (owner
+# 2026-11-29). DIR has no quotes or spaces; anything else after "&&" is checked like a plain command.
+CD = re.compile(r"^cd\s+([^\s'\"]+)\s+&&\s+(.+)$", re.S)
+GIT_C = re.compile(r"^git\s+-C\s+([^\s'\"]+)\s+")
 
 DB_TOOLS = {"psql", "redis-cli"}
 SEPS = {";", "&&", "||", "|", "&", "|&", ";;", "(", ")"}
@@ -251,6 +256,13 @@ def deny_db(data: dict) -> None:
           "A psql test on a temporary kbtest_* database is prefixed with SINGULARITY_KB_TEST=1.")
 
 
+def inside_project(path: str) -> bool:
+    """True when path (relative to the hook's working directory, ~ expanded) resolves inside CLAUDE_PROJECT_DIR."""
+    root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    real = os.path.realpath(os.path.expanduser(path))
+    return real == root or real.startswith(root + os.sep)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", default="agent")
@@ -263,7 +275,17 @@ def main() -> None:
         if not args.allow:
             return
     cmd = ((data.get("tool_input") or {}).get("command") or "").strip()
+    m = CD.match(cmd)
+    if m:
+        if not inside_project(m.group(1)):
+            block(f"Blocked: {args.agent} may cd only into the project or its worktrees.")
+        cmd = m.group(2).strip()
     cmd = NICE.sub("", cmd, count=1)
+    m = GIT_C.match(cmd)
+    if m:
+        if not inside_project(m.group(1)):
+            block(f"Blocked: {args.agent} may use git -C only inside the project or its worktrees.")
+        cmd = "git " + cmd[m.end():]
     if FORBIDDEN.search(cmd):
         block(f"Blocked: {args.agent} may not use shell operators (; & | < > ` $()).")
     if not any(cmd == p or cmd.startswith(p + " ") for p in args.allow):

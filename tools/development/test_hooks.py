@@ -98,6 +98,20 @@ class GuardBashTest(unittest.TestCase):
                     "git diff $(whoami)", "dotnet test > out"]:
             self.assertEqual(self.call(cmd), 2, cmd)
 
+    def test_nice_cd_and_git_c_inside_project(self):
+        wt = str(ROOT / ".claude" / "worktrees" / "x")
+        for cmd in ["nice dotnet test", "nice -n 10 dotnet test", "nice -5 git diff",
+                    f"cd {ROOT} && git diff main", f"cd {wt} && nice dotnet test", f"git -C {wt} diff main...b",
+                    f"cd {ROOT} && git -C {wt} diff"]:
+            self.assertEqual(self.call(cmd), 0, cmd)
+
+    def test_cd_and_git_c_outside_project_or_chained_blocked(self):
+        for cmd in ["cd /tmp && git diff", "cd .. && git diff", f"cd {ROOT}/.. && git diff", "git -C /etc diff",
+                    f"cd {ROOT} && git diff && rm x", f"cd {ROOT} && rm x", f"cd {ROOT} && cd /tmp && git diff",
+                    f"cd '{ROOT}' && git diff", f"git -C {ROOT} status; rm x", f"cd {ROOT} && git diff | sh",
+                    f"cd {ROOT} && git -C /tmp diff", "nice rm x"]:
+            self.assertEqual(self.call(cmd), 2, cmd)
+
 
 class RegistryTest(unittest.TestCase):
     """Runs registry.py against a temporary copy of the needed layout."""
