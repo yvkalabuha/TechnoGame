@@ -39,7 +39,7 @@ created: 2026-11-29
 - Запрет agy-sonnet для кода из #623 снят. Независимость от автора: исполнитель той же семьи, что автор (Claude), идёт после независимых и помечается в записи ревью (`same_family: true`).
 
 ## Критерии приёмки
-- [ ] Цепочка review-diff: deepseek, agy:gemini, agy:sonnet, codex; распределение нагрузки и пропуски по лимитам — тестами.
+- [ ] Цепочка review-diff (#627): deepseek, codex, agy:sonnet, agy:gemini-4-neon-high; распределение нагрузки и пропуски по лимитам — тестами.
 - [ ] `route.py pick --kind review-diff --author claude` даёт deepseek при свободном лимите, codex при исчерпанном DeepSeek; результат детерминирован при тех же входах (тест).
 - [ ] `auto` для кода: deepseek → codex; agy-sonnet не появляется ни при лимите Codex, ни из кэша лимита.
 - [ ] Тесты падают без правки (проверить), `verify.py --full` зелёный.
