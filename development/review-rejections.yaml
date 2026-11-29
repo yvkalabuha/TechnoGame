@@ -75,3 +75,24 @@ rejections:
   ref: TASK-0195
   date: '2026-11-29'
   source: review-TASK-0199-b88c0fb2-codex.json#4
+- id: codex|tools/mcp_server/src/singularity_mcp/service.py|cache llm local mcp ordinary postgresql reads write
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/service.py
+  summary: Ordinary MCP reads can write to PostgreSQL and to the local LLM cache.
+  reason: 'Accepted side effects (D2, documented in tools/mcp_server/README.md): the server writes nothing itself;
+    kb_db refreshes a derived index of repository documents (rebuildable from git at any time) and llm_limits writes
+    a derived cache of the service answer. No user or project data changes. The reviewe'
+  ref: '#622'
+  date: '2026-11-29'
+  source: review-TASK-0215-04b50168-codex.json#1
+- id: codex|tools/mcp_server/src/singularity_mcp/service.py|guard mcp outside passing path read repository subprocess
+    through without
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/service.py
+  summary: The KB subprocess can read outside the repository without passing through the MCP path guard.
+  reason: The probe paths come from development/FACTS.yaml, a repository file only the Orchestrator edits (pre-commit
+    and land.py check it); not an input of the MCP client. Hardening kb_check probe reading (containment and symlinks)
+    is tracked as DEBT-0134.
+  ref: '#622'
+  date: '2026-11-29'
+  source: review-TASK-0215-04b50168-codex.json#2
