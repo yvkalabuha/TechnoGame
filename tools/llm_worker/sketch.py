@@ -770,13 +770,16 @@ def _run_sketch(task, prompt_file, refs=(), count=1, runs_dir=config.RUNS_DIR, s
     out_dir = Path(shots_dir or config.SHOTS_DIR) / "sketches" / task
     out_dir.mkdir(parents=True, exist_ok=True)
     for src in found:
-        dst = out_dir / src.name
-        k = 1
-        while dst.exists():
-            dst = out_dir / f"{src.stem}-{k}{src.suffix}"
-            k += 1
-        shutil.copyfile(src, dst)
-        data = dst.read_bytes()
+        data = src.read_bytes()
+        dst, k = out_dir / src.name, 1
+        while True:  # exclusive create: a run without the task lock still cannot take an existing name
+            try:
+                with open(dst, "xb") as fh:
+                    fh.write(data)
+                break
+            except FileExistsError:
+                dst = out_dir / f"{src.stem}-{k}{src.suffix}"
+                k += 1
         record["files"].append({"name": dst.name, "path": str(dst), "bytes": len(data),
                                 "sha256": hashlib.sha256(data).hexdigest(), "source": str(src)})
     record["partial"] = len(record["files"]) < count or bool(record.get("quota"))

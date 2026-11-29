@@ -182,8 +182,12 @@ class RunTest(unittest.TestCase):
         journal = self.repo.root / "development" / "review-rejections.yaml"
         journal.parent.mkdir(parents=True, exist_ok=True)
         base = {"id": "i", "provider": "codex", "area": "tools/a.py", "summary": "x is wrong here", "date": "2026-11-01"}
-        for bad in ({"reason": 123}, {"reason": ["a", "b"]}, {"reason": {"k": 1}}, {"reason": "ok", "area": ["tools/a.py"]}):
-            journal.write_text("rejections:\n  - " + json.dumps({**base, **bad}) + "\n", encoding="utf-8")
+        for bad in ({"reason": 123}, {"reason": ["a", "b"]}, {"reason": {"k": 1}}, {"reason": "ok", "area": ["tools/a.py"]},
+                    {"reason": None}, {"drop": "reason"}, {"drop": "summary"}):
+            entry = {**base, "reason": "ok", **bad}
+            if "drop" in entry:
+                entry.pop(entry.pop("drop"))
+            journal.write_text("rejections:\n  - " + json.dumps(entry) + "\n", encoding="utf-8")
             _, _, rec = self.run_review("deepseek", make_provider=lambda: FakeProvider([GOOD]))
             self.assertEqual(rec["provider"], "deepseek")
 
@@ -578,6 +582,15 @@ class GateTest(unittest.TestCase):
         self.repo, _, self.head = make_repo(changed={"docs/decisions/ADR-9-doc.md": GATE_DOC,
                                                      "lab/results/r.txt": "RESULT-DATA\n"})
         self.item = "docs/decisions/ADR-9-doc.md"
+
+    def test_journal_entry_without_reason_does_not_stop_the_gate(self):  # DEBT-0098
+        journal = self.repo.root / "development" / "review-rejections.yaml"
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        journal.write_text('rejections:\n  - {"id": "i", "provider": "codex", "area": "tools/a.py", "summary": "x is wrong here", '
+                           '"date": "2026-11-01"}\n', encoding="utf-8")
+        _, rec = review.run_gate(self.item, self.head, "third", root=self.repo.root, runs_dir=self.tmp / "runs",
+                                 make_provider=lambda: FakeProvider([GATE_OK]), dry_run=False)
+        self.assertEqual(rec["result"]["STATUS"], "changes_requested")
 
     def test_input_has_related_and_linked_files(self):
         text, meta = review.build_gate_input(self.item, self.head, self.repo.root)

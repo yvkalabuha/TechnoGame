@@ -125,6 +125,14 @@ class SketchTest(unittest.TestCase):
         self.go(runner=base)  # the lock is gone after the run
         self.assertEqual(len(list(self.runs.glob("sketch-TASK-0141-*.json"))), 2)
 
+    def test_existing_output_name_is_never_overwritten(self):  # DEBT-0086
+        out = self.shots / "sketches" / "TASK-0141"
+        out.mkdir(parents=True)
+        (out / "sketch_1.jpg").write_bytes(b"OTHER-RUN")
+        _, _, rec = self.go(runner=self.runner())
+        self.assertEqual((out / "sketch_1.jpg").read_bytes(), b"OTHER-RUN")
+        self.assertEqual(rec["files"][0]["name"], "sketch_1-1.jpg")
+
     def test_old_images_are_not_copied(self):
         (self.brain / MAIN).mkdir()
         old = self.brain / MAIN / "old.jpg"
