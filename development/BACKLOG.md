@@ -232,7 +232,7 @@
 | [TASK-0214](../development/tasks/TASK-0214-ci-llm-limits-clock.md) | DONE | CI fix: capacity file-source test samples the real clock (MAX_AGE 3 h) | MS-M0 |
 | [TASK-0215](../development/tasks/TASK-0215-platform-mcp-server-pilot.md) | IN_PROGRESS | Platform MCP server singularity-dev pilot: read-only registry, facts, decisions, limits, capacity (#622) | MS-M0 |
 | [TASK-0216](../development/tasks/TASK-0216-second-review-order-deepseek-first.md) | IN_PROGRESS | Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623) | MS-M0 |
-| [TASK-0217](../development/tasks/TASK-0217-kb-db-rebuild-limit.md) | IN_PROGRESS | kb_db test: full rebuild limit 10 s scaled by CPU load (O-115, DEBT-0133) | MS-M0 |
+| [TASK-0217](../development/tasks/TASK-0217-kb-db-rebuild-limit.md) | REVIEW | kb_db test: full rebuild limit 10 s scaled by CPU load (O-115, DEBT-0133) | MS-M0 |
 
 ## Гипотезы
 
