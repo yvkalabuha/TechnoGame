@@ -155,6 +155,15 @@ class GuardBashTest(unittest.TestCase):
         self.assertEqual(call("python3 -m pytest ../x", str(ROOT / "tools")), 0)
         self.assertEqual(call("python3 -m pytest ../../x", str(ROOT / "tools")), 2)
         self.assertEqual(call(f"cd {ROOT}/tools && python3 -m pytest ../../x", str(ROOT)), 2)
+        gcall = lambda cmd: run_hook("guard_bash.py", {"tool_input": {"command": cmd}, "cwd": str(ROOT)}, "--agent",
+                                     "reviewer", "--allow", "git diff")
+        self.assertEqual(gcall(f"git -C {ROOT}/tools diff -- ../../x"), 2)
+        self.assertEqual(gcall(f"git -C {ROOT}/tools diff -- ../x"), 0)
+        # DEBT-0142: a path relative to DIR, not to the shell's cwd (ROOT/tools/../x is inside, ROOT/../x is not)
+        gcall2 = lambda cmd: run_hook("guard_bash.py", {"tool_input": {"command": cmd}, "cwd": str(ROOT / "tools")},
+                                      "--agent", "reviewer", "--allow", "git diff")
+        self.assertEqual(gcall2(f"git -C {ROOT} diff -- ../x"), 2)
+        self.assertEqual(gcall2(f"git -C {ROOT} diff -- tools/x"), 0)
         with tempfile.TemporaryDirectory(dir=ROOT / ".claude") as d:
             os.symlink("/tmp", os.path.join(d, "evil"))
             self.assertEqual(call(f"cd {d} && python3 -m pytest evil", str(ROOT)), 2)
@@ -692,7 +701,8 @@ class GuardDispatchTest(unittest.TestCase):
                         f"---\nid: TASK-{n}\n{TASK_STATUS_LINE.format(st)}\n---\n")
         self.log = self.repo / ".claude" / ".state" / "agents.jsonl"
 
-    def call(self, prompt, description="work", agent="developer", facts="\nФакты: нет связанных"):
+    def call(self, prompt, description="work", agent="developer",
+             facts='\nФакты: нет связанных (kb_check.py related "work")'):
         payload = {"tool_input": {"subagent_type": agent, "description": description, "prompt": prompt + facts}}
         return run_hook("guard_dispatch.py", payload, project=self.repo)
 
@@ -704,7 +714,11 @@ class GuardDispatchTest(unittest.TestCase):
             self.assertEqual(self.call("do TASK-0001", agent=agent, facts=""), 2, agent)
             self.assertEqual(self.call("no task here", agent=agent, facts=""), 2, agent)
             self.assertEqual(self.call("do TASK-0001", agent=agent, facts=related), 0, agent)
-        for facts, want in [("\nФакты: нет связанных", 0), ("\n**Факты:** нет связанных", 0),
+        for facts, want in [('\nФакты: нет связанных (kb_check related "x")', 0),
+                            ('\n**Факты:** нет связанных (python3 tools/development/kb_check.py related "x y")', 0),
+                            ("\nФакты: нет связанных", 2), ("\n**Факты:** нет связанных", 2),  # DEBT-0125 #3
+                            ("\nФакты:\nнет связанных", 2),
+                            ("\nКонтекст для TASK-0001; пакет kb_db.py pack, бюджет 900 токенов.\nФакты:\nнет связанных", 0),
                             ("\nФакты:\nnothing related found in FACTS.yaml or DECISIONS_LOG.md", 0),
                             ("\nФакты:\n\nFACT a: b", 0), ("\nФакты:\n- FACT a: b", 0),
                             ("\nФакты:\n", 2), ("\nФакты: см. выше", 2), ("\nFACT a: b", 2),
@@ -937,7 +951,9 @@ class KbCheckFactsTest(unittest.TestCase):
         self.assertEqual(self.kb.landing_problems(repo, base, "HEAD", "merge\n\nfacts-ok: #2"), [])
         self.assertEqual(len(self.kb.landing_problems(repo, base, "HEAD", "facts-ok: #3")), 1)
         commit_file(repo, "x.txt", "x", msg="docs: confirm\n\nfacts-ok: #1, #2")
-        self.assertEqual(self.kb.landing_problems(repo, base, "HEAD"), [])
+        # DEBT-0125 #2: a commit of the branch does not confirm; only the landing message (land.py -m) does
+        self.assertEqual(len(self.kb.landing_problems(repo, base, "HEAD")), 1)
+        self.assertEqual(self.kb.landing_problems(repo, base, "HEAD", "facts-ok: #2"), [])
 
     def test_short_keywords_match_whole_words_and_decisions_need_two(self):
         fact = {"id": "f", "keywords": ["cc", "api", "владелец", "M0"]}
@@ -1397,13 +1413,44 @@ class ClientPermitTest(unittest.TestCase):
         fake = use_fake(self, FakeRedis())
         exp = time.time() + 600
         self.file.write_text(str(exp))
-        self.assertFalse(self.cp.live(self.file))  # granted while Redis was down: grant again
+        self.assertFalse(self.cp.live(self.file))  # a file without a Redis key (not written by grant): refused
         self.assertTrue(redis_kv.permit_set(exp))
         self.assertTrue(self.cp.live(self.file))
         self.file.unlink()  # revoked while Redis was down: the key left in Redis must not bring it back
         self.assertFalse(self.cp.live(self.file))
         self.assertTrue(redis_kv.permit_clear())
         self.assertIsNone(fake.call("GET", redis_kv.PERMIT_KEY))
+
+    def test_grant_while_redis_was_down_survives_its_return(self):
+        """DEBT-0124: grant writes the marker when Redis is down; once Redis answers the key is restored from it."""
+        use_fake(self, None)
+        old = self.cp.PERMIT
+        self.cp.PERMIT = self.file
+        self.addCleanup(setattr, self.cp, "PERMIT", old)
+        self.cp.grant(10)
+        self.assertTrue(self.cp.live(self.file))
+        fake = use_fake(self, FakeRedis())
+        self.assertTrue(self.cp.live(self.file))  # Redis is back: the grant still holds
+        self.assertIsNotNone(fake.call("GET", redis_kv.PERMIT_KEY))  # and the key is restored
+        self.assertFalse(self.cp.marker(self.file).exists())
+        self.cp.revoke()
+        self.assertFalse(self.cp.live(self.file))
+        # a marker for another expiry (a stale one) does not stand in for the key
+        exp = time.time() + 600
+        self.file.write_text(str(exp))
+        self.cp.marker(self.file).write_text(str(exp + 5))
+        fake.call("DEL", redis_kv.PERMIT_KEY)
+        self.assertFalse(self.cp.live(self.file))
+
+    def test_permit_set_rounds_the_ttl_up(self):
+        """DEBT-0124: int() cut 1.9 s to 1 s; the key must not expire before the file."""
+        fake = use_fake(self, FakeRedis())
+        sent = []
+        orig = fake.call
+        fake.call = lambda *a: (sent.append(a), orig(*a))[1]
+        self.assertTrue(redis_kv.permit_set(time.time() + 1.9))
+        ex = [a for a in sent if a[0] == "SET"][0]
+        self.assertEqual(ex[ex.index("EX") + 1], 2)
 
     def test_guard_shots_reads_redis(self):
         srv = FakeRedisServer()
@@ -1484,8 +1531,15 @@ class GuardBashDenyDbTest(unittest.TestCase):
                     "timeout -s KILL 5 psql", "env X=1 psql", "env -S 'psql -c 1'", "xargs psql", "xargs -0 -n1 psql",
                     "sudo -u postgres psql", "stdbuf -oL redis-cli ping", "ionice -c3 psql", "chrt 10 psql",
                     "taskset 0x3 redis-cli", "time psql", "nice timeout 5 env X=1 psql", "watch -d psql -c 1",
-                    "ionice -t psql", "watch -n 5 redis-cli ping"]:
+                    "ionice -t psql", "watch -n 5 redis-cli ping",
+                    # DEBT-0124: watch options with a value, unknown options, the command as one string
+                    "watch -q 5 psql", "watch --equexit 5 psql", "watch -Z 5 psql -c 1", "watch 'psql -c 1'",
+                    "watch -n 1 'redis-cli ping'", "watch -x -- psql"]:
             self.assertEqual(self.call(cmd), 2, cmd)
+        for cmd in ["watch git status", "watch -n 5 'ls -l'", "watch -d grep -c x f"]:
+            self.assertEqual(self.call(cmd), 0, cmd)
+        self.assertEqual(self.call("SINGULARITY_KB_TEST=1 watch 'psql -d kbtest_x -c 1'"), 0)
+        self.assertEqual(self.call("SINGULARITY_KB_TEST=1 watch 'psql -d prod -c 1'"), 2)
 
     def test_heredoc_body_is_not_a_command(self):
         for cmd in ["cat <<'EOF' > notes.md\npsql -d kb\nredis-cli ping\nEOF",
@@ -1518,6 +1572,101 @@ class GuardBashDenyDbTest(unittest.TestCase):
                                 input=json.dumps({"tool_input": {"command": cmd}}), text=True, capture_output=True,
                                 env=dict(os.environ, SINGULARITY_NO_REFUSAL_LOG="1")).returncode
             self.assertEqual(rc, want, cmd)
+
+
+
+# --- TASK-0221: hooks debt sweep (DEBT-0125, 0127, 0128, 0142) ----------------------------------------------------
+
+def tracked_links(repo: Path) -> list[str]:
+    """Paths git tracks as symbolic links (mode 120000)."""
+    out = subprocess.run(["git", "-C", str(repo), "ls-files", "-s"], capture_output=True, text=True, check=True).stdout
+    return [l.split("\t", 1)[1] for l in out.splitlines() if l.startswith("120000 ")]
+
+
+class HooksDebtSweepTest(unittest.TestCase):
+    def test_tracked_tree_has_no_symlinks(self):
+        """DEBT-0142: guard_bash checks a module name (unittest tests.x) by its text only; a tracked link would pass."""
+        repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, repo, True)
+        git_in(repo, "init", "-b", "main")
+        (repo / "a.txt").write_text("a")
+        os.symlink("/tmp", repo / "evil")
+        git_in(repo, "add", "-A")
+        self.assertEqual(tracked_links(repo), ["evil"])
+        self.assertEqual(tracked_links(ROOT), [], "symbolic links in the tracked tree")
+
+    def test_probe_with_a_bad_regex_names_its_fact(self):
+        """DEBT-0125 #4: a bad probe regex is an error of that fact in kb_check check, not a crash."""
+        import kb_check
+        errors, warnings = [], []
+        bad = {"id": "badre", "statement": "s",
+               "probe": {"file": "tools/development/kb_check.py", "regex": "(", "expect": "1"}}
+        kb_check.check_facts([bad], errors, warnings, {}, fresh=False)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("badre", errors[0])
+        self.assertIn("regex", errors[0])
+        with self.assertRaises(kb_check.ProbeError) as cm:
+            kb_check.probe_drift(bad)
+        self.assertIn("badre", str(cm.exception))
+
+    def test_pick_unseen_finds_items_anywhere_in_the_line(self):
+        """DEBT-0127 #2: an indented or bulleted FACT/DECISION line is still an item; seen keys keep their format."""
+        sys.path.insert(0, str(HOOKS))
+        try:
+            import kb_guard
+        finally:
+            sys.path.remove(str(HOOKS))
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        seen = d / "s.json"
+        seen.write_text(json.dumps(["FACT old:"]))
+        out = "  - FACT a: x\n> DECISION #12 (2026-11-26): y\nFACT old: z\nplain text\n* FACT b: w"
+        self.assertEqual(kb_guard.pick_unseen(out, seen),
+                         ["  - FACT a: x", "> DECISION #12 (2026-11-26): y", "* FACT b: w"])
+        self.assertEqual(set(json.loads(seen.read_text())), {"FACT old:", "FACT a:", "DECISION #12", "FACT b:"})
+
+    def test_debt_archive_has_no_blank_line_inside_its_table(self):
+        """DEBT-0127 #3: a blank line between two closed rows of TECH_DEBT.md was carried into the archive table."""
+        import kblog
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        (root / "development").mkdir()
+        head = "# TECH DEBT\n\n| ID | Долг | Где | Почему допущен | План | Статус |\n|---|---|---|---|---|---|\n"
+        (root / kblog.DEBT).write_text(head + "| DEBT-0001 | a | b | c | d | закрыт |\n\n"
+                                       "| DEBT-0002 | a | b | c | d | закрыт |\n| DEBT-0003 | a | b | c | d | открыт |\n",
+                                       encoding="utf-8")
+        kblog.rollover_debt(root)
+        arch = (root / kblog.DEBT_ARCHIVE).read_text(encoding="utf-8")
+        table = arch[arch.index("| ID |"):].rstrip("\n").split("\n")
+        self.assertTrue(all(l.startswith("|") for l in table), table)
+        self.assertEqual(len(table), 4)
+        real = (ROOT / kblog.DEBT_ARCHIVE).read_text(encoding="utf-8")
+        self.assertTrue(all(l.startswith("|") for l in real[real.index("| ID |"):].rstrip("\n").split("\n")))
+
+    def session_out(self, block: str) -> str:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "CURRENT_STATE.md").write_text("## Сводка\n- x\n\n<!-- registry:active:start -->\n" + block
+                                              + "\n<!-- registry:active:end -->\n", encoding="utf-8")
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp), HOME=str(tmp), SINGULARITY_LLM_LIMITS="off")
+        return subprocess.run([sys.executable, str(HOOKS / "session_context.py")], input="{}", text=True,
+                              capture_output=True, env=env, timeout=60).stdout
+
+    def test_active_tasks_count_only_task_rows(self):
+        """DEBT-0127 #4: the empty block says '_нет активных задач_', which is not a task."""
+        self.assertIn("Active tasks: 0 ", self.session_out("_нет активных задач_"))
+        self.assertIn("Active tasks: 2 ", self.session_out("- TASK-0001 [IN_PROGRESS] a (developer)\n"
+                                                           "  continued text\n- TASK-0002 [REVIEW] b (developer)"))
+
+    def test_llm_limits_timeout_leaves_a_margin(self):
+        """DEBT-0128 #2: the hook waits for the interpreter start plus the 1.5 s request, with room to spare."""
+        sys.path.insert(0, str(HOOKS))
+        try:
+            import session_context
+        finally:
+            sys.path.remove(str(HOOKS))
+        import llm_limits
+        self.assertGreaterEqual(session_context.LLM_LIMITS_TIMEOUT_S, llm_limits.TIMEOUT_S + 1.0)
 
 
 if __name__ == "__main__":

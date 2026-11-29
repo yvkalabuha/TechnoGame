@@ -18,6 +18,9 @@ from _common import project_dir, read_input
 
 SUMMARY_ENTRIES = 2
 MAX_FOCUS = 10
+# llm_limits answers within its request timeout (TIMEOUT_S = 1.5) plus the interpreter start (DEBT-0128 #2)
+LLM_LIMITS_TIMEOUT_S = 3.0
+TASK_ROW = re.compile(r"^- [A-Z]+-\d+ ")
 
 
 def section(text: str, title: str) -> list[str]:
@@ -82,7 +85,7 @@ def checks(root) -> list[str]:
     kb = run(root, "python3", "tools/development/kb_check.py", "check", "--brief", timeout=15.0)
     if kb:
         out.append(f"- Knowledge base: {kb}")
-    lim = run(root, "python3", "tools/development/llm_limits.py", "--session", timeout=1.8)  # #606, cached, advisory
+    lim = run(root, "python3", "tools/development/llm_limits.py", "--session", timeout=LLM_LIMITS_TIMEOUT_S)  # #606, cached, advisory
     if lim:
         out.append(f"- {lim}")
     q = root / "development" / "OPEN_QUESTIONS.md"
@@ -127,7 +130,7 @@ def main() -> None:
         lines += ["Checks:"] + live
     active = re.search(r"<!-- registry:active:start -->\n(.*?)<!-- registry:active:end -->", text, re.S)
     if active:
-        rows = [l for l in active.group(1).splitlines() if l.strip()]
+        rows = [l for l in active.group(1).splitlines() if TASK_ROW.match(l)]  # not "_нет активных задач_"
         lines.append(f"Active tasks: {len(rows)} (list: CURRENT_STATE.md or python3 tools/development/kb_db.py q items "
                      "status=IN_PROGRESS)")
     lines += north_star(root)

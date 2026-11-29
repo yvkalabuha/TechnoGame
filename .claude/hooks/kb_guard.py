@@ -29,7 +29,8 @@ STATE_DAYS = 7  # seen-lists of older sessions are removed
 # The decisions log and its monthly and archive files (tools/development/kblog.py).
 DECISIONS_FILE = re.compile(r"^docs/decisions/(DECISIONS_LOG|log/(archive-\d{4}-\d{4}|\d{4}-\d{2}))\.md$")
 ROW = re.compile(r"^\| (\d+) \|", re.M)
-ITEM = re.compile(r"^(FACT \S+?:|DECISION #\d+)")
+# The key of a related item: "FACT <id>:" or "DECISION #N", wherever the line puts it (bullets, quotes, indent).
+ITEM = re.compile(r"(?<![\w#])(FACT [^\s:]+:|DECISION #\d+)")
 
 
 def new_rows(root, ti: dict, rel: str) -> list[int]:
@@ -73,7 +74,7 @@ def pick_unseen(out: str, path: Path | None, limit: int = MAX_RELATED) -> list[s
         seen = set()
     picked = []
     for line in out.splitlines():
-        m = ITEM.match(line)
+        m = ITEM.search(line)
         if m and m.group(1) not in seen and len(picked) < limit:
             picked.append(line)
             seen.add(m.group(1))

@@ -13,7 +13,10 @@ prompt, else every TASK id in the prompt (same rule as tools/development/watch.p
 Read-only agent types are not checked. Any git error lets the dispatch through: only evidence blocks.
 
 Owner #597: the prompt of an agent that writes code or data (FACTS_AGENTS) carries a "Факты:" block, the output of
-`python3 tools/development/kb_check.py related "<topic>"` (FACT / DECISION lines) or the line "Факты: нет связанных".
+`python3 tools/development/kb_check.py related "<topic>"` (FACT / DECISION lines) or the line
+"Факты: нет связанных (kb_check related \"<topic>\")". "Нет связанных" counts only next to a trace of the search
+(DEBT-0125 #3): the kb_check command with its topic, its own "nothing related found" line, or a kb_db.py pack header.
+This is still a self-attestation; it only makes the search the easy path.
 """
 import json
 import re
@@ -31,16 +34,19 @@ FACTS_AGENTS = {"developer", "simulation-engineer", "test-engineer", "3d-modeler
 FACTS_HEAD = re.compile(r"^[ \t>*-]*Факты\s*:(.*)$", re.M)
 FACTS_LINE = re.compile(r"^[ \t>*-]*(?:FACT|DECISION)\s+\S", re.M)
 FACTS_NONE = re.compile(r"нет\s+связанных|nothing related found", re.I)
+FACTS_SEARCHED = re.compile(r"nothing related found in FACTS\.yaml|kb_check(?:\.py)?\s+related\s+\S|kb_db\.py\s+pack", re.I)
 
 
 def has_facts_block(prompt: str) -> bool:
-    """A 'Факты:' header followed (in the same paragraph) by FACT/DECISION lines, or saying there are none."""
+    """A 'Факты:' header followed (in the same paragraph) by FACT/DECISION lines, or saying there are none next to a
+    trace of the search (FACTS_SEARCHED anywhere in the prompt)."""
+    searched = bool(FACTS_SEARCHED.search(prompt))
     for m in FACTS_HEAD.finditer(prompt):
-        if FACTS_NONE.search(m.group(1)):
+        if FACTS_NONE.search(m.group(1)) and searched:
             return True
         after = prompt[m.end():]
         para = re.split(r"\n[ \t]*\n", after.lstrip("\n"), maxsplit=1)[0]
-        if FACTS_LINE.search(para) or FACTS_NONE.search(para.split("\n", 1)[0]):
+        if FACTS_LINE.search(para) or (FACTS_NONE.search(para.split("\n", 1)[0]) and searched):
             return True
     return False
 STALE_H = 3.0
@@ -152,7 +158,8 @@ def main() -> None:
     if agent in FACTS_AGENTS and not has_facts_block(ti.get("prompt") or ""):
         block(f"Blocked dispatch (#597): a {agent} prompt needs a 'Факты:' block. Run "
               "python3 tools/development/kb_check.py related \"<task topic>\" and paste its FACT/DECISION lines "
-              "under a line 'Факты:', or write 'Факты: нет связанных' when it finds nothing.")
+              "under a line 'Факты:', or write 'Факты: нет связанных (kb_check related \"<task topic>\")' when it "
+              "finds nothing.")
     tasks = target_tasks(ti)
     if not tasks:
         return

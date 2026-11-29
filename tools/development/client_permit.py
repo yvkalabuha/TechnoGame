@@ -7,6 +7,9 @@ The permit is the file ~/.cache/singularity/client-launch-ok (expiry, unix secon
 permit:client with the same expiry as its EX (owner #590). live() needs the file; when Redis answers it needs the key
 too, so a revoke made while Redis was down is never undone by Redis, and Redis can only refuse, never allow.
 Without Redis everything works on the file alone, as before.
+A grant made while Redis is down also writes the marker client-launch-ok.nokey (the same expiry): once Redis answers
+again, live() restores the key from it instead of refusing that grant (DEBT-0124). A file without the key and without a
+matching marker is still refused.
 """
 import sys
 import time
@@ -25,27 +28,51 @@ def file_expiry(path: Path | None = None) -> float | None:
         return None
 
 
+def marker(path: Path | None = None) -> Path:
+    """The file that marks a grant made while Redis was down."""
+    p = path or PERMIT
+    return p.with_name(p.name + ".nokey")
+
+
 def live(path: Path | None = None, now: float | None = None) -> bool:
     now = time.time() if now is None else now
     exp = file_expiry(path)
     if exp is None or exp <= now:
         return False
     reachable, rexp = redis_kv.permit_get()
-    return not reachable or (rexp is not None and rexp > now)
+    if not reachable or (rexp is not None and rexp > now):
+        return True
+    if rexp is None and file_expiry(marker(path)) == exp and redis_kv.permit_set(exp):
+        marker(path).unlink(missing_ok=True)  # the grant made while Redis was down now has its key
+        return True
+    return False
+
+
+def grant(minutes: float) -> str:
+    expiry = time.time() + minutes * 60
+    PERMIT.parent.mkdir(parents=True, exist_ok=True)
+    PERMIT.write_text(str(expiry))
+    if redis_kv.permit_set(expiry):
+        marker().unlink(missing_ok=True)
+        return "file + redis"
+    marker().write_text(str(expiry))
+    return "file"
+
+
+def revoke() -> None:
+    PERMIT.unlink(missing_ok=True)
+    marker().unlink(missing_ok=True)
+    redis_kv.permit_clear()
 
 
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "grant":
         minutes = float(sys.argv[2]) if len(sys.argv) > 2 else 30
-        expiry = time.time() + minutes * 60
-        PERMIT.parent.mkdir(parents=True, exist_ok=True)
-        PERMIT.write_text(str(expiry))
-        where = "file + redis" if redis_kv.permit_set(expiry) else "file"
+        where = grant(minutes)
         print(f"client launches allowed for {minutes:g} min ({where})")
     elif cmd == "revoke":
-        PERMIT.unlink(missing_ok=True)
-        redis_kv.permit_clear()
+        revoke()
         print("client launches blocked")
     else:
         exp = file_expiry()

@@ -19,7 +19,7 @@ So main never holds a commit that was not built and tested as merged.
 
   0a. decisions and facts (#597): a branch that adds a row to the decisions log (DECISIONS_LOG.md or a file of
      docs/decisions/log/, read through kblog.py) must change the facts
-     related to it (development/FACTS.yaml) or carry 'facts-ok: #NNN' in -m or a commit message
+     related to it (development/FACTS.yaml) or carry 'facts-ok: #NNN' in -m (not in a commit of the branch)
      (`kb_check.py landing`), and no fact may drift on the branch head. Checked before the second
      review, so a refusal costs no review run.
 

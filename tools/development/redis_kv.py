@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import json
+import math
 import os
 import socket
 import subprocess
@@ -250,7 +251,7 @@ PERMIT_KEY = "permit:client"
 
 
 def permit_set(expiry: float) -> bool:
-    secs = int(expiry - time.time())
+    secs = math.ceil(expiry - time.time())  # never shorter than the file (int() cut 1.9 s to 1 s, DEBT-0124)
     if secs <= 0:
         return bool(_do(lambda r: r.call("DEL", PERMIT_KEY) is not None))
     return _do(lambda r: r.call("SET", PERMIT_KEY, f"{expiry:.3f}", "EX", secs)) == "OK"
