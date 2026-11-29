@@ -165,6 +165,22 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(len(calls), 3)
 
 
+    def test_failed_fetch_keeps_the_last_good_answer(self):
+        """DEBT-0128: a failed request must not wipe the last good answer for the fail window."""
+        good = {"providers": [{"provider": "codex"}]}
+        url = "http://127.0.0.1:8790/x"
+        orig = ll._fetch
+        try:
+            ll._fetch = lambda s: good
+            self.assertEqual(ll.status(NOW, url, self.cache), good)
+            ll._fetch = lambda s: None
+            self.assertEqual(ll.status(NOW + timedelta(seconds=90), url, self.cache), good)  # fetch fails, stale good
+            self.assertEqual(ll.status(NOW + timedelta(seconds=100), url, self.cache), good)  # inside the fail window
+            self.assertIsNone(ll.status(NOW + timedelta(seconds=700), url, self.cache))  # too stale
+        finally:
+            ll._fetch = orig
+
+
 class SessionLineTest(unittest.TestCase):
     def test_only_not_ok_consumers_with_utc_reset(self):
         p = payload(codex=[win("7d", 0, "2026-11-28T10:04:03+02:00")], claude=[win("7d", 60, "2026-11-29T04:00:00Z")],

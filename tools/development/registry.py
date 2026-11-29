@@ -161,6 +161,9 @@ def load_items(errors: list[str]) -> list[Item]:
         if not folder.is_dir():
             continue
         for path in sorted(folder.glob(f"{t.prefix}-*.md")):
+            if not path.resolve().is_relative_to(ROOT.resolve()):  # DEBT-0134: a link out of the repository
+                errors.append(f"{rel(path)}: link points outside the repository")
+                continue
             try:
                 meta, body = split_frontmatter(path.read_text(encoding="utf-8"))
             except yaml.YAMLError as exc:

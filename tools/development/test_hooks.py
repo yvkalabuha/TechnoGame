@@ -703,6 +703,21 @@ class KbCheckFactsTest(unittest.TestCase):
                                                                            "expect": 1}}])
         self.assertIn("missing", errors[0])
 
+    def test_probe_path_outside_the_repository_is_refused(self):
+        """DEBT-0134: absolute paths, '..' and links out of the repository are a probe error, never read."""
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base / "repo").mkdir()
+            (base / "outside.txt").write_text("secret 7", encoding="utf-8")
+            (base / "repo" / "in.txt").write_text("v 7", encoding="utf-8")
+            (base / "repo" / "link.txt").symlink_to(base / "outside.txt")
+            root = base / "repo"
+            for name in ("link.txt", "../outside.txt", str(base / "outside.txt")):
+                why = self.kb.probe_drift({"probe": {"file": name, "regex": r"(\d)", "expect": "0"}}, root=root)
+                self.assertIn("outside the repository", why, name)
+            why = self.kb.probe_drift({"probe": {"file": "in.txt", "regex": r"(\d)", "expect": "7"}}, root=root)
+            self.assertIsNone(why)
+
     def test_superseded_source_is_an_error_partial_a_warning(self):
         dec = {422: "**SUPERSEDED by #565, #569 (2026-11-25).** old goal", 450: "**Verdict part SUPERSEDED by #578.** x",
                565: "air power"}

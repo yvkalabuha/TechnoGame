@@ -35,6 +35,8 @@ The existing scripts run as subprocesses with the server's Python; their logic i
 ## Safety
 
 - Filters for kb_db are built from validated values; raw filters are not accepted.
+- Text filters (`text`, `query`) run in kb_db on raw text; a row that contains a secret is returned only if the query is still found in its masked text, so counts cannot reveal a masked value. `decisions` accepts `ref` alone: with `text` or `since` it is an error.
+- `verify.py --offline` runs the `mcp_server` step from the uv cache: fill it first with one online run (`uv --directory tools/mcp_server sync --frozen`), or the step fails.
 - File reads: only inside the repository, no dot-components (`.claude/`, `.env`), symlinks are resolved and checked.
 - Secrets are masked by value (patterns such as `Bearer`, `sk-`, `token=`, and the values of secret-looking environment variables) in results and errors.
 - Side effects outside this code (they belong to the scripts it calls): `kb_db.py q` refreshes its PostgreSQL index when files changed, and `llm_limits.py` keeps its cache `~/.cache/singularity/llm-limits.json` and may query the local usage source. The server itself writes no file.

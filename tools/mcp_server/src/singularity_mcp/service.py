@@ -68,12 +68,26 @@ class Service:
         v = self.mask_text(v)
         return v[:FIELD_CAP] + "..." if len(v) > FIELD_CAP else v
 
-    def _kb(self, table: str, filters: list[str], limit: int) -> tuple[list[dict[str, Any]], bool]:
-        """Rows of a kb_db table; one extra row is asked for to know whether the answer is cut."""
+    def _visible_match(self, row: dict[str, Any], query: str) -> bool:
+        """DEBT-0138: kb_db filters raw text. A row that contains a secret matches only if the query is still
+        found in the masked text, so row counts cannot be used to guess a masked value."""
+        strings = [v for v in row.values() if isinstance(v, str)]
+        masked = [self.mask_text(v) for v in strings]
+        if masked == strings:
+            return True
+        needle = query.casefold()
+        return any(needle in m.casefold() for m in masked)
+
+    def _kb(self, table: str, filters: list[str], limit: int,
+            query: str | None = None) -> tuple[list[dict[str, Any]], bool]:
+        """Rows of a kb_db table; one extra row is asked for to know whether the answer is cut.
+        query: the text filter that was sent, checked against the masked rows."""
         argv = [KB, "q", table, *filters, f"limit={limit + 1}", "--json"]
         rows = parse_json(self.run(argv), "kb_db")
         if not isinstance(rows, list):
             raise ToolFailure("kb_db: unexpected output")
+        if query:
+            rows = [r for r in rows if isinstance(r, dict) and self._visible_match(r, query)]
         return [{k: self._clip(v) for k, v in r.items()} for r in rows[:limit]], len(rows) > limit
 
     def items(self, type: str | None, status: str | None, agent: str | None,
@@ -83,9 +97,10 @@ class Service:
             v = _word(key, val)
             if v:
                 f.append(f"{key}={v}")
-        if t := _text(text):
+        t = _text(text)
+        if t:
             f.append(f"text~{t}")
-        rows, cut = self._kb("items", f, _limit(limit))
+        rows, cut = self._kb("items", f, _limit(limit), t)
         return ItemsResult(items=[Item(**r) for r in rows], count=len(rows), truncated=cut)
 
     def item(self, id: str, include_text: bool) -> ItemResult:
@@ -131,8 +146,8 @@ class Service:
             rows, cut = self._kb("facts", [*base, *order], n)
         else:
             # kb_db ANDs filters, so statement and keyword matches are two queries merged by id.
-            a, cut_a = self._kb("facts", [*base, f"text~{q}", *order], n)
-            b, cut_b = self._kb("facts", [*base, f"keywords~{q}", *order], n)
+            a, cut_a = self._kb("facts", [*base, f"text~{q}", *order], n, q)
+            b, cut_b = self._kb("facts", [*base, f"keywords~{q}", *order], n, q)
             merged = {r["id"]: r for r in [*a, *b]}
             rows = [merged[k] for k in sorted(merged)]
             cut = cut_a or cut_b or len(rows) > n
@@ -146,6 +161,8 @@ class Service:
         date_f = [f"since={since}"] if since else []
         out: list[Decision] = []
         cut = False
+        if ref and (text or since):
+            raise ToolFailure("ref cannot be combined with text or since: use ref alone, or text/since without ref")
         if ref:
             m = _REF_RE.match(ref.strip())
             if not m:
@@ -155,10 +172,11 @@ class Service:
             else:
                 tables = [("orch", [f"id={m.group(2).upper()}"])]
         else:
-            f = date_f + ([f"text~{t}"] if (t := _text(text)) else [])
+            t = _text(text)
+            f = date_f + ([f"text~{t}"] if t else [])
             tables = [("decisions", f), ("orch", f)]
         for table, f in tables:
-            rows, c = self._kb(table, f, n)
+            rows, c = self._kb(table, f, n, None if ref else t)
             cut = cut or c
             for r in rows:
                 if table == "decisions":

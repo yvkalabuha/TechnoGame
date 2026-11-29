@@ -318,8 +318,10 @@ def probe_drift(fact: dict, root: Path = ROOT, read=None) -> str | None:
     if not pr:
         return None
     if read is None:
-        target = root / pr["file"]
-        text = target.read_text(encoding="utf-8", errors="replace") if target.exists() else None
+        target = (root / pr["file"]).resolve()
+        if not target.is_relative_to(root.resolve()):  # DEBT-0134: an absolute path, "..", or a link out of the repository
+            return f"probe file {pr['file']} is outside the repository"
+        text = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
     else:
         text = read(pr["file"])
     if text is None:
