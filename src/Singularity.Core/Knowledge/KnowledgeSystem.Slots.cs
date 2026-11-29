@@ -12,11 +12,12 @@ namespace Singularity.Core.Knowledge;
 public sealed partial class KnowledgeSystem
 {
     private readonly SlotParams? _slots;
+    private readonly Fx6[]? _era;   // era price factor per calendar year, built once from the slot parameters
     private readonly int _slotCount;
     private Fx6[] _tn = [];
     private LongColumn[] _sprog = [];
     private IntColumn[] _snode = [];
-    private LongColumn? _cover, _returned;
+    private LongColumn? _cover, _returned, _stepBudget;
 
     private void AddSlotColumns(Table table)
     {
@@ -32,6 +33,7 @@ public sealed partial class KnowledgeSystem
         }
         _cover = table.AddLong("know.cover");
         _returned = table.AddLong("know.returned");
+        _stepBudget = table.AddLong("know.stepBudget");
         var one = new long[_actors];
         Array.Fill(one, Fx6.One.Raw);
         _cover.Load(one);
@@ -48,6 +50,9 @@ public sealed partial class KnowledgeSystem
 
     /// <summary>Research money the slots did not ask in the last step; it returned to the budget (O-089b).</summary>
     public Fx6 ReturnedToBudget(int actorRow) => _returned is null ? Fx6.Zero : Fx6.FromRaw(_returned.Current[actorRow]);
+
+    /// <summary>The research money the slots were given in the last step: the budget <see cref="ReturnedToBudget"/> was left out of.</summary>
+    public Fx6 StepBudget(int actorRow) => _stepBudget is null ? Fx6.Zero : Fx6.FromRaw(_stepBudget.Current[actorRow]);
 
     /// <summary>The node number the slot worked on in the last step (0 = none) and the progress it added.</summary>
     public int SlotProgress(int actorRow, int slot, out Fx6 added)
@@ -251,6 +256,7 @@ public sealed partial class KnowledgeSystem
         _spent[a] = spent.Raw;
         _cover!.Next[a] = u.Raw;
         _returned!.Next[a] = (s > spent ? s - spent : Fx6.Zero).Raw;
+        _stepBudget!.Next[a] = s.Raw;
 
         // Hazard nodes that left their slot at the cap: the chance goes on at a reduced rate, with no progress and no money (O-092).
         foreach (int r in _g.Order)

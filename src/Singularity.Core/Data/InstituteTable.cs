@@ -16,13 +16,14 @@ public sealed class InstituteTable
     private readonly ImmutableArray<int> _founded, _refYear, _areaStart;
     private readonly ImmutableArray<string> _areaDiscipline;
     private readonly ImmutableArray<int> _areaLevel;
-    private readonly ImmutableArray<int> _dirStart, _dirId, _dirLevel, _foundedMonth;
+    private readonly ImmutableArray<int> _dirStart, _dirId, _dirLevel, _foundedMonth, _notBefore;
 
     private InstituteTable(ImmutableArray<string> id, ImmutableArray<string> country, ImmutableArray<int> founded, ImmutableArray<int> refYear,
         ImmutableArray<int> areaStart, ImmutableArray<string> areaDiscipline, ImmutableArray<int> areaLevel,
-        ImmutableArray<int> dirStart, ImmutableArray<int> dirId, ImmutableArray<int> dirLevel, ImmutableArray<int> foundedMonth)
+        ImmutableArray<int> dirStart, ImmutableArray<int> dirId, ImmutableArray<int> dirLevel, ImmutableArray<int> foundedMonth, ImmutableArray<int> notBefore)
     {
         _foundedMonth = foundedMonth;
+        _notBefore = notBefore;
         _dirStart = dirStart;
         _dirId = dirId;
         _dirLevel = dirLevel;
@@ -43,6 +44,12 @@ public sealed class InstituteTable
             w.Int(founded[i]);
             w.Int(refYear[i]);
             w.Int(foundedMonth[i]);
+            // Written only when set, so that data without the field keeps its hash.
+            if (notBefore[i] != 0)
+            {
+                w.Str("not_before");
+                w.Int(notBefore[i]);
+            }
             w.Int(dirStart[i + 1] - dirStart[i]);
             for (int k = dirStart[i]; k < dirStart[i + 1]; k++)
             {
@@ -76,6 +83,9 @@ public sealed class InstituteTable
 
     public int RefYear(int row) => _refYear[row];
 
+    /// <summary>First calendar year a project of the institute may start (<c>not_before</c>), 0 when the data sets none: the window of <c>ref_year</c> alone decides.</summary>
+    public int NotBefore(int row) => _notBefore[row];
+
     public int AreaCount(int row) => _areaStart[row + 1] - _areaStart[row];
 
     public string AreaDiscipline(int row, int k) => _areaDiscipline[_areaStart[row] + k];
@@ -107,6 +117,7 @@ public sealed class InstituteTable
         var founded = ImmutableArray.CreateBuilder<int>();
         var refYear = ImmutableArray.CreateBuilder<int>();
         var foundedMonth = ImmutableArray.CreateBuilder<int>();
+        var notBefore = ImmutableArray.CreateBuilder<int>();
         var areaStart = ImmutableArray.CreateBuilder<int>();
         var disc = ImmutableArray.CreateBuilder<string>();
         var level = ImmutableArray.CreateBuilder<int>();
@@ -133,6 +144,10 @@ public sealed class InstituteTable
             if (fm is < 0 or > 12)
                 throw DataLoadException.At(map, $"institute '{key}': founded_month must be 1..12");
             foundedMonth.Add(fm);
+            int nb = m.Optional("not_before") is { } nbNode ? Scalars.Int(nbNode) : 0;
+            if (nb is < 0 or > 2200)
+                throw DataLoadException.At(map, $"institute '{key}': not_before {nb} is not a year");
+            notBefore.Add(nb);
             refYear.Add(r);
             m.Str("source");
             YMap areas = Scalars.Map(m.Required("areas"));
@@ -157,6 +172,6 @@ public sealed class InstituteTable
             m.End();
         }
         return new InstituteTable(id.ToImmutable(), country.ToImmutable(), founded.ToImmutable(), refYear.ToImmutable(), areaStart.ToImmutable(), disc.ToImmutable(), level.ToImmutable(),
-            dirStart.ToImmutable(), dirId.ToImmutable(), dirLevel.ToImmutable(), foundedMonth.ToImmutable());
+            dirStart.ToImmutable(), dirId.ToImmutable(), dirLevel.ToImmutable(), foundedMonth.ToImmutable(), notBefore.ToImmutable());
     }
 }

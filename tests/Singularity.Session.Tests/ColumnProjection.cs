@@ -47,7 +47,7 @@ internal static class ColumnProjection
         name.EndsWith(".generation", StringComparison.Ordinal) || name.EndsWith(".parentGen", StringComparison.Ordinal)
         || name.StartsWith("prd.lp.g", StringComparison.Ordinal) && name.EndsWith(".gen", StringComparison.Ordinal)
         || IsDesignRefGenColumn(name) || IsHorizonColumn(name) || IsReplCreditColumn(name)
-        || name == "prd.rejected.StaleHandle" || name == "pol.flt.gFront" || name.StartsWith("prd.altReached.", StringComparison.Ordinal) || IsMasteryColumn(name);
+        || name == "know.stepBudget" || name == "prd.rejected.StaleHandle" || name == "pol.flt.gFront" || name.StartsWith("prd.altReached.", StringComparison.Ordinal) || IsMasteryColumn(name);
 
     /// <summary>Columns of the institutes (TASK-0151): orders, AI goals, experience. Only in a run with <c>Institutes</c>.</summary>
     public static bool IsInstituteColumn(string name) => name.StartsWith("inst.", StringComparison.Ordinal) || name.StartsWith("know.disc.", StringComparison.Ordinal);

@@ -85,6 +85,9 @@ public sealed class InstituteLayout
 
     public int RefYear(InstituteHandle h) => Table.RefYear(DataRow(h));
 
+    /// <summary>The first calendar year a project of the slot may start: the window of the historical year, but not before <c>not_before</c> of the data (O-114).</summary>
+    public int EarliestBuildYear(InstituteHandle h, int windowYears) => Math.Max(RefYear(h) - windowYears, Table.NotBefore(DataRow(h)));
+
     /// <summary>The country is small: its project may have at most <see cref="InstituteParams.SmallCountryLevelCap"/> levels.</summary>
     public bool IsSmallCountry(int actor) => _small[actor];
 
