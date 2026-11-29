@@ -326,6 +326,28 @@ class ErrorsTest(unittest.TestCase):
             self.run_cli("add", "--executor", "orchestrator", "--kind", "code", "--area", "a", "--symptom", pre + tail)
         self.assertEqual(len(errors.load(self.file)), 2)
 
+    def test_repeat_of_a_prevented_error_reopens_it(self):
+        """DEBT-0117 #2: a new occurrence means the prevention did not hold."""
+        self.run_cli("add", *BASE)
+        self.run_cli("close", "ERR-0001", "--prevention", "hook:guard_x")
+        self.assertEqual(errors.load(self.file)[0]["status"], "prevented")
+        self.run_cli("add", *BASE, today="2026-11-27")
+        e = errors.load(self.file)
+        self.assertEqual(e[0]["status"], "open")
+        self.assertEqual(errors.validate(e), [])
+        self.run_cli("close", "ERR-0001", "--prevention", "hook:guard_x")
+        self.run_cli("repeat", "ERR-0001")
+        self.assertEqual(errors.load(self.file)[0]["status"], "open")
+
+    def test_long_hook_refusals_differing_late_stay_distinct(self):
+        """DEBT-0117 #1: the 120-char cut of the message must not merge different refusals."""
+        pre = "x" * 130
+        t = dt.datetime(2026, 11, 26, 12, tzinfo=dt.timezone.utc).timestamp()
+        (self.state / "hook_refusals.jsonl").write_text("\n".join(json.dumps(
+            {"t": t, "hook": "guard_shots", "msg": pre + tail}) for tail in ("A", "B")) + "\n", encoding="utf-8")
+        self.run_cli("import")
+        self.assertEqual(len(errors.load(self.file)), 2)
+
     def test_same_day_repeats_are_counted(self):
         self.run_cli("add", *BASE)
         self.run_cli("repeat", "ERR-0001")

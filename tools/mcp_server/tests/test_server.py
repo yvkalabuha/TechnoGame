@@ -281,6 +281,39 @@ async def test_facts_smaller_limit_is_a_prefix_of_larger(root: Path) -> None:
     assert ids[1] == ids[2][:1] and ids[2] == ids[3][:2]
 
 
+async def test_text_filter_does_not_match_masked_secret(root: Path) -> None:
+    """DEBT-0138: a row that matches only through a secret is dropped, so row counts do not reveal the value."""
+    secret = "ZZZ-environment-secret-ZZZ"
+    masker = lambda o: mask(o, {secret})  # noqa: E731
+    rows = [{**ITEM, "id": "TASK-1", "title": f"leak {secret}"}, {**ITEM, "id": "TASK-2", "title": "plain environment note"}]
+    r = FakeRunner(answers(**{"kb_db.py:items": rows}))
+    # the fake runner returns every row, as if kb_db had matched both on raw text
+    out = await ok(r, root, "items", {"text": "environment"}, masker=masker)
+    assert [i["id"] for i in out["items"]] == ["TASK-2"]  # TASK-1 contains the word only inside the secret
+    assert out["truncated"] is True  # a row was dropped by the masked-text check: the answer may be incomplete
+    out = await ok(r, root, "items", {"text": "leak"}, masker=masker)
+    assert [i["id"] for i in out["items"]] == ["TASK-1", "TASK-2"]  # still visible after masking
+    assert out["truncated"] is False
+
+
+async def test_masked_check_looks_only_at_the_filtered_field(root: Path) -> None:
+    """A match in an unrelated field must not let a row with a secret in the filtered field pass."""
+    secret = "ZZZ-environment-secret-ZZZ"
+    masker = lambda o: mask(o, {secret})  # noqa: E731
+    rows = [{**ITEM, "title": f"leak {secret}", "agent": "environment"}]
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "items", {"text": "environment"}, masker=masker)
+    assert out["items"] == [] and out["truncated"] is True
+
+
+async def test_decision_ref_with_other_filters_is_an_error(root: Path) -> None:
+    """DEBT-0139 #2: ref used to drop text and since silently."""
+    r = FakeRunner(answers())
+    res, _ = await call(r, root, "decisions", {"ref": "#622", "text": "x"})
+    assert res.is_error and r.calls == []
+    res, _ = await call(r, root, "decisions", {"ref": "O-113", "since": "2026-11-01"})
+    assert res.is_error and r.calls == []
+
+
 async def test_secrets_are_masked_in_results_and_errors(root: Path) -> None:
     secret = "ZZZ-environment-secret-ZZZ"
     rows = [{**ITEM, "title": f"leak {secret} and Bearer abcdefgh12345"}]

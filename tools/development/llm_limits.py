@@ -27,6 +27,7 @@ ENV = "SINGULARITY_LLM_LIMITS"
 DEFAULT_URL = "http://127.0.0.1:8790/api/v1/status"
 TIMEOUT_S = 1.5
 TTL_S = 60
+STALE_MAX_S = 600  # the last good answer may serve this long while the service fails (DEBT-0128)
 FAIL_TTL_S = 60  # a failed fetch is remembered too: a hanging service costs one timeout a minute (DEBT-0126)
 CACHE_FILE = Path.home() / ".cache" / "singularity" / "llm-limits.json"
 MAP_FILE = Path(__file__).with_name("llm_limits.yaml")
@@ -84,12 +85,16 @@ def status(now=None, source=None, cache_file=CACHE_FILE, ttl=TTL_S, fail_ttl=FAI
     if source.startswith("file:"):
         return _fetch(source)
     now_ts = (now or datetime.now(timezone.utc)).timestamp()
+    good, good_at = None, 0.0  # the last good answer of this source, if the cache still holds one
     try:
         cached = json.loads(Path(cache_file).read_text(encoding="utf-8"))
         age = now_ts - cached["fetched_at"]
+        if cached["source"] == source and _valid(cached["payload"]):
+            good_at = cached.get("good_at", cached["fetched_at"])
+            good = cached["payload"] if 0 <= now_ts - good_at < STALE_MAX_S else None
         if cached["source"] == source and cached.get("failed") is True and 0 <= age < fail_ttl:
-            return None
-        if cached["source"] == source and 0 <= age < ttl and _valid(cached["payload"]):
+            return good  # a failed fetch does not wipe the last good answer (DEBT-0128)
+        if cached["source"] == source and not cached.get("failed") and 0 <= age < ttl and _valid(cached["payload"]):
             return cached["payload"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
@@ -97,8 +102,15 @@ def status(now=None, source=None, cache_file=CACHE_FILE, ttl=TTL_S, fail_ttl=FAI
     if _valid(payload):
         _store(cache_file, {"source": source, "fetched_at": now_ts, "payload": payload})
         return payload
-    _store(cache_file, {"source": source, "fetched_at": now_ts, "failed": True, "payload": None})
-    return None
+    try:  # a concurrent caller may have stored a newer good answer while this fetch failed: keep it
+        newer = json.loads(Path(cache_file).read_text(encoding="utf-8"))
+        if (newer["source"] == source and not newer.get("failed") and newer["fetched_at"] > now_ts
+                and _valid(newer["payload"])):
+            return newer["payload"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    _store(cache_file, {"source": source, "fetched_at": now_ts, "failed": True, "payload": good, "good_at": good_at})
+    return good
 
 
 def _store(path, data):

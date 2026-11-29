@@ -165,6 +165,39 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(len(calls), 3)
 
 
+    def test_failed_fetch_keeps_the_last_good_answer(self):
+        """DEBT-0128: a failed request must not wipe the last good answer for the fail window."""
+        good = {"providers": [{"provider": "codex"}]}
+        url = "http://127.0.0.1:8790/x"
+        orig = ll._fetch
+        try:
+            ll._fetch = lambda s: good
+            self.assertEqual(ll.status(NOW, url, self.cache), good)
+            ll._fetch = lambda s: None
+            self.assertEqual(ll.status(NOW + timedelta(seconds=90), url, self.cache), good)  # fetch fails, stale good
+            self.assertEqual(ll.status(NOW + timedelta(seconds=100), url, self.cache), good)  # inside the fail window
+            self.assertIsNone(ll.status(NOW + timedelta(seconds=700), url, self.cache))  # too stale
+        finally:
+            ll._fetch = orig
+
+
+    def test_failed_fetch_does_not_overwrite_a_newer_good_cache(self):
+        """A concurrent caller stored a good answer while this fetch was failing: it must survive."""
+        newer = {"providers": [{"provider": "claude"}]}
+        url = "http://127.0.0.1:8790/x"
+
+        def fetch(s):
+            ll._store(self.cache, {"source": url, "fetched_at": (NOW + timedelta(seconds=2)).timestamp(), "payload": newer})
+            return None
+        orig = ll._fetch
+        ll._fetch = fetch
+        try:
+            self.assertEqual(ll.status(NOW, url, self.cache), newer)
+        finally:
+            ll._fetch = orig
+        self.assertNotIn("failed", json.loads(Path(self.cache).read_text(encoding="utf-8")))
+
+
 class SessionLineTest(unittest.TestCase):
     def test_only_not_ok_consumers_with_utc_reset(self):
         p = payload(codex=[win("7d", 0, "2026-11-28T10:04:03+02:00")], claude=[win("7d", 60, "2026-11-29T04:00:00Z")],
