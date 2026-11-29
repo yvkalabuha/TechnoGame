@@ -122,11 +122,31 @@ class GuardBashTest(unittest.TestCase):
                     "git grep --open-files-in-pager=touch x", "git grep --open=touch x"]:
             self.assertEqual(self.call(cmd), 2, cmd)
 
+    def test_globs_and_paths_outside_project_blocked(self):
+        # second review 2026-11-29: globs can expand into denied options; paths outside the project load or write code
+        def call(cmd):
+            return run_hook("guard_bash.py", {"tool_input": {"command": cmd}}, "--agent", "reviewer",
+                            "--allow", "python3 -m pytest", "--allow", "python3 -m unittest", "--allow", "dotnet test",
+                            "--allow", "git diff", "--allow-re", "bash -n [A-Za-z0-9_./-]+[.]sh")
+        wt = str(ROOT / ".claude" / "worktrees" / "x")
+        for cmd in ["python3 -m pytest tools/mcp_server/tests", "python3 -m pytest tests/x.py::T::t -k foo",
+                    f"python3 -m unittest discover -s {wt}/tools/llm_worker/tests", "git diff main..HEAD",
+                    "git diff main...HEAD -- tools/x.py", "git diff origin/main", f"bash -n {ROOT}/tools/x.sh",
+                    "dotnet test tests/Singularity.Session.Tests"]:
+            self.assertEqual(call(cmd), 0, cmd)
+        for cmd in ["python3 -m pytest *", "python3 -m pytest tests/te?t.py", "python3 -m pytest [-]p",
+                    "python3 -m pytest /tmp/evil", "python3 -m pytest ../other", "python3 -m pytest ~/x",
+                    "python3 -m pytest --config-file=/tmp/x.ini", "python3 -m pytest --config-file x.ini",
+                    "python3 -m pytest --inifile x.ini", "python3 -m unittest discover -s /tmp/evil",
+                    "dotnet test /tmp/x.csproj", "bash -n /etc/x.sh", "git diff --stat=1 -- /etc/passwd",
+                    "python3 -m pytest tools/../../x"]:
+            self.assertEqual(call(cmd), 2, cmd)
+
     def test_git_branch_write_options_blocked(self):
         def call(cmd):
             return run_hook("guard_bash.py", {"tool_input": {"command": cmd}}, "--agent", "reviewer",
                             "--allow", "git branch", "--allow", "git grep", "--allow", "git log")
-        for cmd in ["git branch", "git branch -a", "git branch --list 'w*'", "git branch --show-current",
+        for cmd in ["git branch", "git branch -a", "git branch --list w", "git branch --show-current",
                     "git grep -n foo", "git log --oneline -5"]:
             self.assertEqual(call(cmd), 0, cmd)
         for cmd in ["git branch -f main HEAD~5", "git branch -D x", "git branch -a -D x", "git branch -m a b",
@@ -139,7 +159,7 @@ class GuardBashTest(unittest.TestCase):
                             "--allow", "dotnet build", "--allow", "dotnet test", "--allow", "git branch",
                             "--allow-re", "bash -n [A-Za-z0-9_./-]+[.]sh")
         for cmd in ["bash -n tools/x.sh", "dotnet build -c Release", "dotnet test --filter Foo", "git branch -a",
-                    "git branch --contains abc", "git branch --list w*"]:
+                    "git branch --contains abc", "git branch --list w"]:
             self.assertEqual(call(cmd), 0, cmd)
         for cmd in ["bash -n +n -c 'echo PWNED2'", "bash -n -i -c x", "bash -n x.sh y.sh", "bash -n",
                     "dotnet build -o /home/user/x", "dotnet build --output=/tmp/x", "dotnet test --results-directory /tmp",

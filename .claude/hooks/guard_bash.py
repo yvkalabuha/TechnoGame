@@ -21,7 +21,9 @@ from _common import block, read_input
 
 # "$" and "{" are refused outright in allow-list mode: bash expands $VAR, ${IFS}, $'..' and {a,b} into words that a
 # literal check never sees (reviewer, 2026-11-29). Allowed prefixes never need them (the hook's shell expands $HOME in them).
-FORBIDDEN = re.compile(r"[;&|<>`\n\r${]")
+# Glob characters (* ? [) are refused too: a file named "-p..." or "--basetemp=..." in the working tree would turn a
+# harmless glob into a denied option after the check (second review, 2026-11-29).
+FORBIDDEN = re.compile(r"[;&|<>`\n\r${*?\[]")
 # A leading "nice" with or without "-n N" (lower CPU priority, owner rule 2026-11-24) is allowed in front of any allowed command.
 NICE = re.compile(r"^nice(\s+(-n\s*)?-?\d+)?\s+")
 # Allow-list mode: one leading "cd DIR &&" and "git -C DIR" are allowed when DIR is inside the project (main tree or
@@ -39,7 +41,7 @@ SAFE_DIR = re.compile(r"^(~(/[A-Za-z0-9_./-]*)?|[A-Za-z0-9_./][A-Za-z0-9_./-]*)$
 # branches. Short options are also found inside clusters (-qp, -iO); long ones also as unique prefixes (>= 3 chars).
 DENY_ARGS = {"pytest": ("--basetemp", "-p", "-c", "--rootdir", "--confcutdir", "-o", "--override-ini", "--junitxml",
                         "--junit-xml", "--junit-prefix", "--debug", "--log-file", "--cache-dir", "--report-log",
-                        "--result-log", "--pyargs", "-W", "--pythonwarnings", "--pdbcls"),
+                        "--result-log", "--pyargs", "-W", "--pythonwarnings", "--pdbcls", "--config-file", "--inifile"),
              "git": ("--output", "--no-index", "-O", "--open-files-in-pager"),
              "dotnet": ("-o", "--output", "--results-directory", "--diag", "-bl", "-binaryLogger", "-flp",
                         "-fileLoggerParameters", "-logger", "--logger", "-distributedFileLogger", "-dfl", "-d",
@@ -337,6 +339,30 @@ def inside_project(path: str) -> bool:
     return real == root or real.startswith(root + os.sep)
 
 
+def outside_path(cmd: str) -> str | None:
+    """The first argument that names a path outside the project: any word (option value or positional) that starts with
+    "/" or "~", or contains "/" or "..", must resolve inside CLAUDE_PROJECT_DIR (second review, 2026-11-29: pytest and
+    unittest would load conftest/test modules from there, dotnet would build or write there). A pytest node id suffix
+    ("::Class::test") and an "--opt=" prefix are stripped first."""
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        return "unparsable command"
+    for w in words[1:]:
+        if w.startswith("-"):
+            if "=" not in w:
+                continue
+            w = w.split("=", 1)[1]
+        w = w.split("::", 1)[0]
+        if not (w.startswith(("/", "~")) or "/" in w or ".." in w):
+            continue
+        if ".." in w.replace("...", "") and "/" not in w:
+            continue  # a git range such as main..HEAD, not a path
+        if not inside_project(w):
+            return w
+    return None
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", default="agent")
@@ -370,6 +396,9 @@ def main() -> None:
     if not (any(cmd == p or cmd.startswith(p + " ") for p in args.allow)
             or any(re.fullmatch(r, cmd) for r in args.allow_re)):
         block(f"Blocked: {args.agent} may run only: {', '.join(args.allow + args.allow_re)}.")
+    out = outside_path(cmd)
+    if out:
+        block(f"Blocked: {args.agent} may name only paths inside the project or its worktrees ({out}).")
 
 
 if __name__ == "__main__":
