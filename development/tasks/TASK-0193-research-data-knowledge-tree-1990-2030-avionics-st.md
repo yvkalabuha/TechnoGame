@@ -1,7 +1,7 @@
 ---
 id: TASK-0193
 title: "Research + data: knowledge tree 1990-2030 (avionics, stealth, composites, computing, space, missiles) so leaders' institutes do not idle after 1990"
-status: REVIEW         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light
 milestone: MS-M0
 agent: research-scientist
@@ -13,6 +13,7 @@ related: []
 approved_by: orchestrator
 approved_at: 2026-11-26
 approval_ref: "O-100, #575"
+review_ref: "reviewer: APPROVE 00c429bc (3 rounds); codex accept 00c429bc (2 medium, 1 low to DEBT-0132)"
 created: 2026-11-26
 tags: [task, science, active]
 ---

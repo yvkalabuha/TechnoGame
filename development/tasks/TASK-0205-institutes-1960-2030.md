@@ -1,7 +1,7 @@
 ---
 id: TASK-0205
 title: "Data: build candidate institutes 1960-2030 for USA, SUN, GBR, FRA, SWE with directions and levels (#589, O-110)"
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: research-scientist         # ответственный агент
@@ -13,6 +13,7 @@ related: []
 approved_by: orchestrator
 approved_at: 2026-11-26
 approval_ref: "DECISIONS_LOG #589; O-110"
+review_ref: "reviewer: APPROVE 00c429bc (3 rounds); codex accept 00c429bc (2 medium, 1 low to DEBT-0132)"
 created: 2026-11-26
 tags: [task, institutions, data, active]
 ---
