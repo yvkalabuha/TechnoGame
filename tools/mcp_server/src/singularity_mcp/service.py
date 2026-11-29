@@ -124,12 +124,15 @@ class Service:
         n = _limit(limit)
         base = ["drift=true"] if drift_only else []
         q = _text(query)
+        # Every query asks for the first rows by id, the same key as the final order, so a smaller
+        # limit returns a prefix of a larger one.
+        order = ["order=id"]
         if q is None:
-            rows, cut = self._kb("facts", base, n)
+            rows, cut = self._kb("facts", [*base, *order], n)
         else:
             # kb_db ANDs filters, so statement and keyword matches are two queries merged by id.
-            a, cut_a = self._kb("facts", [*base, f"text~{q}"], n)
-            b, cut_b = self._kb("facts", [*base, f"keywords~{q}"], n)
+            a, cut_a = self._kb("facts", [*base, f"text~{q}", *order], n)
+            b, cut_b = self._kb("facts", [*base, f"keywords~{q}", *order], n)
             merged = {r["id"]: r for r in [*a, *b]}
             rows = [merged[k] for k in sorted(merged)]
             cut = cut_a or cut_b or len(rows) > n

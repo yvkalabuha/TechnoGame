@@ -237,6 +237,33 @@ async def test_decisions_are_sorted_before_the_limit(root: Path) -> None:
     assert out["truncated"] is True
 
 
+async def test_secret_assignments_are_masked_in_errors_and_item_bodies(root: Path) -> None:
+    err = Run(1, "", 'failed: {"password": "a b c leakme"} and token=leakme2')
+    res, _ = await call(FakeRunner(answers(**{"capacity.py": err})), root, "capacity", {})
+    text = res.content[0].text  # type: ignore[union-attr]
+    assert res.is_error and "leakme" not in text
+    (root / "development" / "tasks" / "b.md").write_text("api_key='x y leakme3'\nsecret: leakme4", encoding="utf-8")
+    rows = [{**ITEM, "path": "development/tasks/b.md"}]
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "item", {"id": "TASK-1", "include_text": True})
+    assert "leakme" not in out["text"]
+
+
+async def test_facts_smaller_limit_is_a_prefix_of_larger(root: Path) -> None:
+    table = {"a": "A", "b": "B", "c": "C", "d": "D"}
+
+    def fake(argv: list[str]) -> list[dict[str, Any]]:
+        assert "order=id" in argv  # the same key as the final order
+        n = int(next(a for a in argv if a.startswith("limit=")).split("=")[1])
+        hit = sorted(table) if any(a.startswith("text~") for a in argv) else ["d", "c", "b"][::-1]
+        return [{"id": k, "statement": table[k]} for k in hit[:n]]
+
+    ids = {}
+    for lim in (1, 2, 3):
+        out = await ok(FakeRunner(answers(**{"kb_db.py:facts": fake})), root, "facts", {"query": "q", "limit": lim})
+        ids[lim] = [f["id"] for f in out["facts"]]
+    assert ids[1] == ids[2][:1] and ids[2] == ids[3][:2]
+
+
 async def test_secrets_are_masked_in_results_and_errors(root: Path) -> None:
     secret = "ZZZ-environment-secret-ZZZ"
     rows = [{**ITEM, "title": f"leak {secret} and Bearer abcdefgh12345"}]

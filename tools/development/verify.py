@@ -43,8 +43,11 @@ def uv() -> str | None:
 
 
 def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> list[tuple[str, list[str]]]:
-    dn = dotnet()
     py = sys.executable
+
+    def want(*names: str) -> bool:
+        return not only or any(n in only for n in names)
+
     out: list[tuple[str, list[str]]] = [
         ("geo", [py, "tools/map/ensure_geo.py"]),   # arcs.bin is generated (ADR-0011 section 5); the client and its tests read it
         ("registry", [py, "tools/development/registry.py", "check"]),
@@ -52,10 +55,14 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> lis
         ("errors", [py, "tools/development/test_errors.py"]),
         ("kb_db", [py, "-m", "unittest", "tools/development/test_kb_db.py"]),  # database tests skip without PostgreSQL
         ("kb_structure", [py, "-m", "unittest", "tools/development/test_kb_structure.py"]),  # TASK-0209; database part skips too
-        ("build", [dn, "build", "Singularity.sln", "-c", "Release", "-v", "q", "-nologo"]),
-        ("test", [dn, "test", "Singularity.sln", "-c", "Release", "--no-build", "-v", "q", "-nologo"]),
-        ("selftest", [dn, "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll", "selftest"]),
     ]
+    if want("build", "test", "selftest"):  # .NET is resolved only when a step needs it
+        dn = dotnet()
+        out += [
+            ("build", [dn, "build", "Singularity.sln", "-c", "Release", "-v", "q", "-nologo"]),
+            ("test", [dn, "test", "Singularity.sln", "-c", "Release", "--no-build", "-v", "q", "-nologo"]),
+            ("selftest", [dn, "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll", "selftest"]),
+        ]
     if full:
         out += [
             ("analysis", [py, "-m", "unittest", "discover", "-s", "lab/analysis", "-p", "test_*.py"]),
@@ -72,6 +79,7 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> lis
         else:
             print("SKIP mcp_server (no uv)")
     if with_map:
+        dn = dotnet() if want("map-tests") else ""
         out += [
             ("map-packages", ["bash", "tools/map/check_packages.sh"]),
             ("map-tests", [dn, "test", "tests/Singularity.MapBuilder.Tests", "-c", "Release", "-v", "q", "-nologo"]),
