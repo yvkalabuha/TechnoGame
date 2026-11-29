@@ -237,6 +237,7 @@
 | [TASK-0219](../development/tasks/TASK-0219-debt-sweep-tools.md) | DONE | Debt sweep tools: DEBT-0095, 0117, 0128, 0134, 0136, 0138, 0139 | MS-M0 |
 | [TASK-0220](../development/tasks/TASK-0220-reviewer-bash-filter.md) | DONE | Reviewer Bash filter: allow module tests (pytest, uv run), hardened guard_bash allow-list | MS-M0 |
 | [TASK-0221](../development/tasks/TASK-0221-debt-sweep-hooks.md) | DONE | Debt sweep hooks: DEBT-0124, 0125, 0127, 0128, 0142 | MS-M0 |
+| [TASK-0222](../development/tasks/TASK-0222-security-system-design.md) | IN_PROGRESS | Security system analysis and design: threats, current guards, gaps, security agent role with skills, hooks and tests | MS-M0 |
 
 ## Гипотезы
 
