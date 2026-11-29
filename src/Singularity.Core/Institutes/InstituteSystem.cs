@@ -421,7 +421,15 @@ public sealed partial class InstituteSystem : ITickSystem
         bySurplus = false;
         if (CanBuild(h, t) != BuildCheck.Ok)
             return false;
-        if (t + 1 >= _l.FirstMonthOf(_l.RefYear(h)) - BuildMonths(h) || (_slots is not null && AiGeneralBuild(h, t)))
+        bool historical = t + 1 >= _l.FirstMonthOf(_l.RefYear(h)) - BuildMonths(h);
+        if (historical)
+        {
+            // A window clipped by not_before opens for many candidates in one month: they start one by one, like the general and the surplus rules, so that
+            // the upkeep ceiling (#574) holds (each of them passes it alone). Without a clip the historical rule is as it was.
+            if (_slots is null || _l.EarliestBuildYear(h, _p.WindowYears) <= _l.RefYear(h) - _p.WindowYears || FirstBuildableAndNoneRunning(h, t))
+                return true;
+        }
+        if (_slots is not null && AiGeneralBuild(h, t))
             return true;
         return bySurplus = _slots is not null && AiSurplusBuild(h, t);
     }

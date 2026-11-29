@@ -369,6 +369,19 @@ public sealed partial class InstituteSystem
     public Fx6 SurplusAverage(int actor) => Fx6.FromRaw(_surplus!.Current[actor]);
 
     // AI surplus rule (#589): the research money comes back unspent (average above the share), the slot may be built within the upkeep ceiling (CanBuild), once per period.
+    // No project of the actor runs and no earlier slot could start one now: of several candidates that open together only the first starts.
+    private bool FirstBuildableAndNoneRunning(InstituteHandle h, long t)
+    {
+        int a = h.Actor;
+        for (int k = 0; k < _l.SlotCount(a); k++)
+        {
+            var o = new InstituteHandle(a, k);
+            if (Building(o) || (k < h.Slot && !Standing(o) && CanBuild(o, t) == BuildCheck.Ok))
+                return false;
+        }
+        return true;
+    }
+
     private bool AiSurplusBuild(InstituteHandle h, long t)
     {
         int a = h.Actor;
@@ -377,12 +390,8 @@ public sealed partial class InstituteSystem
         int last = _surplusBuilt!.Current[a];
         if (last != 0 && t - (last - 1) < _slots.SurplusBuildEveryMonths)
             return false;
-        for (int k = 0; k < _l.SlotCount(a); k++)
-        {
-            var o = new InstituteHandle(a, k);
-            if (Building(o) || (k < h.Slot && !Standing(o) && CanBuild(o, t) == BuildCheck.Ok))
-                return false;
-        }
+        if (!FirstBuildableAndNoneRunning(h, t))
+            return false;
         return true;
     }
 
@@ -393,12 +402,8 @@ public sealed partial class InstituteSystem
         int a = h.Actor;
         if (_busy!.Current[a] < 12 || CanBuild(h, t) != BuildCheck.Ok || UpkeepAfter(h) > _slots!.AiBuildUpkeepShare)
             return false;
-        for (int k = 0; k < _l.SlotCount(a); k++)
-        {
-            var o = new InstituteHandle(a, k);
-            if (Building(o) || (k < h.Slot && !Standing(o) && CanBuild(o, t) == BuildCheck.Ok))
-                return false;
-        }
+        if (!FirstBuildableAndNoneRunning(h, t))
+            return false;
         Span<byte> tier = _g.Count <= 512 ? stackalloc byte[_g.Count] : new byte[_g.Count];
         tier.Clear();
         _inputs.GoalPath(a, t, tier);

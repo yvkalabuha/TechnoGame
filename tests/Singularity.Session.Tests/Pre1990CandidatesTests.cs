@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Singularity.Core.Data;
+using Singularity.Core.Institutes;
 using Singularity.Kernel;
 using Singularity.Session;
 using Xunit;
@@ -10,8 +11,6 @@ namespace Singularity.Session.Tests;
 /// <summary>TASK-0205 (O-113): the 31 institute candidates of 1960-2016 leave the world before 1990 as it was, on every month 1945-1989.</summary>
 public class Pre1990CandidatesTests
 {
-    private const string CandidateMark = "2026-11-26";
-
     internal static GameData DataWithoutCandidates()
     {
         string dir = Directory.CreateTempSubdirectory("pre1990-mods").FullName;
@@ -25,7 +24,7 @@ public class Pre1990CandidatesTests
                 File.Copy(f, to);
             }
             string yaml = Path.Combine(dir, "institutes.yaml");
-            string[] kept = File.ReadAllLines(yaml).Where(l => !l.Contains(CandidateMark)).ToArray();
+            string[] kept = File.ReadAllLines(yaml).Where(l => !l.Contains("not_before:")).ToArray();
             Assert.True(kept.Length < File.ReadAllLines(yaml).Length, "the candidates are present in the data");
             File.WriteAllLines(yaml, kept);
             return ModLoader.Load(dir);
@@ -101,6 +100,40 @@ public class Pre1990CandidatesTests
             }
         }
         return (plain, bySlot);
+    }
+
+    [Fact]
+    public void In1990_AtMostOneClippedProjectRunsPerCountry_AndTheUpkeepCeilingHolds()
+    {
+        SliceSession s = SliceTestData.Create(new SliceRunConfig { Seed = 3 });
+        var inst = s.World.Institutes!;
+        long from = inst.Layout.FirstMonthOf(1990), most = 0;
+        int started = 0;
+        Fx6 ceiling = new SlotParams().UpkeepCeilingShare;
+        for (long t = 0; t < from + 24; t++)
+        {
+            s.StepThroughMonth(t);
+            if (t < from - 1)
+                continue;
+            for (int a = 0; a < s.World.Scenario.ActorCount; a++)
+            {
+                int running = 0;
+                Fx6 upkeep = Fx6.Zero;
+                for (int k = 0; k < inst.Layout.SlotCount(a); k++)
+                {
+                    var h = new Singularity.Core.Institutes.InstituteHandle(a, k);
+                    if (!inst.Building(h) || inst.Layout.EarliestBuildYear(h, inst.Parameters.WindowYears) <= inst.Layout.RefYear(h) - inst.Parameters.WindowYears)
+                        continue;
+                    running++;
+                    started++;
+                    upkeep += inst.Parameters.UpkeepPerLevel * Fx6.FromInt(inst.Layout.TotalLevels(h));
+                }
+                most = Math.Max(most, running);
+                Assert.True(upkeep <= ceiling, $"month {t}, actor {a}: the upkeep of the running projects is above the ceiling");
+            }
+        }
+        Assert.True(started > 0, "the candidates are built from 1990");
+        Assert.True(most == 1, $"most projects of one country at once: {most}");
     }
 
     [Fact]

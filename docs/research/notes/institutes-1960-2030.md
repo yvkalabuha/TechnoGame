@@ -42,7 +42,7 @@ tags: [research, institutions, science, done]
 | fra_ganil | 1983 | {nuc: 3} | 3 | 4.5 | 3.5 | 1.2 |
 | fra_esrf | 1994 | {mat: 2, sens: 1} | 3 | 4.5 | 3.5 | 1.2 |
 | fra_soleil | 2006 | {mat: 2, sens: 1} | 3 | 4.5 | 3.5 | 1.2 |
-| swe_esrange | 1966 | {space: 2, sens: 1} | 3 | 4.5 | 3.5 | 1.2 |
+| swe_esrange | 1964 | {space: 2, sens: 1} | 3 | 4.5 | 3.5 | 1.2 |
 | swe_ssc | 1972 | {space: 2, prop: 1} | 3 | 4.5 | 3.5 | 1.2 |
 | swe_sics | 1985 | {ctrl: 2, elec: 1} | 3 | 4.5 | 3.5 | 1.2 |
 | swe_rise | 1997 | {mfg: 2, mat: 1} | 3 | 4.5 | 3.5 | 1.2 |
@@ -94,7 +94,7 @@ tags: [research, institutions, science, done]
   - {id: fra_ganil, country: FRA, founded: 1983, ref_year: 1983, areas: {mech: 1}, directions: {nuc: 3}, source: "en.wikipedia.org/wiki/GANIL, 2026-11-26; in operation since 1983; levels estimated"}
   - {id: fra_esrf, country: FRA, founded: 1994, ref_year: 1994, areas: {mech: 1, chem: 1}, directions: {mat: 2, sens: 1}, source: "en.wikipedia.org/wiki/European_Synchrotron_Radiation_Facility, 2026-11-26; international, host France; inaugurated 1994; levels estimated"}
   - {id: fra_soleil, country: FRA, founded: 2006, ref_year: 2006, areas: {chem: 1, mech: 1}, directions: {mat: 2, sens: 1}, source: "en.wikipedia.org/wiki/SOLEIL, 2026-11-26; first electron acceleration 2006-05-14; levels estimated"}
-  - {id: swe_esrange, country: SWE, founded: 1966, ref_year: 1966, areas: {aero: 1}, directions: {space: 2, sens: 1}, source: "en.wikipedia.org/wiki/Esrange, 2026-11-26; built 1964 by ESRO, first launch 1966; levels estimated"}
+  - {id: swe_esrange, country: SWE, founded: 1964, ref_year: 1964, areas: {aero: 1}, directions: {space: 2, sens: 1}, source: "en.wikipedia.org/wiki/Esrange, 2026-11-26; built 1964 by ESRO, first launch 1966; levels estimated"}
   - {id: swe_ssc, country: SWE, founded: 1972, ref_year: 1972, areas: {aero: 1, prop: 1}, directions: {space: 2, prop: 1}, source: "en.wikipedia.org/wiki/Swedish_Space_Corporation, 2026-11-26; levels estimated"}
   - {id: swe_sics, country: SWE, founded: 1985, ref_year: 1985, areas: {mech: 1}, directions: {ctrl: 2, elec: 1}, source: "en.wikipedia.org/wiki/Swedish_Institute_of_Computer_Science, 2026-11-26; levels estimated"}
   - {id: swe_rise, country: SWE, founded: 1997, ref_year: 1997, areas: {mech: 2}, directions: {mfg: 2, mat: 1}, source: "en.wikipedia.org/wiki/Research_Institutes_of_Sweden, 2026-11-26; founded 1997 as Ireco Holding; levels estimated"}
