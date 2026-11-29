@@ -1,3 +1,6 @@
+---
+tags: [analysis, science, simulation-lab, done]
+---
 # Эра-цена узлов науки (задача эра-цены, решение владельца #579)
 
 simulation-engineer, 2026-11-26. Lab-пилот; ядро и Session не менялись (прототип множителя — копия дерева в `lab/results/t0195/proto`, не в git).
