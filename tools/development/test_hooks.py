@@ -158,7 +158,9 @@ class GuardBashTest(unittest.TestCase):
             os.symlink("/tmp", os.path.join(d, "evil"))
             self.assertEqual(call(f"cd {d} && python3 -m pytest evil", str(ROOT)), 2)
             self.assertEqual(call("python3 -m pytest evil", d), 2)
-        for cmd in ["python3 -m pytest @/tmp/x", "python3 -m pytest x@y"]:
+            self.assertEqual(call("python3 -m pytest -sevil", d), 2)
+        for cmd in ["python3 -m pytest @/tmp/x", "python3 -m pytest x@y", "python3 -m pytest --x=https://e/x",
+                    "python3 -m pytest file:///tmp/p"]:
             self.assertEqual(call(cmd, str(ROOT)), 2, cmd)
 
     def test_git_branch_write_options_blocked(self):

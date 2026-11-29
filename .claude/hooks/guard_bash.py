@@ -46,7 +46,8 @@ DENY_ARGS = {"pytest": ("--basetemp", "-p", "-c", "--rootdir", "--confcutdir", "
              "git": ("--output", "--no-index", "-O", "--open-files-in-pager"),
              "dotnet": ("-o", "--output", "--results-directory", "--diag", "-bl", "-binaryLogger", "-flp",
                         "-fileLoggerParameters", "-logger", "--logger", "-distributedFileLogger", "-dfl", "-d",
-                        "-r", "-l", "--artifacts-path"),
+                        "-r", "-l", "--artifacts-path", "-s", "--source", "--configfile", "--packages",
+                        "--add-source"),
              "git branch": ("-d", "-D", "-f", "-m", "-M", "-c", "-C", "-u", "--delete", "--force", "--move", "--copy",
                             "--set-upstream-to", "--unset-upstream", "--edit-description", "--track", "--no-track")}
 
@@ -358,10 +359,15 @@ def outside_path(cmd: str) -> str | None:
             else:
                 # a short option with an attached value (-s/tmp/x, -s..): check from the first path-like character
                 m = re.search(r"[/~]|\.\.", w)
-                if not m:
+                if m:
+                    w = w[m.start():]
+                elif len(w) > 2 and w[1] != "-" and os.path.lexists(w[2:]):
+                    w = w[2:]  # -sDIR: an existing file or symlink as the attached value
+                else:
                     continue
-                w = w[m.start():]
         w = w.split("::", 1)[0]
+        if "://" in w:
+            return w  # a URL: a package source or a remote location
         if not (w.startswith(("/", "~")) or "/" in w or ".." in w or os.path.lexists(w)):
             continue  # a plain word that names no file (a test name, a branch); an existing file may be a symlink
         # Containment by real path only: a git range (main..HEAD, origin/main~2) resolves to a name inside the working
