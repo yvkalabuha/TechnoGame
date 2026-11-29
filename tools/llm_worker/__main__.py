@@ -49,12 +49,13 @@ def main(argv=None):
     p.add_argument("reservation_id", nargs="?")
     p.add_argument("usd", nargs="?")
     p.add_argument("--source", default="", help="reconcile: where the amount comes from (billing page, date)")
-    p = sub.add_parser("review", help="second review of base...head (auto: Codex in bwrap, Sonnet 5.5 via agy when the Codex limit is out, DeepSeek last)")
+    p = sub.add_parser("review", help="second review of base...head (auto: the router picks DeepSeek, then Codex in bwrap; no Claude model reviews code, #623, #625)")
     p.add_argument("--task", required=True)
     p.add_argument("--base", required=True)
     p.add_argument("--head", required=True)
     p.add_argument("--provider", choices=["auto", "codex", "agy-sonnet", "deepseek"], default="auto",
-                   help="auto remembers the Codex limit reset time; codex keeps Codex then DeepSeek")
+                   help="auto: chain from tools/development/route.py (DeepSeek, then Codex), remembers the Codex limit reset time; codex: Codex then DeepSeek; "
+                        "agy-sonnet is refused for code (#623)")
     _thinking_flags(p, default="on")
     p = sub.add_parser("review-confirm", help="mark one finding of a review record as confirmed or rejected")
     p.add_argument("record", type=Path)
@@ -301,11 +302,11 @@ def _review_gate(a):
             path, line, rec = review_mod.run_review(a.task, a.base, a.head, a.provider, runs_dir=a.runs,
                                                     log=lambda m: print(m, flush=True),
                                                     thinking=a.thinking == "on", effort=a.effort,
-                                                    limits=llm_limits.check)
+                                                    limits=llm_limits.check, payload=llm_limits.status())
             res = rec["result"]
             print(f"record: {path}")
             print(f"provider: {rec['provider']}" + (f" ({rec['model']})" if rec.get("model") else "")
-                  + (f", replaced codex: {rec['fallbacks'][0]['reason']}" if rec.get("fallbacks") else "")
+                  + (f", fallbacks: {', '.join(x['from'] + ': ' + x['reason'] for x in rec['fallbacks'])}" if rec.get("fallbacks") else "")
                   + (f", codex reset at {rec['codex_reset_at']}" if rec.get("codex_reset_at") else ""))
             for i, f in enumerate(res["findings"], 1):
                 print(f"  #{i} [{f['severity']}] {f['path']}:{f['line']} {f['claim']}")

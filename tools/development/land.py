@@ -58,8 +58,9 @@ finally:
 
 
 # Paths whose content verify.py builds or tests.
-# One review may walk the whole chain: Codex (up to 1800 s), agy (900 s + 60 s grace), then DeepSeek.
-REVIEW_TIMEOUT_S = 3600
+# One review may walk the whole router chain (owner #627): DeepSeek (one request, at most 3600 s = config.REQUEST_TIMEOUT_S),
+# Codex (up to 1800 s), then agy Sonnet and Gemini (900 s + 60 s grace each).
+REVIEW_TIMEOUT_S = 7500
 LAND_LOCK = Path.home() / ".cache" / "singularity" / "land.lock"  # flock file, see main()
 LAND_WAIT_S = 900  # how long a landing waits for a running Codex sketch
 LAND_HOLDER_TTL = REVIEW_TIMEOUT_S + 3600  # lock:land in Redis outlives the longest landing; deleted at the end
@@ -156,7 +157,7 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
     provider = rec.get("provider", "?")
     model = f" ({rec['model']})" if rec.get("model") else ""
     replaced = rec.get("fallbacks") or []
-    why = f", replacing codex: {replaced[0]['reason']}" if replaced and replaced[0].get("from") == "codex" else ""
+    why = ", after " + ", ".join(f"{x['from']}: {x['reason']}" for x in replaced) if replaced else ""
     print(f"land: second review by {provider}{model}{why}")
     line = (f"Second-Review: {provider}{model} {res['verdict']}, {len(res.get('findings', []))} findings, "
             f"record {path.name}")

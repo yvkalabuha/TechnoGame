@@ -43,4 +43,8 @@ DECISIONS_LOG #623, #605, #592; ADR-0015; docs/architecture/notes/platform-ideas
 - [ ] Детерминизм L1/L2 — если затронуты src/
 
 ## Результат
-<!-- Заполняет исполнитель: что сделано, файлы, коммит. -->
+Сделано (с учётом дополнений владельца 2026-11-29):
+- `tools/development/route.py` + `route_profiles.yaml`: перенос алгоритма devLLMex (`rp route pick`, ADR-yk-0009), только чтение. Вид review-diff: deepseek, codex, agy-sonnet, agy-gemini. Пропуск по `llm_limits.py` (out/short) и по запомненному лимиту Codex; семья автора идёт после независимых (флаг same_family); подъём подписки по правилам А/Б, пробы по записям runs/ (≤3 за 7 суток, ts ≤ now); `inputs_sha256`, `skipped`, `reorder` в записи ревью (`route`).
+- `tools/llm_worker/review.py`: `auto` берёт цепочку у роутера; DeepSeek в цепочке может отказать и уступить следующему; последний в цепочке — отказ с причиной (`no_reviewer`, `codex_limit`, `agy_*`); новые поставщики agy-gemini и agy-sonnet (модель из профиля, `agyreview.run_agy`), same_family в записи.
+- `land.py`: таймаут 7500 с под новую цепочку, вывод fallbacks. README llm_worker обновлён.
+Проверка: tools/llm_worker/tests 647+ тестов OK (новые test_route.py, переписанные ChainTest). verify.py --full: все шаги OK, кроме kb_db (тест «пересборка за 5 с»: 5,1 с и 9 с под нагрузкой; код не затронут).
