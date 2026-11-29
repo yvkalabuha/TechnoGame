@@ -2,7 +2,7 @@
 id: TASK-0221
 title: "Debt sweep hooks: DEBT-0124, 0125, 0127, 0128, 0142"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: orchestrator       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "владелец 2026-11-29: «продолжай с долгами хуков»"
+review_ref: "reviewer: APPROVE 0b2a0533 (2 rounds); deepseek accept 054a6845 (2nd round); landed 75684c5"
 created: 2026-11-29
 ---
 
