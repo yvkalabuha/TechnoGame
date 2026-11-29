@@ -117,3 +117,13 @@ rejections:
   ref: '#622'
   date: '2026-11-29'
   source: review-TASK-0215-8a94bc35-codex.json#1
+- id: codex|tools/mcp_server/src/singularity_mcp/redact.py|assignment key leave masking mcp multiline private response
+  provider: codex
+  area: tools/mcp_server/src/singularity_mcp/redact.py
+  summary: Assignment masking can leave a multiline private key in an MCP response.
+  reason: 'Stop rule #432/#592: fourth Codex return, reviewer APPROVE on d756c545. The server reads only repository
+    files and tool outputs; private keys cannot enter the repository (pre-commit gitleaks, ADR-0009 secrets rule).
+    Multiline PEM masking is tracked in DEBT-0139.'
+  ref: '#592'
+  date: '2026-11-29'
+  source: review-TASK-0215-d756c545-codex.json#1
