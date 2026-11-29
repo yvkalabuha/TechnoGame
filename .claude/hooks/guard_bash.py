@@ -295,8 +295,9 @@ def denied_arg(cmd: str) -> str | None:
             key = re.sub(r"^(-(?:flp|fl|fileLoggerParameters|fileLogger))[1-9]$", r"\1", key)
             # Any MSBuild property is refused: PreBuildEvent/PostBuildEvent run their value as a shell command, output
             # properties write anywhere (reviewer, 2026-11-29). Use -c for the configuration.
-            if re.match(r"^(-{1,2}|/)(p|property)(:|$)", w, re.I):
-                return "-p:PROPERTY (MSBuild properties)"
+            # Every option starting with p is refused: -p:, -p=, -pX=1, /p:, --prop:, --property (reviewer, 2026-11-29).
+            if re.match(r"^(-{1,2}|/)p", w, re.I):
+                return "-p:PROPERTY (MSBuild properties and other p-options)"
             if w == "--":
                 return "-- (test runner arguments)"
             for o in DENY_ARGS["dotnet"]:
