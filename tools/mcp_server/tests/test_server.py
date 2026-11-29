@@ -246,8 +246,11 @@ async def test_capacity_never_returns_command_lines(root: Path) -> None:
 
 async def test_json_with_unicode_line_separators_is_parsed(root: Path) -> None:
     title = "a" + chr(0x2028) + "b" + chr(0x2029) + "c"
-    rows = [{**ITEM, "title": title}]
-    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "items", {})
+    import json
+
+    # kb_db prints ensure_ascii=False: the separators arrive raw inside the JSON string.
+    raw = Run(0, json.dumps([{**ITEM, "title": title}], ensure_ascii=False) + "\n", "")
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": raw})), root, "items", {})
     assert out["items"][0]["title"] == title
 
 
