@@ -293,8 +293,12 @@ def denied_arg(cmd: str) -> str | None:
         for w in words[1:]:
             key = re.split(r"[:=]", ("-" + w[1:]) if w.startswith("/") else w, maxsplit=1)[0]
             key = re.sub(r"^(-(?:flp|fl|fileLoggerParameters|fileLogger))[1-9]$", r"\1", key)
-            if re.match(r"^[-/](p|property):(OutputPath|OutDir|BaseOutputPath|BaseIntermediateOutputPath|IntermediateOutputPath|PackageOutputPath|ArtifactsPath|PublishDir|VSTestResultsDirectory|VSTestLogger)=", w, re.I):
-                return "-p:OutputPath and similar"
+            # Any MSBuild property is refused: PreBuildEvent/PostBuildEvent run their value as a shell command, output
+            # properties write anywhere (reviewer, 2026-11-29). Use -c for the configuration.
+            if re.match(r"^(-{1,2}|/)(p|property)(:|$)", w, re.I):
+                return "-p:PROPERTY (MSBuild properties)"
+            if w == "--":
+                return "-- (test runner arguments)"
             for o in DENY_ARGS["dotnet"]:
                 if key.lower() == o.lower() or (key.startswith("--") and len(key) >= 3 and o.startswith(key)):
                     return o

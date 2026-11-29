@@ -39,4 +39,4 @@ DECISIONS_LOG #601, #592; DEBT-0124, DEBT-0135.
 - [x] Code review (reviewer) — APPROVE 366d5ea2 (5 кругов), low-правки в 13065833
 
 ## Результат
-Ветка orch/guard-bash-reviewer, head 13065833.
+Ветка orch/guard-bash-reviewer. После 366d5ea2 — 9 кругов второго ревью (DeepSeek) и перепроверка ревьюера: запрет `*?[@`, URL, путей вне проекта в любом аргументе (с учётом cwd из входа хука и `cd DIR &&`), любых MSBuild-свойств `-p:` (PreBuildEvent исполняет команду), `dotnet --`, источников пакетов. Цена: `git diff -- '*.cs'`, `git show HEAD@{1}`, `git log --author=a@b` у ревьюера теперь отказывают (для поиска — Grep/Glob).

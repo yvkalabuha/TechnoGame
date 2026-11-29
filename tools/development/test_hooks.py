@@ -192,7 +192,9 @@ class GuardBashTest(unittest.TestCase):
                     "dotnet build /p:OutDir=/x", "dotnet build -property:BaseOutputPath=/x",
                     "dotnet test -r /tmp", "dotnet test -l trx", "dotnet build --artifacts-path /tmp/a",
                     "dotnet build --artifacts-p=/tmp/a", "dotnet test -p:VSTestResultsDirectory=/tmp",
-                    "dotnet build -p:ArtifactsPath=/tmp/a"]:
+                    "dotnet build -p:ArtifactsPath=/tmp/a", "dotnet build -p:PreBuildEvent=x", "dotnet build /p:PostBuildEvent=x",
+                    "dotnet test --property:Configuration=Release", "dotnet test -property:X=1", "dotnet test -p X=1",
+                    "dotnet test -- RunConfiguration.ResultsDirectory=x"]:
             self.assertEqual(call(cmd), 2, cmd)
 
     def test_pytest_dangerous_options_blocked(self):
