@@ -41,7 +41,7 @@ created: 2026-11-29
 ## Критерии приёмки
 - [ ] Цепочка review-diff (#627): deepseek, codex, agy:sonnet, agy:gemini-4-neon-high; распределение нагрузки и пропуски по лимитам — тестами.
 - [ ] `route.py pick --kind review-diff --author claude` даёт deepseek при свободном лимите, codex при исчерпанном DeepSeek; результат детерминирован при тех же входах (тест).
-- [ ] `auto` для кода: deepseek → codex; agy-sonnet не появляется ни при лимите Codex, ни из кэша лимита.
+- [ ] (заменено #626/#627) agy-sonnet допускается для кода последним из независимых не является: порядок deepseek, codex, agy-sonnet (same_family: true), agy-gemini.
 - [ ] Тесты падают без правки (проверить), `verify.py --full` зелёный.
 - [ ] Факт `second-review` в FACTS.yaml и ADR-0015 правит Orchestrator после посадки (не исполнитель).
 
