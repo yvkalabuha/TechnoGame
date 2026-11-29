@@ -8,6 +8,7 @@ needs ui-art-director's approval before any of it goes into mods/core/."""
 
 import contextlib
 import dataclasses
+import fcntl
 import functools
 import hashlib
 import json
@@ -31,6 +32,7 @@ AGY_RPD = 20  # careful guess of the subscription's daily room, not a documented
 AGY_USAGE_FILE = "agy-usage.json"  # in LEDGER_DIR
 MAX_COUNT = 4
 AGY_WS_DIR = config.WORKTREES_DIR.parent / "agy-ws"
+SKETCH_LOCK_DIR = config.LEDGER_DIR / "sketch-locks"  # one fixed place: the lock must not depend on runs_dir or shots_dir
 CAPACITY_RE = re.compile(r"HTTP 503|No capacity available|\bUnavailable\b", re.I)
 RESET_RE = re.compile(r"reset after\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?", re.I)
 DEFAULT_TIMEOUT_S = 400
@@ -768,13 +770,16 @@ def _run_sketch(task, prompt_file, refs=(), count=1, runs_dir=config.RUNS_DIR, s
     out_dir = Path(shots_dir or config.SHOTS_DIR) / "sketches" / task
     out_dir.mkdir(parents=True, exist_ok=True)
     for src in found:
-        dst = out_dir / src.name
-        k = 1
-        while dst.exists():
-            dst = out_dir / f"{src.stem}-{k}{src.suffix}"
-            k += 1
-        shutil.copyfile(src, dst)
-        data = dst.read_bytes()
+        data = src.read_bytes()
+        dst, k = out_dir / src.name, 1
+        while True:  # exclusive create: a run without the task lock still cannot take an existing name
+            try:
+                with open(dst, "xb") as fh:
+                    fh.write(data)
+                break
+            except FileExistsError:
+                dst = out_dir / f"{src.stem}-{k}{src.suffix}"
+                k += 1
         record["files"].append({"name": dst.name, "path": str(dst), "bytes": len(data),
                                 "sha256": hashlib.sha256(data).hexdigest(), "source": str(src)})
     record["partial"] = len(record["files"]) < count or bool(record.get("quota"))
@@ -793,12 +798,30 @@ def _check_task_count(task, count):
         raise SketchError("bad_count", f"1..{MAX_COUNT}")
 
 
+@contextlib.contextmanager
+def task_lock(task):
+    """One live sketch run per task (DEBT-0086): two runs would share the output folder and could overwrite each
+    other's images and record. A second run is refused at once, not queued; the kernel drops the lock with the process."""
+    SKETCH_LOCK_DIR.mkdir(parents=True, exist_ok=True)
+    with open(SKETCH_LOCK_DIR / f"{task}.lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SketchError("task_busy", f"another sketch run of {task} is in progress") from None
+        yield
+
+
 def run_sketch(*args, brain_dir=BRAIN_DIR, runner=None, **kw):
     """_run_sketch inside a Box unless a runner is injected (tests)."""
-    _check_task_count(args[0] if args else kw.get("task", ""), args[3] if len(args) > 3 else kw.get("count", 1))
+    task = args[0] if args else kw.get("task", "")
+    _check_task_count(task, args[3] if len(args) > 3 else kw.get("count", 1))
     if runner is not None or kw.get("dry_run"):  # a dry run checks inputs only and starts nothing: no Box needed
-        return _run_sketch(*args, brain_dir=brain_dir, runner=runner, **kw)
-    with private_box(cwd_writable=True) as (box, private_brain):
+        if kw.get("dry_run"):
+            return _run_sketch(*args, brain_dir=brain_dir, runner=runner, **kw)
+        with task_lock(task):
+            return _run_sketch(*args, brain_dir=brain_dir, runner=runner, **kw)
+    with task_lock(task), \
+            private_box(cwd_writable=True) as (box, private_brain):
         return _run_sketch(*args, brain_dir=private_brain, inside_brain=brain_dir,
                            runner=functools.partial(default_runner, box=box), **kw)
 

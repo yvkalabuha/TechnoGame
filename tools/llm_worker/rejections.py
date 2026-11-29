@@ -68,6 +68,11 @@ def load(path) -> list[dict]:
         e = {k: ("" if e.get(k) is None else e[k]) for k in FIELDS if k in e}
         if isinstance(e.get("date"), dt.date):
             e["date"] = e["date"].isoformat()
+        for k, v in e.items():  # a hand-edited journal: numbers become text, lists and mappings are refused
+            if not isinstance(v, str):
+                if not isinstance(v, (int, float)):
+                    raise ValueError(f"{path.name}: entry #{n}: {k} must be text")
+                e[k] = str(v)
         out.append(e)
     return out
 
@@ -176,15 +181,21 @@ def relevant(entries: list[dict], files=(), topic: str = "", limit: int = MAX_LI
 
 def as_items(entries: list[dict]) -> list[dict]:
     """The shape the review prompt fence uses: oldest first."""
-    return [{"path": e["area"], "claim": e["summary"],
-             "reason": e["reason"] + (f" ({e['ref']})" if e.get("ref") else "")} for e in reversed(entries)]
+    return [{"path": str(e.get("area", "")), "claim": str(e.get("summary", "")),
+             "reason": str(e.get("reason", "")) + (f" ({e['ref']})" if e.get("ref") else "")} for e in reversed(entries)]
 
 
 def load_relevant(root, files=(), topic: str = "", log=print) -> list[dict]:
     """Relevant journal entries of the checkout at `root`; an unreadable journal is a warning, never a failed review."""
     try:
-        return relevant(load(journal_path(root)), files, topic)
-    except (ValueError, OSError) as e:
+        entries = []
+        for n, e in enumerate(load(journal_path(root)), 1):
+            if all(isinstance(e.get(k), str) and e[k].strip() for k in ("area", "summary", "reason")):
+                entries.append(e)
+            else:
+                log(f"warning: rejection journal entry #{n} skipped (area, summary and reason must be text)")
+        return relevant(entries, files, topic)
+    except (ValueError, OSError, TypeError, AttributeError) as e:
         log(f"warning: rejection journal skipped ({e})")
         return []
 

@@ -160,11 +160,22 @@ def image_size(data):
     return None
 
 
+def _real(p):
+    """Path.resolve() that reports a symlink loop as VisualError (RuntimeError on Python before 3.13)."""
+    try:
+        return Path(p).resolve()
+    except (RuntimeError, OSError) as e:
+        raise VisualError("bad_frame", f"{p}: cannot resolve the path ({type(e).__name__})") from None
+
+
 def default_roots():
     """Resolved frame roots. A root that is itself a symlink authorizes nothing; the client root must stay in the repository."""
     roots = []
     for r, inside_repo in ((Path(config.SHOTS_DIR), False), (Path(config.CLIENT_SHOTS_DIR), True)):
-        real = r.resolve()
+        try:
+            real = _real(r)
+        except VisualError:
+            continue  # a looping root authorizes nothing; the other root stays usable
         # a symlinked ancestor must not redirect the client root: it has to resolve to the expected place
         if r.is_symlink() or (inside_repo and real != Path(config.REPO_ROOT).resolve() / config.CLIENT_SHOTS_REL):
             continue
@@ -172,12 +183,18 @@ def default_roots():
     return roots
 
 
+MAX_FRAME_LABEL = 300  # maxLength of "frame" in schemas/visual.schema.json
+
+
 def frame_name(p):
     """Repo-relative path, so frames of the two roots with the same file name stay distinct; the file name outside the repo."""
     try:
-        return p.relative_to(Path(config.REPO_ROOT).resolve()).as_posix()
+        name = p.relative_to(Path(config.REPO_ROOT).resolve()).as_posix()
     except ValueError:
-        return p.name
+        name = p.name
+    if len(name) > MAX_FRAME_LABEL:  # the response schema caps the label: keep the tail and a hash of the whole name
+        name = f"...{name[-(MAX_FRAME_LABEL - 13):]}~{hashlib.sha256(name.encode()).hexdigest()[:8]}"
+    return name
 
 
 def load_frames(frames, shots_dir=None, allow_small=False):
@@ -186,10 +203,10 @@ def load_frames(frames, shots_dir=None, allow_small=False):
         raise VisualError("bad_frame", "no frames")
     if len(frames) > config.MAX_FRAMES:
         raise VisualError("bad_frame", f"more than {config.MAX_FRAMES} frames")
-    roots = [Path(shots_dir).resolve()] if shots_dir else default_roots()
+    roots = [_real(shots_dir)] if shots_dir else default_roots()
     out = []
     for f in frames:
-        p = Path(f).resolve()
+        p = _real(f)
         if not any(r in p.parents for r in roots):
             raise VisualError("bad_frame", f"{f}: only files under shots-out/ may be sent")
         try:

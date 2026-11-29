@@ -97,6 +97,31 @@ class FramesAndRequest(Base):
         with self.assertRaises(visual.VisualError):
             visual.load_frames([self.shots / "link.png"], self.shots)
 
+    def test_symlink_loop_is_a_refusal_not_a_crash(self):  # DEBT-0098
+        (self.shots / "loop.png").symlink_to(self.shots / "loop.png")
+        with self.assertRaises(visual.VisualError) as cm:
+            visual.load_frames([self.shots / "loop.png"], self.shots)
+        self.assertEqual(cm.exception.code, "bad_frame")
+        (self.tmp / "ring").symlink_to(self.tmp / "ring")
+        client = self.tmp / "repo" / config.CLIENT_SHOTS_REL
+        client.mkdir(parents=True)
+        with mock.patch.object(config, "SHOTS_DIR", self.tmp / "ring"), mock.patch.object(config, "CLIENT_SHOTS_DIR", client), \
+                mock.patch.object(config, "REPO_ROOT", self.tmp / "repo"):
+            self.assertEqual(visual.default_roots(), [client.resolve()])  # the looping root is skipped, the other stays
+
+    def test_deep_nested_frame_label_fits_the_response_schema(self):  # DEBT-0098
+        deep = self.tmp / "repo" / config.CLIENT_SHOTS_REL / ("d" * 150) / ("e" * 150)
+        deep.mkdir(parents=True)
+        (deep / "frame.png").write_bytes(PNG)
+        (deep.parent / "frame.png").write_bytes(PNG)
+        with mock.patch.object(config, "REPO_ROOT", self.tmp / "repo"):
+            names = [visual.frame_name((deep / "frame.png").resolve()), visual.frame_name((deep.parent / "frame.png").resolve())]
+        self.assertTrue(all(1 <= len(n) <= 300 for n in names))
+        self.assertEqual(len(set(names)), 2)
+        self.assertTrue(names[0].startswith("..."))
+        short = self.shots / "a.png"
+        self.assertEqual(visual.frame_name(short.resolve()), "a.png")
+
     def test_not_an_image_and_too_large_refused(self):
         (self.shots / "t.png").write_bytes(b"text")
         with self.assertRaises(visual.VisualError):
