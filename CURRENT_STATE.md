@@ -19,6 +19,7 @@
 - TASK-0196 [IN_PROGRESS] Tech map stage 2 design: immersive volumetric map, free mouse travel, compact institute cards with emblems and icons (#582) (ui-art-director)
 - TASK-0215 [IN_PROGRESS] Platform MCP server singularity-dev pilot: read-only registry, facts, decisions, limits, capacity (#622) (developer)
 - TASK-0216 [IN_PROGRESS] Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623) (developer)
+- TASK-0217 [IN_PROGRESS] kb_db test: full rebuild limit 10 s scaled by CPU load (O-115, DEBT-0133) (developer)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
 <!-- registry:active:end -->
