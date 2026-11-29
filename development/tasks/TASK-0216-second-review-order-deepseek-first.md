@@ -29,7 +29,13 @@ created: 2026-11-29
 - Учесть лимиты (#605): DeepSeek — по балансу; при отказе DeepSeek — Codex; при отказе обоих — отказ посадки с причиной (как сейчас для последнего в цепочке).
 - Тесты llm_worker на новый порядок и на отказ agy-sonnet для кода.
 
+## Дополнение (#625, владелец 2026-11-29)
+- Выбор поставщика второго ревью делает роутер по образцу /var/www/devLLMex/src/rp/route.py (`pick`) и ADR-yk-0008, ADR-yk-0009 (/var/www/devLLMex/decisions/): цепочка из файла профилей (новый `tools/development/route_profiles.yaml`, вид review-diff: deepseek, затем codex), пропуск по лимитам `llm_limits.py` (out/short), независимость от автора (поставщик семьи автора не засчитывается: код Claude — без claude/agy-sonnet), распределение нагрузки по ADR-yk-0009, запись входов `inputs_sha256` и пропусков в запись ревью.
+- Роутер переносится в `tools/development/route.py` (у devLLMex он завязан на свой журнал задач rp — берём алгоритм, не импорт); только чтение, ничего не вызывает сам.
+- `review.py` (`auto`) берёт цепочку у роутера.
+
 ## Критерии приёмки
+- [ ] `route.py pick --kind review-diff --author claude` даёт deepseek при свободном лимите, codex при исчерпанном DeepSeek; результат детерминирован при тех же входах (тест).
 - [ ] `auto` для кода: deepseek → codex; agy-sonnet не появляется ни при лимите Codex, ни из кэша лимита.
 - [ ] Тесты падают без правки (проверить), `verify.py --full` зелёный.
 - [ ] Факт `second-review` в FACTS.yaml и ADR-0015 правит Orchestrator после посадки (не исполнитель).
