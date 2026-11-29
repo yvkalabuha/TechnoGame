@@ -6,7 +6,8 @@
 #        schedule (rule A) or almost unused (rule B of ADR-yk-0009).
 # route_limits: surplus_pace_pp = rule A (headroom minus the even-pace share left, in points);
 #        idle_used_pct and surplus_min_headroom = rule B (an almost unused window is lifted without a pace test);
-#        probation_max = lifts of one link allowed in a sliding 7 days (no verdict statistics exist here yet).
+#        probation_max = attempts of one link allowed in a sliding 7 days before it is no longer lifted (no verdict
+#        statistics exist here yet). Claude-family links are never lifted (ADR-yk-0009 2.2).
 # A link of the author's own family keeps its place only among its own: it goes after the independent ones (#626).
 links:
   deepseek:    {family: deepseek, consumer: deepseek}

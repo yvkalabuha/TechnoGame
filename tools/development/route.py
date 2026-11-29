@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Provider router for delegated work (owner #625): a port of the devLLMex `rp route pick` (ADR-yk-0008, ADR-yk-0009).
 
-  route.py pick --kind review-diff --author claude [--now ISO] [--limits-file PATH] [--runs DIR]
+  route.py pick --kind review-diff --author claude [--now ISO] [--limits-file PATH] [--attempts DIR]
 
-Read-only: it calls no provider and writes nothing. Given the same inputs (profiles, author, limits snapshot, past
+pick() is pure and calls no provider. main() reads the llmlimits status through llm_limits.status(), which refreshes its own
+cache file (~/.cache/singularity/llm-limits.json); with --limits-file nothing is written at all. Given the same inputs (profiles, author, limits snapshot, past
 probes, now) it returns the same answer and the same inputs_sha256. Steps:
   1. base chain of the kind from route_profiles.yaml;
-  2. skip links: llmlimits state out or short (llm_limits.py), links the caller blocks (a remembered Codex limit);
+  2. skip links: llmlimits state out (llm_limits.py), links the caller blocks (a remembered Codex limit); low and short stay
+     in the chain but block a lift (ADR-yk-0009, D2 of the Orchestrator);
   3. author independence (#626): links of the author's model family go after the independent ones and are reported in
      `same_family` (the review record is flagged); nothing is skipped for it;
-  4. reorder: a subscription link (agy Gemini, agy Sonnet) whose weekly window is ahead of the even pace by
+  4. reorder: a subscription link (Codex, agy Gemini; never a Claude-family one, ADR-yk-0009 2.2) whose weekly window is ahead of the even pace by
      route_limits.surplus_pace_pp (rule A) or almost unused (rule B) is lifted before the first non-subscription link, at
-     most probation_max times in a sliding 7 days; unknown limits keep the base order (ADR-yk-0009 2.2, 2.4, 2.5).
+     most probation_max attempts of that link in a sliding 7 days (every attempt counts, also a failed or timed-out one); unknown limits keep the base order (ADR-yk-0009 2.2, 2.4, 2.5).
 Not ported: Claude protection (2.3: no chain holds Claude the author), quality statistics (no verdict journal in this
 project), the budget and path filters of rp.
 """
@@ -31,7 +33,7 @@ except ImportError:  # run as a script from tools/development
     import llm_limits  # noqa: E402
 
 PROFILES = Path(__file__).with_name("route_profiles.yaml")
-RUNS_DIR = Path(__file__).resolve().parents[1] / "llm_worker" / "runs"
+ATTEMPTS = "codex_attempts.jsonl"  # tools/llm_worker/codex.py
 PROBE_DAYS = 7
 EPOCH = "1970-01-01"
 
@@ -56,16 +58,25 @@ def _minute(now):
     return now.astimezone(timezone.utc).replace(second=0, microsecond=0)
 
 
-def probes_from_runs(runs_dir=RUNS_DIR):
-    """[{link, ts}] from the review records on disk: one probe per finished review of a provider."""
+def attempts_dir_default():
+    """Same directory as tools/llm_worker/config.LEDGER_DIR (not imported: the router stays free of llm_worker)."""
+    import os
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "singularity-llm"
+
+
+def probes_from_attempts(directory=None):
+    """[{link, ts}] from the append-only attempt log of the second review (codex_attempts.jsonl): one probe per attempt,
+    answered or not, so a lifted link that failed or timed out still uses up its slot. No provider field means codex."""
     out = []
-    for f in sorted(Path(runs_dir).glob("review-*.json")):
-        if f.name.endswith(".confirm.json"):
-            continue
+    try:
+        lines = (Path(directory or attempts_dir_default()) / ATTEMPTS).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for line in lines:
         try:
-            rec = json.loads(f.read_text(encoding="utf-8"))
-            out.append({"link": rec["provider"], "ts": _minute(_utc(rec["created_at"])).isoformat()})
-        except (OSError, ValueError, KeyError, TypeError):
+            rec = json.loads(line)
+            out.append({"link": rec.get("provider") or "codex", "ts": _minute(_utc(rec["ts"])).isoformat()})
+        except (ValueError, KeyError, TypeError, AttributeError):
             continue
     return out
 
@@ -122,8 +133,6 @@ def pick(kind, author, payload, now, profiles=None, probes=(), blocked=None):
             reason = blocked[link]
         elif st["state"] == llm_limits.OUT:
             reason = "limit_out"
-        elif st["state"] == llm_limits.SHORT:
-            reason = "limit_short"
         elif st["state"] == llm_limits.UNKNOWN:
             warnings.append(f"{link}: limits unknown ({st['reason']})")
         if reason:
@@ -136,7 +145,7 @@ def pick(kind, author, payload, now, profiles=None, probes=(), blocked=None):
     since = now - timedelta(days=PROBE_DAYS)
     counts = {l: sum(1 for p in probes if p["link"] == l and since < _utc(p["ts"]) <= now) for l in spec["chain"]}  # ts <= now only
     subs = prof.get("subscriptions") or {}
-    for link in [l for l in order if l in subs and l not in own]:
+    for link in [l for l in order if l in subs and l not in own and links[l]["family"] != "claude"]:
         if order.index(link) == 0 or states[link]["state"] != llm_limits.OK or counts[link] >= lim.get("probation_max", 3):
             continue
         w = weekly[link] = _weekly(payload, subs[link], now)
@@ -166,12 +175,12 @@ def main(argv=None):
     p.add_argument("--author", required=True, help="model family of the code author, e.g. claude")
     p.add_argument("--now", help="ISO time; default now, rounded to the minute")
     p.add_argument("--limits-file", type=Path, help="llmlimits status JSON instead of the service (repeatable runs)")
-    p.add_argument("--runs", type=Path, default=RUNS_DIR, help="review records counted as probes")
+    p.add_argument("--attempts", type=Path, default=None, help="directory of codex_attempts.jsonl (default: the llm_worker ledger dir)")
     a = ap.parse_args(argv)
     now = _utc(a.now) if a.now else datetime.now(timezone.utc)
     payload = llm_limits.status(now, f"file:{a.limits_file}" if a.limits_file else None)
     try:
-        res = pick(a.kind, a.author, payload, now, probes=probes_from_runs(a.runs))
+        res = pick(a.kind, a.author, payload, now, probes=probes_from_attempts(a.attempts))
     except RouteError as e:
         print(f"route: {e}", file=sys.stderr)
         return 2

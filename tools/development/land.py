@@ -58,9 +58,9 @@ finally:
 
 
 # Paths whose content verify.py builds or tests.
-# One review may walk the whole router chain (owner #627): DeepSeek (one request, at most 3600 s = config.REQUEST_TIMEOUT_S),
-# Codex (up to 1800 s), then agy Sonnet and Gemini (900 s + 60 s grace each).
-REVIEW_TIMEOUT_S = 7500
+# One review may walk the whole router chain (owner #627). Worst case: DeepSeek 2 x 3600 s (config.REQUEST_TIMEOUT_S; an
+# empty answer is retried once) + Codex 1800 s + agy Sonnet and Gemini 2 x (900 + 60) s = 10920 s, rounded up.
+REVIEW_TIMEOUT_S = 11000
 LAND_LOCK = Path.home() / ".cache" / "singularity" / "land.lock"  # flock file, see main()
 LAND_WAIT_S = 900  # how long a landing waits for a running Codex sketch
 LAND_HOLDER_TTL = REVIEW_TIMEOUT_S + 3600  # lock:land in Redis outlives the longest landing; deleted at the end

@@ -49,13 +49,14 @@ def main(argv=None):
     p.add_argument("reservation_id", nargs="?")
     p.add_argument("usd", nargs="?")
     p.add_argument("--source", default="", help="reconcile: where the amount comes from (billing page, date)")
-    p = sub.add_parser("review", help="second review of base...head (auto: the router picks DeepSeek, then Codex in bwrap; no Claude model reviews code, #623, #625)")
+    p = sub.add_parser("review", help="second review of base...head (auto: the router orders DeepSeek, Codex, agy Sonnet, agy Gemini; #627)")
     p.add_argument("--task", required=True)
     p.add_argument("--base", required=True)
     p.add_argument("--head", required=True)
-    p.add_argument("--provider", choices=["auto", "codex", "agy-sonnet", "deepseek"], default="auto",
-                   help="auto: chain from tools/development/route.py (DeepSeek, then Codex), remembers the Codex limit reset time; codex: Codex then DeepSeek; "
-                        "agy-sonnet is refused for code (#623)")
+    p.add_argument("--provider", choices=["auto", "codex", "agy-sonnet", "agy-gemini", "deepseek"], default="auto",
+                   help="auto: chain from tools/development/route.py (DeepSeek, Codex, agy-sonnet, agy-gemini; a provider of the author's "
+                        "family goes last and is flagged same_family), remembers the Codex limit reset time; codex: Codex then DeepSeek; "
+                        "deepseek, agy-sonnet, agy-gemini: that provider only")
     _thinking_flags(p, default="on")
     p = sub.add_parser("review-confirm", help="mark one finding of a review record as confirmed or rejected")
     p.add_argument("record", type=Path)

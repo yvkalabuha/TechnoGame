@@ -49,13 +49,43 @@ class PickTest(unittest.TestCase):
                               codex=[win("7d", 0, WEEK_END)]))
         self.assertEqual((r["pick"], r["order"], len(r["skipped"])), (None, [], 4))
 
-    def test_short_forecast_is_skipped_and_blocked_links_too(self):
-        p = payload(deepseek=[win("balance", None, value=4)], codex=[win("7d", 30, WEEK_END, enough=False, used=70)])
-        r = self.pick(p)
-        self.assertEqual([(s["link"], s["reason"]) for s in r["skipped"] if s["link"] == "codex"], [("codex", "limit_short")])
+    def test_only_out_is_skipped_short_and_low_stay_but_block_a_lift(self):
+        r = self.pick(payload(deepseek=[win("balance", None, value=4)], codex=[win("7d", 30, WEEK_END, enough=False, used=70)]))
+        self.assertIn("codex", r["order"])  # short forecast: still in the chain
+        self.assertEqual(r["skipped"], [])
+        short = full()
+        short["providers"][0]["windows"][0] = win(G7, 95, WEEK_END, enough=False, used=5)  # Gemini: far ahead of pace, but short
+        r = self.pick(short)
+        self.assertEqual((r["order"][0], r["reorder"], "agy-gemini" in r["order"]), ("deepseek", [], True))
+        low = full(gem=92)  # 8 % left: low
+        self.assertEqual(self.pick(low)["skipped"], [])
         r = self.pick(full(), blocked={"codex": "limit_cached"})
         self.assertNotIn("codex", r["order"])
         self.assertEqual([s["reason"] for s in r["skipped"]], ["limit_cached"])
+
+    def test_rule_b_alone_lifts_an_almost_unused_week(self):
+        p = full()
+        p["providers"][0]["windows"][0] = win(G7, 97, (NOW + timedelta(days=6)).isoformat(), used=3)  # 97 left vs 85.7 expected: A fails
+        r = self.pick(p)
+        self.assertEqual(r["reorder"], [{"link": "agy-gemini", "from": 2, "to": 0, "reason": "idle"}])
+        p["providers"][0]["windows"][0] = win(G7, 90, (NOW + timedelta(days=6)).isoformat(), used=10)  # neither A nor B
+        self.assertEqual(self.pick(p)["reorder"], [])
+
+    def test_claude_family_link_is_never_lifted_even_for_another_author(self):
+        r = self.pick(full(gem=60, son=0), author="gemini")  # Sonnet is independent of a Gemini author and idle
+        self.assertNotIn("agy-sonnet", [x["link"] for x in r["reorder"]])
+        self.assertEqual(r["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
+
+    def test_failed_attempts_use_up_the_probation_slots(self):
+        d = Path(tempfile.mkdtemp())
+        lines = [{"ts": (NOW - timedelta(days=k)).isoformat(timespec="seconds"), "outcome": "agy_failed", "provider": "agy-gemini"}
+                 for k in (1, 2, 3)] + [{"ts": (NOW - timedelta(days=1)).isoformat(timespec="seconds"), "outcome": "codex_failed"}, "junk"]
+        (d / route.ATTEMPTS).write_text("\n".join(x if isinstance(x, str) else json.dumps(x) for x in lines))
+        probes = route.probes_from_attempts(d)
+        self.assertEqual(sorted(p["link"] for p in probes), ["agy-gemini"] * 3 + ["codex"])
+        r = self.pick(full(gem=5), probes=probes)  # three failed lifts: no fourth
+        self.assertEqual((r["order"][0], r["reorder"]), ("deepseek", []))
+        self.assertEqual(route.probes_from_attempts(d / "missing"), [])
 
     def test_unknown_limits_keep_the_base_order(self):
         r = self.pick(None)
@@ -110,13 +140,6 @@ class PickTest(unittest.TestCase):
         with self.assertRaises(route.RouteError):
             route.pick("nope", "claude", None, NOW)
 
-    def test_probes_from_runs_reads_review_records_only(self):
-        d = Path(tempfile.mkdtemp())
-        (d / "review-TASK-0001-aa-agy-gemini.json").write_text(json.dumps({"provider": "agy-gemini", "created_at": "2026-11-28T10:00:00+00:00"}))
-        (d / "review-TASK-0001-aa.confirm.json").write_text("{}")
-        (d / "review-bad.json").write_text("not json")
-        self.assertEqual(route.probes_from_runs(d), [{"link": "agy-gemini", "ts": "2026-11-28T10:00:00+00:00"}])
-
 
 class CliTest(unittest.TestCase):
     def test_pick_cli_is_read_only_and_repeatable(self):
@@ -124,7 +147,7 @@ class CliTest(unittest.TestCase):
         f = d / "limits.json"
         f.write_text(json.dumps(full(gem=5)))
         args = [sys.executable, str(ROOT / "tools/development/route.py"), "pick", "--kind", "review-diff", "--author", "claude",
-                "--now", NOW.isoformat(), "--limits-file", str(f), "--runs", str(d)]
+                "--now", NOW.isoformat(), "--limits-file", str(f), "--attempts", str(d)]
         a = subprocess.run(args, capture_output=True, text=True, timeout=30, cwd=ROOT)
         b = subprocess.run(args, capture_output=True, text=True, timeout=30, cwd=ROOT)
         self.assertEqual((a.returncode, a.stdout), (0, b.stdout))

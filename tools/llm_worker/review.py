@@ -487,13 +487,13 @@ def _chain(provider_name):
     return {"codex": ["codex", "deepseek"]}.get(provider_name, [provider_name])
 
 
-def _route_chain(author, payload, now, state_dir, runs_dir, fallbacks, log):
+def _route_chain(author, payload, now, state_dir, attempts_dir, fallbacks, log):
     """auto (owner #623, #625): the chain comes from the router (tools/development/route.py), which skips the author's own
-    model family and links llmlimits reports as out or short, and may lift an idle Codex week ahead of DeepSeek.
+    model family and links llmlimits reports as out, and may lift a subscription (Codex, agy Gemini) ahead of DeepSeek when its week has a surplus.
     A remembered Codex limit blocks Codex; a Codex limit read from llmlimits is remembered. Returns (chain, codex reset,
     route record for the review record)."""
     until = limitstate.limited_until(now, state_dir)
-    res = route.pick("review-diff", author, payload, now, probes=route.probes_from_runs(runs_dir),
+    res = route.pick("review-diff", author, payload, now, probes=route.probes_from_attempts(attempts_dir),
                      blocked={"codex": "limit_cached"} if until else {})
     reset = until
     for sk in res["skipped"]:
@@ -531,7 +531,7 @@ def run_review(task_id, base, head, provider_name="codex", root=config.REPO_ROOT
     used, usage, answer, fallbacks, think, model, reset = None, {}, None, [], None, None, None
     route_rec = None
     if provider_name == "auto":
-        chain, reset, route_rec = _route_chain(author, payload, now, state_dir, runs_dir, fallbacks, log)
+        chain, reset, route_rec = _route_chain(author, payload, now, state_dir, attempts_dir, fallbacks, log)
     else:
         chain, svc_reset = _service_skip(_chain(provider_name), limits, fallbacks)
         reset = svc_reset

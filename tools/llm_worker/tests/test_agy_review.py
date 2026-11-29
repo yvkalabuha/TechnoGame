@@ -351,13 +351,14 @@ class ChainTest(unittest.TestCase):
         self.state = self.tmp / "state"
         real = route.load_profiles()
         self.prof = json.loads(json.dumps(real))
+        self.real_chain = real["kinds"]["review-diff"]["chain"]
         self.prof["kinds"]["review-diff"]["chain"] = ["deepseek", "codex"]  # agy tests call use_agy_chain()
         p = mock.patch.object(route, "load_profiles", lambda *a: self.prof)
         p.start()
         self.addCleanup(p.stop)
 
     def use_agy_chain(self):
-        self.prof["kinds"]["review-diff"]["chain"] = ["deepseek", "codex", "agy-sonnet", "agy-gemini"]
+        self.prof["kinds"]["review-diff"]["chain"] = self.real_chain
 
     def run_review(self, provider, **kw):
         kw.setdefault("state_dir", self.state)
@@ -474,6 +475,24 @@ class ChainTest(unittest.TestCase):
                 self.run_review("auto", payload=ok, author="gemini", codex_runner=self.codex_failing, agy_runner=raising,
                                 make_provider=lambda: FakeProvider([RuntimeError("down")]), state_dir=self.tmp / "s3")
             self.assertEqual(cm.exception.code, code)
+
+    def test_the_real_chain_is_walked_to_the_last_link(self):
+        self.use_agy_chain()
+        self.assertEqual(self.real_chain, ["deepseek", "codex", "agy-sonnet", "agy-gemini"])  # owner #627
+        ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
+        calls = []
+
+        def agy(prompt, wt):
+            calls.append(1)
+            if len(calls) == 1:
+                raise agyreview.AgyFailed("boom")  # Gemini (independent of Claude) goes first and fails
+            return json.dumps(GOOD), {}, "claude-sonnet-5-5-medium"
+
+        _, _, rec = self.run_review("auto", payload=ok, codex_runner=self.codex_failing, agy_runner=agy,
+                                    make_provider=lambda: FakeProvider([RuntimeError("down")]))
+        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-gemini", "agy-sonnet"])
+        self.assertEqual((rec["provider"], rec["same_family"], [f["reason"] for f in rec["fallbacks"]]),
+                         ("agy-sonnet", True, ["deepseek_failed", "codex_failed", "agy_failed"]))
 
     def test_explicit_agy_fails_closed_without_the_paid_provider(self):
         for name in ("agy-sonnet", "agy-gemini"):
