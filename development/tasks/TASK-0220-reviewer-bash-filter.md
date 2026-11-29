@@ -2,7 +2,7 @@
 id: TASK-0220
 title: "Reviewer Bash filter: allow module tests (pytest, uv run), hardened guard_bash allow-list"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "владелец 2026-11-29: «поправь фильтр команд для ревьюера», «влей»"
+review_ref: "reviewer: APPROVE c1ae4f40 (recheck after 12 second-review rounds); codex changes_requested 718bfd3d (2 findings rejected: accepted risk O-117, DEBT-0142); landed db533f8"
 created: 2026-11-29
 ---
 

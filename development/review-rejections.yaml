@@ -208,3 +208,24 @@ rejections:
   ref: DEBT-0141
   date: '2026-11-29'
   source: review-TASK-0218-49297628-codex.json#3
+- id: codex|.claude/agents/reviewer.md|bash могут писать правами пределами проекта процесса разрешённые тесты
+  provider: codex
+  area: .claude/agents/reviewer.md
+  summary: Разрешённые тесты могут писать за пределами проекта с правами процесса Bash.
+  reason: 'accepted risk by owner request: the reviewer runs the branch''s own tests, and test code runs with the
+    Bash process rights; the hook only keeps command arguments inside the project; tests are reviewed code from
+    project agents'
+  ref: TASK-0220
+  date: '2026-11-29'
+  source: review-TASK-0220-718bfd3d-codex.json#1
+- id: codex|.claude/hooks/guard_bash.py|git для заданного исходного каталога относительные проверяет пути разрешает
+    хотя хук
+  provider: codex
+  area: .claude/hooks/guard_bash.py
+  summary: Для `git -C` хук проверяет относительные пути из исходного каталога, хотя Git разрешает их из каталога,
+    заданного `-C`.
+  reason: 'deferred to DEBT-0142 (fix ready: chdir to git -C DIR before path checks) by stop rule #592 after 12
+    rounds; reviewer APPROVE c1ae4f40'
+  ref: DEBT-0142
+  date: '2026-11-29'
+  source: review-TASK-0220-718bfd3d-codex.json#2
