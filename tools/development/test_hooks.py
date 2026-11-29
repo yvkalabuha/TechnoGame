@@ -153,6 +153,13 @@ class GuardBashTest(unittest.TestCase):
         self.assertEqual(call("python3 -m pytest tests", "/tmp"), 2)
         self.assertEqual(call("python3 -m pytest ../x", str(ROOT / "tools")), 0)
         self.assertEqual(call("python3 -m pytest ../../x", str(ROOT / "tools")), 2)
+        self.assertEqual(call(f"cd {ROOT}/tools && python3 -m pytest ../../x", str(ROOT)), 2)
+        with tempfile.TemporaryDirectory(dir=ROOT / ".claude") as d:
+            os.symlink("/tmp", os.path.join(d, "evil"))
+            self.assertEqual(call(f"cd {d} && python3 -m pytest evil", str(ROOT)), 2)
+            self.assertEqual(call("python3 -m pytest evil", d), 2)
+        for cmd in ["python3 -m pytest @/tmp/x", "python3 -m pytest x@y"]:
+            self.assertEqual(call(cmd, str(ROOT)), 2, cmd)
 
     def test_git_branch_write_options_blocked(self):
         def call(cmd):

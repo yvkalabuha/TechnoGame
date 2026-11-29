@@ -23,7 +23,8 @@ from _common import block, read_input
 # literal check never sees (reviewer, 2026-11-29). Allowed prefixes never need them (the hook's shell expands $HOME in them).
 # Glob characters (* ? [) are refused too: a file named "-p..." or "--basetemp=..." in the working tree would turn a
 # harmless glob into a denied option after the check (second review, 2026-11-29).
-FORBIDDEN = re.compile(r"[;&|<>`\n\r${*?\[]")
+# "@" too: dotnet and MSBuild read a response file "@FILE" whose options the hook never sees.
+FORBIDDEN = re.compile(r"[;&|<>`\n\r${*?\[@]")
 # A leading "nice" with or without "-n N" (lower CPU priority, owner rule 2026-11-24) is allowed in front of any allowed command.
 NICE = re.compile(r"^nice(\s+(-n\s*)?-?\d+)?\s+")
 # Allow-list mode: one leading "cd DIR &&" and "git -C DIR" are allowed when DIR is inside the project (main tree or
@@ -361,8 +362,8 @@ def outside_path(cmd: str) -> str | None:
                     continue
                 w = w[m.start():]
         w = w.split("::", 1)[0]
-        if not (w.startswith(("/", "~")) or "/" in w or ".." in w):
-            continue
+        if not (w.startswith(("/", "~")) or "/" in w or ".." in w or os.path.lexists(w)):
+            continue  # a plain word that names no file (a test name, a branch); an existing file may be a symlink
         # Containment by real path only: a git range (main..HEAD, origin/main~2) resolves to a name inside the working
         # directory and passes; "..", "../x", "/tmp", "~root" resolve outside and are refused.
         root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
@@ -399,6 +400,10 @@ def main() -> None:
     if m:
         if not inside_project(m.group(1)):
             block(f"Blocked: {args.agent} may cd only into the project or its worktrees.")
+        try:
+            os.chdir(os.path.realpath(os.path.expanduser(m.group(1))))  # relative paths after "cd DIR &&" are DIR-relative
+        except OSError:
+            pass  # no such directory: the shell's cd fails and "&&" stops the command
         cmd = m.group(2).strip()
     cmd = NICE.sub("", cmd, count=1)
     m = GIT_C.match(cmd)
