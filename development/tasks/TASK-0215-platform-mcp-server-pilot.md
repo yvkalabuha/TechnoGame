@@ -2,7 +2,7 @@
 id: TASK-0215
 title: "Platform MCP server singularity-dev pilot: read-only registry, facts, decisions, limits, capacity (#622)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "DECISIONS_LOG #622"
+review_ref: "reviewer: APPROVE d756c545 (5 rounds); codex changes_requested d756c545 (4th return, stop rule #432/#592, tail in DEBT-0139)"
 created: 2026-11-29
 ---
 
