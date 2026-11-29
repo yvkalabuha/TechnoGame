@@ -185,35 +185,23 @@ def out_codex(consumer):
 
 
 class ChainTest(unittest.TestCase):
-    def setUp(self):
-        self.sd = Path(tempfile.mkdtemp())
-
-    def test_codex_out_skips_to_agy_with_reason_and_time_and_remembers_it(self):
+    def test_codex_out_is_dropped_with_reason_and_time(self):
         fb = []
-        chain, reset = review._service_skip(["codex", "deepseek"], out_codex, NOW, fb, self.sd, True)
-        self.assertEqual(chain, ["agy-sonnet", "deepseek"])
+        chain, reset = review._service_skip(["codex", "deepseek"], out_codex, fb)
+        self.assertEqual(chain, ["deepseek"])  # no Claude model takes Codex's place (#623)
         self.assertEqual(fb, [{"from": "codex", "reason": "codex_limit_service", "codex_reset_at": "2026-11-28T08:04:03+00:00"}])
-        self.assertIsNotNone(limitstate.limited_until(NOW, self.sd))
-        self.assertEqual(reset, NOW + timedelta(hours=24))  # the stored (clamped) time, as limitstate keeps it
+        self.assertEqual(reset, datetime.fromisoformat("2026-11-28T08:04:03+00:00"))
 
-    def test_explicit_provider_does_not_write_shared_state(self):
-        chain, _ = review._service_skip(["codex", "deepseek"], out_codex, NOW, [], self.sd, False)
-        self.assertEqual(chain, ["deepseek"])
-        self.assertIsNone(limitstate.limited_until(NOW, self.sd))
+    def test_explicit_provider_never_writes_shared_state(self):
+        sd = Path(tempfile.mkdtemp())
+        review._service_skip(["codex", "deepseek"], out_codex, [])
+        self.assertIsNone(limitstate.limited_until(NOW, sd))
 
     def test_last_provider_is_never_dropped_and_no_limits_is_noop(self):
         everything_out = lambda c: {"state": "out", "resets_at": None}
-        fb = []
-        chain, _ = review._service_skip(["agy-sonnet", "deepseek"], everything_out, NOW, fb, self.sd, False)
+        chain, _ = review._service_skip(["codex", "deepseek"], everything_out, [])
         self.assertEqual(chain, ["deepseek"])
-        self.assertEqual(review._service_skip(["codex", "deepseek"], None, NOW, [], self.sd, True), (["codex", "deepseek"], None))
-
-    def test_run_review_auto_goes_to_agy_when_service_says_codex_out(self):
-        fb = []
-        chain, _ = review._chain("auto", self.sd, NOW, fb)
-        chain, svc = review._service_skip(chain, out_codex, NOW, fb, self.sd, True)
-        self.assertEqual(chain, ["agy-sonnet", "deepseek"])
-        self.assertTrue(svc)
+        self.assertEqual(review._service_skip(["codex", "deepseek"], None, []), (["codex", "deepseek"], None))
 
 
 class CapacityTest(unittest.TestCase):
