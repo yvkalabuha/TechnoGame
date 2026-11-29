@@ -32,11 +32,17 @@ GIT_C = re.compile(r"^git[ \t]+-C[ \t]+(\S+)[ \t]+")
 # A DIR the shell does not expand: plain path characters only (no $, {}, globs, quotes, operators); "~" only as "~" or
 # "~/..." (not ~user, ~+, ~-), and not "-" (cd - goes to $OLDPWD).
 SAFE_DIR = re.compile(r"^(~(/[A-Za-z0-9_./-]*)?|[A-Za-z0-9_./][A-Za-z0-9_./-]*)$")
-# Options that make an allowed command write or read outside the project (reviewer, 2026-11-29): pytest --basetemp
-# clears a directory, -p loads any module, -c/--rootdir/--confcutdir/-o read or override config; git --output writes a
-# file, --no-index compares files anywhere.
-DENY_ARGS = {"pytest": ("--basetemp", "-p", "-c", "--rootdir", "--confcutdir", "-o", "--override-ini"),
-             "git": ("--output", "--no-index")}
+# Options that make an allowed command run a program, write, or read outside the project (reviewer, 2026-11-29):
+# pytest --basetemp clears a directory, -p loads any module, -c/--rootdir/--confcutdir/-o read or override config,
+# --junitxml/--debug/--log-file/--cache-dir/--report-log write files; git --output writes a file, --no-index compares
+# files anywhere, grep -O/--open-files-in-pager runs a program; git branch options that delete, move, copy or set
+# branches. Short options are also found inside clusters (-qp, -iO); long ones also as unique prefixes (>= 3 chars).
+DENY_ARGS = {"pytest": ("--basetemp", "-p", "-c", "--rootdir", "--confcutdir", "-o", "--override-ini", "--junitxml",
+                        "--junit-xml", "--junit-prefix", "--debug", "--log-file", "--cache-dir", "--report-log",
+                        "--result-log"),
+             "git": ("--output", "--no-index", "-O", "--open-files-in-pager"),
+             "git branch": ("-d", "-D", "-f", "-m", "-M", "-c", "-C", "-u", "--delete", "--force", "--move", "--copy",
+                            "--set-upstream-to", "--unset-upstream", "--edit-description", "--track", "--no-track")}
 
 DB_TOOLS = {"psql", "redis-cli"}
 SEPS = {";", "&&", "||", "|", "&", "|&", ";;", "(", ")"}
@@ -267,26 +273,34 @@ def deny_db(data: dict) -> None:
 
 
 def denied_arg(cmd: str) -> str | None:
-    """The first option of DENY_ARGS used by a pytest or git command line (also as --opt=value or -pvalue)."""
+    """The first DENY_ARGS option used by a pytest or git command line (as -x, inside a short cluster, as --opt,
+    --opt=value or a unique prefix of --opt)."""
     try:
         words = shlex.split(cmd)
     except ValueError:
         return "unparsable command"
-    head = words[:4]
-    for tool, opts in DENY_ARGS.items():
-        if tool in (os.path.basename(w) for w in head) or (tool == "pytest" and "pytest" in " ".join(head)):
-            for w in words:
-                for o in opts:
-                    if len(o) == 2:
-                        # a short option, also inside a cluster (-qp, -xc) for pytest
-                        if w.startswith(o) or (tool == "pytest" and re.fullmatch(r"-[A-Za-z]{2,}.*", w)
-                                                and not w.startswith("--") and o[1] in w.split("=")[0][1:]):
-                            return o
-                    else:
-                        key = w.split("=", 1)[0]
-                        # the full option or an abbreviation of it (git and argparse accept unique prefixes)
-                        if key == o or (key.startswith("--") and len(key) >= 4 and o.startswith(key)):
-                            return o
+    names = [os.path.basename(w) for w in words[:4]]
+    groups = []
+    if "pytest" in names:
+        groups.append("pytest")
+    if names[:1] == ["git"]:
+        groups.append("git")
+        if names[1:2] == ["branch"]:
+            groups.append("git branch")
+    for g in groups:
+        for w in words[1:]:
+            if w == "--":
+                break
+            if w.startswith("--"):
+                key = w.split("=", 1)[0]
+                for o in DENY_ARGS[g]:
+                    if o.startswith("--") and (key == o or (len(key) >= 3 and o.startswith(key))):
+                        return o
+            elif w.startswith("-") and len(w) > 1:
+                letters = w[1:].split("=", 1)[0]
+                for o in DENY_ARGS[g]:
+                    if len(o) == 2 and o[1] in letters:
+                        return o
     return None
 
 

@@ -117,8 +117,21 @@ class GuardBashTest(unittest.TestCase):
                     "cd {/tmp,} && git diff", "git diff HEAD\nrm -rf x", f"cd {ROOT} && git diff\nrm x",
                     "git diff --output=/tmp/x", "git diff --no-index /etc/passwd /etc/hosts",
                     "git diff HEAD${IFS}--output=/tmp/x", "git diff $'--output=/tmp/x'", "git diff {--output=/tmp/x,}",
-                    "git diff --outp=/tmp/x", "git diff --no-ind a b", "dotnet test $HOME"]:
+                    "git diff --outp=/tmp/x", "git diff --no-ind a b", "dotnet test $HOME",
+                    "git grep -O'echo PWNED' x", "git grep -Otouch x", "git grep -iOtouch x",
+                    "git grep --open-files-in-pager=touch x", "git grep --open=touch x"]:
             self.assertEqual(self.call(cmd), 2, cmd)
+
+    def test_git_branch_write_options_blocked(self):
+        def call(cmd):
+            return run_hook("guard_bash.py", {"tool_input": {"command": cmd}}, "--agent", "reviewer",
+                            "--allow", "git branch", "--allow", "git grep", "--allow", "git log")
+        for cmd in ["git branch", "git branch -a", "git branch --list 'w*'", "git branch --show-current",
+                    "git grep -n foo", "git log --oneline -5"]:
+            self.assertEqual(call(cmd), 0, cmd)
+        for cmd in ["git branch -f main HEAD~5", "git branch -D x", "git branch -a -D x", "git branch -m a b",
+                    "git branch --delete x", "git branch --del x", "git branch -u origin/x", "git branch -c a b"]:
+            self.assertEqual(call(cmd), 2, cmd)
 
     def test_pytest_dangerous_options_blocked(self):
         def call(cmd):
@@ -131,7 +144,9 @@ class GuardBashTest(unittest.TestCase):
                     "uv run pytest -pevil", "python3 -m pytest -c /tmp/x.ini", "python3 -m pytest --rootdir=/",
                     "python3 -m pytest -o addopts=-p", "uv run pytest --confcutdir /",
                     "uv run pytest x${IFS}--basetemp=/home", "uv run pytest -qp evil", "python3 -m pytest -xc /tmp/x.ini",
-                    "python3 -m pytest -vo addopts=-pevil", "python3 -m pytest --basete=/home", "uv run pytest --root=/"]:
+                    "python3 -m pytest -vo addopts=-pevil", "python3 -m pytest --basete=/home", "uv run pytest --root=/",
+                    "uv run pytest --junitxml=/home/user/.bashrc", "uv run pytest --junit-xml=x", "uv run pytest --debug=x",
+                    "uv run pytest --log-file=x", "uv run pytest --cache-dir=/tmp", "uv run pytest --bas=/home"]:
             self.assertEqual(call(cmd), 2, cmd)
 
 
