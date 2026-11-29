@@ -46,7 +46,8 @@ def subprocess_runner(root: Path = REPO_ROOT, timeout_s: float = TIMEOUT_S) -> R
 def parse_json(run: Run, what: str) -> Any:
     """The JSON document of a script: its last stdout line that starts with [ or {."""
     if run.code != 0:
-        raise ToolFailure(f"{what} failed (exit {run.code}): {run.err.strip()[-400:] or run.out.strip()[-400:]}")
+        # The full text goes out; the server masks it and only then cuts it to size.
+        raise ToolFailure(f"{what} failed (exit {run.code}): {run.err.strip() or run.out.strip()}")
     for line in reversed(run.out.splitlines()):
         if line.startswith(("[", "{")):
             try:

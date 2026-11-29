@@ -204,6 +204,39 @@ async def test_unexpected_exception_is_masked(root: Path) -> None:
     assert res.is_error and "KeyError" in text and secret not in text
 
 
+@pytest.mark.parametrize("item_id", ["MS-M0", "MS-M05", "TASK-0215", "ADR-0027", "EXP-0008", "HYP-0005", "RR-0016"])
+async def test_item_accepts_every_registry_id_format(root: Path, item_id: str) -> None:
+    # The ids are real ones returned by items (one per format of the registry).
+    rows = [{**ITEM, "id": item_id}]
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "item", {"id": item_id})
+    assert out["item"]["id"] == item_id
+
+
+async def test_secret_straddling_the_field_cut_is_not_partly_visible(root: Path) -> None:
+    secret = "ZZZ-environment-secret-ZZZ"
+    masker = lambda o: mask(o, {secret})  # noqa: E731
+    rows = [{**ITEM, "title": "a" * 1490 + secret + "tail"}]
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "items", {}, masker=masker)
+    assert "ZZZ" not in str(out) and "environment" not in str(out)
+    (root / "development" / "tasks" / "long.md").write_text("x" * 39_995 + secret, encoding="utf-8")
+    rows = [{**ITEM, "path": "development/tasks/long.md"}]
+    out = await ok(FakeRunner(answers(**{"kb_db.py:items": rows})), root, "item",
+                   {"id": "TASK-1", "include_text": True}, masker=masker)
+    assert "ZZZ" not in out["text"] and "environment" not in out["text"]
+    err = Run(1, "", "q" * 10 + secret + "z" * 795)
+    res, _ = await call(FakeRunner(answers(**{"capacity.py": err})), root, "capacity", {}, masker=masker)
+    assert res.is_error and "secret" not in res.content[0].text and "ZZZ" not in res.content[0].text  # type: ignore[union-attr]
+
+
+async def test_decisions_are_sorted_before_the_limit(root: Path) -> None:
+    log = [{"num": 5, "date": "2026-11-29", "text": "a"}, {"num": 4, "date": "2026-11-28", "text": "b"}]
+    orch = [{"id": "O-1", "date": "2026-11-29", "text": "c"}, {"id": "O-2", "date": "2026-11-27", "text": "d"}]
+    r = FakeRunner(answers(**{"kb_db.py:decisions": log, "kb_db.py:orch": orch}))
+    out = await ok(r, root, "decisions", {"text": "x", "limit": 2})
+    assert [d["id"] for d in out["decisions"]] == ["#5", "O-1"]
+    assert out["truncated"] is True
+
+
 async def test_secrets_are_masked_in_results_and_errors(root: Path) -> None:
     secret = "ZZZ-environment-secret-ZZZ"
     rows = [{**ITEM, "title": f"leak {secret} and Bearer abcdefgh12345"}]
@@ -213,6 +246,17 @@ async def test_secrets_are_masked_in_results_and_errors(root: Path) -> None:
     assert secret not in str(out) and "abcdefgh12345" not in str(out)
     res, _ = await call(r, root, "capacity", {}, masker=masker)
     assert res.is_error and secret not in res.content[0].text  # type: ignore[union-attr]
+
+
+async def test_stdio_call_over_the_wire_matches_schema() -> None:
+    launcher = Path(__file__).with_name("stdio_fake_server.py")
+    params = StdioServerParameters(command=sys.executable, args=[str(launcher)], cwd=str(REPO))
+    async with Client(params) as c:
+        tool = next(t for t in (await c.list_tools()).tools if t.name == "capacity")
+        res = await c.call_tool("capacity", {})
+        assert not res.is_error
+        jsonschema.validate(res.structured_content, tool.output_schema)
+        assert res.structured_content["agent_slots_free"] == 2
 
 
 async def test_stdio_subprocess() -> None:

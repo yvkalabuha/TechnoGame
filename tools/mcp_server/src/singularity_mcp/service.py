@@ -14,6 +14,8 @@ from singularity_mcp.models import (
     CapacityResult, ConsumerLimit, Decision, DecisionsResult, Fact, FactsResult, Item,
     ItemResult, ItemsResult, LimitsResult, LockHolder,
 )
+from collections.abc import Callable
+
 from singularity_mcp.runner import Runner, ToolFailure, parse_json
 
 MAX_LIMIT = 100
@@ -21,17 +23,14 @@ FIELD_CAP = 1500        # characters kept per text field
 FILE_CAP = 40_000       # characters of an item file
 MAX_FILE_BYTES = 1 << 20  # larger files are not read at all
 _WORD_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_. -]{0,59}$")
-_ITEM_ID_RE = re.compile(r"^[A-Za-z]{2,10}-\d{1,6}$")
+# Registry ids: TASK-0215, MS-M05, MS-M0, HYP-0001, EXP-0007, ADR-0024, RR-0001, ...
+_ITEM_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,9}(?:-[A-Za-z0-9]{1,16}){1,3}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _REF_RE = re.compile(r"^(?:#?(\d{1,5})|(O-\d{1,5}))$", re.I)
 
 KB = "tools/development/kb_db.py"
 CAPACITY = "tools/development/capacity.py"
 LIMITS = "tools/development/llm_limits.py"
-
-
-def _clip(v: Any) -> Any:
-    return v[:FIELD_CAP] + "..." if isinstance(v, str) and len(v) > FIELD_CAP else v
 
 
 def _word(name: str, value: str | None) -> str | None:
@@ -57,9 +56,17 @@ def _limit(n: int) -> int:
 
 
 class Service:
-    def __init__(self, root: Path, runner: Runner) -> None:
+    def __init__(self, root: Path, runner: Runner, mask_text: Callable[[str], str]) -> None:
         self.root = root.resolve()
         self.run = runner
+        self.mask_text = mask_text
+
+    def _clip(self, v: Any) -> Any:
+        """Mask first, then cut: a secret that straddles the cut must not stay partly visible."""
+        if not isinstance(v, str):
+            return v
+        v = self.mask_text(v)
+        return v[:FIELD_CAP] + "..." if len(v) > FIELD_CAP else v
 
     def _kb(self, table: str, filters: list[str], limit: int) -> tuple[list[dict[str, Any]], bool]:
         """Rows of a kb_db table; one extra row is asked for to know whether the answer is cut."""
@@ -67,7 +74,7 @@ class Service:
         rows = parse_json(self.run(argv), "kb_db")
         if not isinstance(rows, list):
             raise ToolFailure("kb_db: unexpected output")
-        return [{k: _clip(v) for k, v in r.items()} for r in rows[:limit]], len(rows) > limit
+        return [{k: self._clip(v) for k, v in r.items()} for r in rows[:limit]], len(rows) > limit
 
     def items(self, type: str | None, status: str | None, agent: str | None,
               milestone: str | None, text: str | None, limit: int) -> ItemsResult:
@@ -92,6 +99,7 @@ class Service:
         if not include_text or not item.path:
             return ItemResult(item=item)
         body = self.read_repo_file(item.path)
+        body = self.mask_text(body)
         return ItemResult(item=item, text=body[:FILE_CAP], text_truncated=len(body) > FILE_CAP)
 
     def read_repo_file(self, rel: str) -> str:
@@ -157,7 +165,9 @@ class Service:
                 else:
                     out.append(Decision(kind="orch", id=r["id"], date=r.get("date"), text=r.get("text"),
                                         source=r.get("basis")))
-        out.sort(key=lambda d: (d.date or "", d.id), reverse=True)
+        # Newest first. The sort is stable, so equal dates keep the order of kb_db (its own tie order),
+        # which makes the top n of the union the same rows as the top n of each table.
+        out.sort(key=lambda d: d.date or "", reverse=True)
         cut = cut or len(out) > n
         return DecisionsResult(decisions=out[:n], count=min(len(out), n), truncated=cut)
 

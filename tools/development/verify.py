@@ -42,7 +42,7 @@ def uv() -> str | None:
     return str(home) if home.exists() else None
 
 
-def steps(full: bool, with_map: bool) -> list[tuple[str, list[str]]]:
+def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> list[tuple[str, list[str]]]:
     dn = dotnet()
     py = sys.executable
     out: list[tuple[str, list[str]]] = [
@@ -57,14 +57,18 @@ def steps(full: bool, with_map: bool) -> list[tuple[str, list[str]]]:
         ("selftest", [dn, "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll", "selftest"]),
     ]
     if full:
-        uv_bin = uv()
         out += [
             ("analysis", [py, "-m", "unittest", "discover", "-s", "lab/analysis", "-p", "test_*.py"]),
             ("llm_worker", [py, "-m", "unittest", "discover", "-s", "tools/llm_worker/tests"]),
             # TASK-0215: the platform MCP server has its own environment (mcp==2.2.0), no network in tests.
         ]
+    if full or "mcp_server" in only:
+        uv_bin = uv()
         if uv_bin:
-            out.append(("mcp_server", [uv_bin, "--directory", "tools/mcp_server", "run", "--frozen", "pytest", "-q"]))
+            out.append(("mcp_server", [uv_bin, "--directory", "tools/mcp_server", "run", "--frozen", "--offline",
+                                       "pytest", "-q"]))
+        elif "mcp_server" in only:  # asked for by name: a missing tool is a failure, not a pass
+            out.append(("mcp_server", [sys.executable, "-c", "raise SystemExit('uv not found (PATH or ~/.local/bin/uv)')"]))
         else:
             print("SKIP mcp_server (no uv)")
     if with_map:
@@ -88,9 +92,9 @@ def main() -> int:
     if "SINGULARITY_MAP_CACHE" not in env and SHARED_MAP_CACHE.is_dir():
         env["SINGULARITY_MAP_CACHE"] = str(SHARED_MAP_CACHE)
 
-    plan = steps(args.full, args.map)
+    wanted = set(args.only.split(",")) if args.only else set()
+    plan = steps(args.full, args.map, frozenset(wanted))
     if args.only:
-        wanted = set(args.only.split(","))
         plan = [s for s in plan if s[0] in wanted]
     failed: list[str] = []
     print(f"verify: {ROOT}")

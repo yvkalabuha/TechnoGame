@@ -28,9 +28,14 @@ ANN = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hin
 Limit = Annotated[int, Field(ge=1, le=MAX_LIMIT, description="Maximum rows")]
 
 
+def _cut(msg: str, cap: int = 800) -> str:
+    """Keep the tail of an already masked message: the error is at its end."""
+    return msg if len(msg) <= cap else "..." + msg[-cap:]
+
+
 def build_server(runner: Runner | None = None, root: Path = REPO_ROOT, masker: Masker | None = None) -> MCPServer:
-    svc = Service(root, runner or subprocess_runner(root))
     mask = masker or default_masker()
+    svc = Service(root, runner or subprocess_runner(root), lambda s: mask(s))
     server = MCPServer("singularity-dev", instructions=INSTRUCTIONS, log_level="WARNING")
 
     async def call[T: BaseModel](fn: Any, model: type[T], *args: Any) -> T:
@@ -38,9 +43,9 @@ def build_server(runner: Runner | None = None, root: Path = REPO_ROOT, masker: M
             result = await asyncio.to_thread(fn, *args)
             return model.model_validate(mask(result.model_dump(mode="json")))
         except ToolFailure as ex:
-            raise ToolError(mask(str(ex))) from None
+            raise ToolError(_cut(mask(str(ex)))) from None
         except Exception as ex:  # an unexpected failure must not leak a secret in its message
-            raise ToolError(mask(f"{type(ex).__name__}: {ex}")) from None
+            raise ToolError(_cut(mask(f"{type(ex).__name__}: {ex}"))) from None
 
     def tool(name: str, description: str):
         return server.tool(name=name, description=description, annotations=ANN, structured_output=True)
