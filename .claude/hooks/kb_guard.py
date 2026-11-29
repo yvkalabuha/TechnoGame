@@ -29,7 +29,8 @@ STATE_DAYS = 7  # seen-lists of older sessions are removed
 # The decisions log and its monthly and archive files (tools/development/kblog.py).
 DECISIONS_FILE = re.compile(r"^docs/decisions/(DECISIONS_LOG|log/(archive-\d{4}-\d{4}|\d{4}-\d{2}))\.md$")
 ROW = re.compile(r"^\| (\d+) \|", re.M)
-ITEM = re.compile(r"^(FACT \S+?:|DECISION #\d+)")
+# The key of a related item: "FACT <id>:" or "DECISION #N" at the line start, after indent, list or quote markers.
+ITEM = re.compile(r"^[\s>*-]*(FACT [^\s:]+:|DECISION #\d+)")
 
 
 def new_rows(root, ti: dict, rel: str) -> list[int]:

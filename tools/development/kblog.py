@@ -116,7 +116,8 @@ def _file_rows(path: Path, start: re.Pattern) -> dict[str, str]:
 
 def _write_rows(path: Path, title: str, intro: str, head: str, rows: dict[str, str], key) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    body = "\n".join(rows[k] for k in sorted(rows, key=key))
+    # blank lines after a row (text between rows of the source) would split the table (DEBT-0127 #3)
+    body = "\n".join(rows[k].rstrip(" \t\n") for k in sorted(rows, key=key))
     path.write_text(f"# {title}\n\n{intro}\n\n{head}{body}\n", encoding="utf-8")
 
 

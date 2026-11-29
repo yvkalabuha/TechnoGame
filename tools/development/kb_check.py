@@ -311,6 +311,10 @@ def check_file(path: Path, ids: dict, facts: list[dict], living: bool,
                 warnings.append(f"{where}:{n}: path `{p}` does not exist")
 
 
+class ProbeError(ValueError):
+    """A probe that cannot be evaluated (an invalid regex); the message names the fact (DEBT-0125 #4)."""
+
+
 def probe_drift(fact: dict, root: Path = ROOT, read=None) -> str | None:
     """Why the fact's probe disagrees with the repository, or None (no probe, or it matches).
     read(path) -> text or None replaces the working tree (landing reads the branch head)."""
@@ -328,11 +332,15 @@ def probe_drift(fact: dict, root: Path = ROOT, read=None) -> str | None:
         text = read(pr["file"])
     if text is None:
         return f"probe file {pr['file']} is missing"
-    if "count" in pr:
-        got = str(len(re.findall(pr["count"], text, re.M)))
-    else:
-        m = re.search(pr["regex"], text, re.S)
-        got = m.group(1) if m else "no match"
+    try:
+        if "count" in pr:
+            got = str(len(re.findall(pr["count"], text, re.M)))
+        else:
+            m = re.search(pr["regex"], text, re.S)
+            got = m.group(1) if m else "no match"
+    except (re.error, IndexError) as ex:
+        raise ProbeError(f"fact '{fact.get('id')}': probe regex {pr.get('count', pr.get('regex'))!r} is invalid: "
+                         f"{ex}") from ex
     if got != str(pr["expect"]):
         return f"{pr['file']} gives {got}, the fact says {pr['expect']}"
     return None
@@ -345,7 +353,11 @@ def check_facts(facts: list[dict], errors: list[str], warnings: list[str], decis
     if decisions is None:
         decisions = decision_rows(journal_text("decisions", ROOT))
     for f in facts:
-        why = probe_drift(f)
+        try:
+            why = probe_drift(f)
+        except ProbeError as ex:
+            errors.append(f"FACTS.yaml: {ex}. Fix the probe.")
+            why = None
         if why:
             (errors if drift_is_error else warnings).append(f"FACTS.yaml: fact '{f['id']}' drifted: {why}. Update the fact and the documents "
                           "that state it, or fix the code.")
@@ -540,7 +552,7 @@ def cmd_decision_facts(args) -> int:
         if not rel_:
             continue
         print(f"DECISION #{n}: confirm or update these facts in development/FACTS.yaml (or put 'facts-ok: #{n}' "
-              "in the commit message when they still hold):")
+              "in the landing message, land.py -m, when they still hold):")
         for f in rel_:
             print(f"FACT {f['id']}: {f['statement']}  [{f.get('source', '')}]")
     return 0
@@ -571,8 +583,8 @@ def facts_at(repo: Path, rev: str) -> dict[str, dict]:
 
 def landing_problems(repo: Path, base: str, head: str, message: str = "") -> list[str]:
     """#597: every decision row the branch adds needs its related facts changed on the branch, or
-    'facts-ok: #N' in the landing message or a commit message of base..head. The facts of the head tree must not
-    drift from the head tree (pre-commit only warns about drift)."""
+    'facts-ok: #N' in the landing message (land.py -m; DEBT-0125 #2: not a commit of the branch, which its author
+    writes). The facts of the head tree must not drift from the head tree (pre-commit only warns about drift)."""
     after = facts_at(repo, head)
     out = []
     for f in after.values():
@@ -589,15 +601,13 @@ def landing_problems(repo: Path, base: str, head: str, message: str = "") -> lis
         return out
     before = facts_at(repo, base)
     changed = {i for i, f in after.items() if before.get(i) != f}
-    log = subprocess.run(["git", "log", "--format=%B", f"{base}..{head}"], cwd=repo, capture_output=True,
-                         text=True, timeout=30, check=True).stdout
-    ok = {int(n) for grp in FACTS_OK.findall(message + "\n" + log) for n in re.findall(r"#(\d+)", grp)}
+    ok = {int(n) for grp in FACTS_OK.findall(message) for n in re.findall(r"#(\d+)", grp)}
     for n, body in sorted(added.items()):
         missing = [f["id"] for f in related_facts(body, list(after.values()), DECISION_MIN_HITS)
                    if f["id"] not in changed]
         if missing and n not in ok:
             out.append(f"decision #{n} relates to facts {', '.join(missing)}, unchanged on the branch: update them "
-                       f"(statement, probe or reviewed:) or confirm them with 'facts-ok: #{n}' in the commit message")
+                       f"(statement, probe or reviewed:) or confirm them with 'facts-ok: #{n}' in the landing message (land.py -m)")
     return out
 
 

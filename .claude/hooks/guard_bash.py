@@ -9,7 +9,8 @@ contain no shell chaining, redirection or substitution.
 direct psql or redis-cli (owner #597: agents read PostgreSQL and Redis only through kb_db.py and metrics.py, Redis
 is written only by hooks and tools). The main session is not checked. A psql on a database named kbtest_* passes
 when prefixed with SINGULARITY_KB_TEST=1 (tests on a temporary database) or run while the hook's own environment
-sets it.
+sets it. Not covered: a psql that passes switches databases from inside (\c, \connect in -c or a file); the hook is
+a rule for agents, not a security boundary.
   guard_bash.py --deny-db
 """
 import argparse
@@ -82,7 +83,9 @@ WRAPPERS: dict[str, tuple[str, set[str], int]] = {
     "setsid": ("", set(), 0),
     "builtin": ("", set(), 0),
     "command": ("", set(), 0),
-    "watch": ("n", {"--interval"}, 0),
+    # watch runs its arguments through "sh -c": db_commands also reads them as one command line (DEBT-0124).
+    # -q/--equexit CYCLES is in procps-ng 4.
+    "watch": ("nq", {"--interval", "--equexit"}, 0),
 }
 
 
@@ -246,9 +249,19 @@ def db_commands(raw: str, depth: int = 0, kb_env: bool = False) -> list[str]:
             elif os.path.basename(ws[i]) in WRAPPERS:
                 if os.path.basename(ws[i]) == "env":
                     kb_test = kb_test or any(KB_TEST.match(w) for w in ws[i + 1:] if ASSIGN.match(w))
+                wrapper = os.path.basename(ws[i])
                 i, nested = skip_wrapper(ws, i)
                 if nested is not None and depth < 3:
                     found += db_commands(nested, depth + 1, kb_env)
+                if wrapper == "watch":
+                    rest = ws[i:]
+                    if depth < 3:
+                        found += db_commands(" ".join(rest), depth + 1, kb_test)
+                    # a number left over from an option value the table does not know (watch -Z 5 psql) would hide
+                    # the command: then the words after it are read as the command line too, through the same parser
+                    # (wrappers, a quoted command, the kbtest_ exception; watch grep psql f still passes)
+                    if depth < 3 and len(rest) > 1 and re.fullmatch(r"[\d.]+", rest[0]):
+                        found += db_commands(" ".join(rest[1:]), depth + 1, kb_test)
             else:
                 break
         if i >= len(ws):
@@ -424,6 +437,10 @@ def main() -> None:
     if m:
         if not inside_project(m.group(1)):
             block(f"Blocked: {args.agent} may use git -C only inside the project or its worktrees.")
+        try:
+            os.chdir(os.path.realpath(os.path.expanduser(m.group(1))))  # git resolves later paths from DIR
+        except OSError:
+            pass
         cmd = "git " + cmd[m.end():]
     if FORBIDDEN.search(cmd):
         block(f"Blocked: {args.agent} may not use shell operators or line breaks (; & | < > ` $() newline).")
