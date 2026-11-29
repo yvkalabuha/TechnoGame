@@ -8,15 +8,11 @@
 Файлы журнала:
 <!-- kblog:index:start -->
 - [archive-0001-0400.md](log/archive-0001-0400.md) — #1–#400, строк: 400
-- [2026-11.md](log/2026-11.md) — #401–#604, строк: 204
+- [2026-11.md](log/2026-11.md) — #401–#608, строк: 208
 <!-- kblog:index:end -->
 
 | # | Дата | Решение | Ссылка |
 |---|---|---|---|
-| 605 | 2026-11-26 | Внедрить в платформу сервис лимитов llmlimits (devLLMex, 127.0.0.1:8790, ADR-yk-0007): тонкий клиент в tools/development (только loopback, таймаут 1,5 с, без сервиса — как сейчас), карта «потребитель → окна лимитов» своя в gameDev, цепочка второго ревью и прочие вызовы llm_worker пропускают исчерпанного провайдера по данным сервиса, capacity.py показывает лимиты. Политика — только предупреждать: при прогнозе «Claude не хватит до обновления» темп и модели агентов не меняются автоматически | владелец, AskUserQuestion | docs/architecture/platform-llmlimits.md |
-| 606 | 2026-11-26 | Разрешение: агент добавляет в хук начала сессии (.claude/hooks/session_context.py) одну строку о лимитах моделей из llmlimits; без сервиса строки нет; другие файлы .claude/ не трогает; изменения показать владельцу перед посадкой | владелец, AskUserQuestion | docs/architecture/platform-llmlimits.md |
-| 607 | 2026-11-26 | Пределы размера (#600) к 2026-12-03: CLAUDE.md, CURRENT_STATE.md, PLAN.md ужать (старое — в архив); UI_DESIGN_SYSTEM.md и M_PLAY_LOOP.md разделить на части по темам с оглавлением, смысл не менять | владелец, AskUserQuestion | development/tasks/TASK-0209-kb-structure.md |
-| 608 | 2026-11-26 | Уточнение #600: предел месячного журнала решений — 150 КБ (журнал читают поиском по базе, не целиком); месяц остаётся одним файлом (#599) | владелец, AskUserQuestion | development/tasks/TASK-0209-kb-structure.md |
 | 609 | 2026-11-26 | TASK-0209 вливать двумя частями: (1) код и перенос журналов со вторым ревью, (2) теги в шапках документов; рецензент смотрит обе | владелец, AskUserQuestion | development/tasks/TASK-0209-kb-structure.md |
 | 610 | 2026-11-26 | Перенос в архив (kblog.py rollover) запускает land.py автоматически после каждой посадки | владелец, AskUserQuestion | development/tasks/TASK-0209-kb-structure.md |
 | 611 | 2026-11-26 | Влить TASK-0209 (хуки kb_guard и session_context показаны владельцу по #603); часть 2 (только строки tags: в 610 документах) — без внешнего второго ревью: вход 10,7 МБ больше предела 4 МБ, reviewer APPROVE | владелец, AskUserQuestion | development/tasks/TASK-0209-kb-structure.md |
