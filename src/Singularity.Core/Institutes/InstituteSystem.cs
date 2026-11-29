@@ -72,6 +72,12 @@ public interface IInstituteInputs
     /// <summary>Share of the research money (the money the slots were given) they left unused in the last step (returned to the budget).</summary>
     Fx6 SurplusShare(int actorRow, long month) => Fx6.Zero;
 
+    /// <summary>
+    /// The same share against the research money of the step the returned money came from (not the budget of the current month, which may have moved); the surplus average reads it.
+    /// By default the share above.
+    /// </summary>
+    Fx6 StepSurplusShare(int actorRow, long month) => SurplusShare(actorRow, month);
+
     /// <summary><c>T_n</c> of the node in months.</summary>
     Fx6 NodeMonths(int nodeRow) => Fx6.One;
 }

@@ -360,7 +360,7 @@ public sealed partial class InstituteSystem
         if (!SurplusActive(t))
             return;
         Fx6 avg = Fx6.FromRaw(_surplus!.Current[a]);
-        Fx6 next = avg + (_inputs.SurplusShare(a, t) - avg) / Fx6.FromInt(_slots!.SurplusWindowMonths);
+        Fx6 next = avg + (_inputs.StepSurplusShare(a, t) - avg) / Fx6.FromInt(_slots!.SurplusWindowMonths);
         if (next.Raw != _surplus.Current[a])
             _surplus.Next[a] = checked((int)next.Raw);
     }

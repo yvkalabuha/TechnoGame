@@ -532,7 +532,8 @@ public class ViewTests(ViewWalk walk) : IClassFixture<ViewWalk>
         // Re-recorded once in the golden batch of TASK-0187 (merged state): slot model on by default + 57 new nodes (#575) + directions and research_speed effects in the hashes + FRA starts with 2 institutes (CEA, 1945-10) + the AI reads the air power index from a column (review fixes) + no capacity bonus of project-built institutes in the research money (review 2; moves the runs that pass the opening of DARPA, month ~160).
         // Re-recorded once in TASK-0199 (#589): new institute columns inst.surplus and inst.surplus_built (zero before 1990; the old columns are unchanged, see EraPriceSurplusTests).
         // Re-recorded once in the train of TASK-0193 + TASK-0199 + TASK-0205 (O-113, O-114): 31 institute candidates (slots by id order, run.inst.data); the pre-1990 world is unchanged by value (Pre1990CandidatesTests).
-        HashAssert.Equal("a4c2d98ac239c3496372b926667118e8eefde75784effccb407d88f746ce30ff", a.LastHash);
+        // Re-recorded again in the same train: second review of the train: new column know.stepBudget (the research money of the step; the surplus share is taken against it); a column moved, no value before 1990.
+        HashAssert.Equal("c7802e830fadee1fb35da2adb32e5a181e490f88ba7a0a09c5c1c0f1a0a8171b", a.LastHash);
     }
 
     [Fact]

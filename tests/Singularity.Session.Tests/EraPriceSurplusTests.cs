@@ -86,7 +86,7 @@ public class EraPriceSurplusTests
         SliceSession s = SliceSession.Create(Pre1990CandidatesTests.DataWithoutCandidates(), new SliceRunConfig { Seed = 3 });
         for (long t = 0; t <= 529; t++)
             s.StepThroughMonth(t);
-        HashAssert.Equal(Before1990OnMain, ColumnProjection.Hash(s, n => !n.StartsWith("inst.surplus", StringComparison.Ordinal)), "old columns at month 529");
+        HashAssert.Equal(Before1990OnMain, ColumnProjection.Hash(s, n => !n.StartsWith("inst.surplus", StringComparison.Ordinal) && n != "know.stepBudget"), "old columns at month 529");
     }
 
     [Fact]
@@ -128,7 +128,8 @@ public class EraPriceSurplusTests
     [Fact]
     public void ARunWithTheCurveAndTheRule_IsTheSameOnOneAndTwoThreads()
     {
-        var p = new SlotParams { SurplusBuildFromYear = 1945, SurplusBuildShare = Fx6.FromRaw(1) };
+        // The curve and the rule are moved into the years of the run: the price is above x1 from 1946, the rule acts from 1945.
+        var p = new SlotParams { EraPrice = [new(1945, Fx6.One), new(1946, Fx6.FromInt(2)), new(2100, Fx6.FromInt(10))], SurplusBuildFromYear = 1945, SurplusBuildShare = Fx6.FromRaw(1) };
         SliceSession one = SliceTestData.Create(new SliceRunConfig { Seed = 5, Threads = 1, SlotParameters = p });
         SliceSession two = SliceTestData.Create(new SliceRunConfig { Seed = 5, Threads = 2, SlotParameters = p });
         for (long t = 0; t < 150; t++)
@@ -137,5 +138,32 @@ public class EraPriceSurplusTests
             two.StepThroughMonth(t);
         }
         HashAssert.Equal(one.LastHash, two.LastHash, "threads 1 and 2");
+        // The run reached a price above x1 (otherwise the test would not exercise the curve).
+        SliceSession flat = Make(Off, 5);
+        var g = one.World.Graph;
+        int late = Enumerable.Range(0, g.Count).First(r => g.AnchorYear[r] >= 1961);
+        Assert.True(one.World.Knowledge.CEff(0, late, 149) > flat.World.Knowledge.CEff(0, late, 149), "the era price is above x1 at the end of the run");
+    }
+
+    [Fact]
+    public void TheSurplusShare_IsTakenAgainstTheResearchMoneyOfTheStepTheReturnedMoneyCameFrom()
+    {
+        SliceSession s = Make(null);
+        var inputs = new KnowledgeInputsAdapter(s.World);
+        int actors = s.World.Scenario.ActorCount;
+        bool budgetMoved = false;
+        var before = new Singularity.Kernel.Fx6[actors];
+        for (long t = 0; t < 150; t++)
+        {
+            for (int a = 0; a < actors; a++)
+                before[a] = inputs.ResearchBudget(a, t);   // what the step of month t gives the slots
+            s.StepThroughMonth(t);
+            for (int a = 0; a < actors; a++)
+            {
+                Assert.Equal(before[a], s.World.Knowledge.StepBudget(a));
+                budgetMoved |= inputs.ResearchBudget(a, t + 1) != before[a];
+            }
+        }
+        Assert.True(budgetMoved, "the budget of the next month differs from the one of the step (else the test proves nothing)");
     }
 }
