@@ -7,9 +7,8 @@ The permit is the file ~/.cache/singularity/client-launch-ok (expiry, unix secon
 permit:client with the same expiry as its EX (owner #590). live() needs the file; when Redis answers it needs the key
 too, so a revoke made while Redis was down is never undone by Redis, and Redis can only refuse, never allow.
 Without Redis everything works on the file alone, as before.
-A grant made while Redis is down also writes the marker client-launch-ok.nokey (the same expiry): once Redis answers
-again, live() restores the key from it instead of refusing that grant (DEBT-0124). A file without the key and without a
-matching marker is still refused.
+A grant made while Redis is down is refused once Redis answers again (no key): grant again, with the owner's consent
+(O-118, DEBT-0124); grant and status say so.
 """
 import sys
 import time
@@ -19,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import redis_kv  # noqa: E402
 
 PERMIT = Path.home() / ".cache" / "singularity" / "client-launch-ok"
+REDIS_DOWN = "Redis был недоступен: после его подъёма разрешение нужно выдать заново (с согласия владельца)"
 
 
 def file_expiry(path: Path | None = None) -> float | None:
@@ -28,40 +28,24 @@ def file_expiry(path: Path | None = None) -> float | None:
         return None
 
 
-def marker(path: Path | None = None) -> Path:
-    """The file that marks a grant made while Redis was down."""
-    p = path or PERMIT
-    return p.with_name(p.name + ".nokey")
-
-
 def live(path: Path | None = None, now: float | None = None) -> bool:
     now = time.time() if now is None else now
     exp = file_expiry(path)
     if exp is None or exp <= now:
         return False
     reachable, rexp = redis_kv.permit_get()
-    if not reachable or (rexp is not None and rexp > now):
-        return True
-    if rexp is None and file_expiry(marker(path)) == exp and redis_kv.permit_set(exp):
-        marker(path).unlink(missing_ok=True)  # the grant made while Redis was down now has its key
-        return True
-    return False
+    return not reachable or (rexp is not None and rexp > now)
 
 
 def grant(minutes: float) -> str:
     expiry = time.time() + minutes * 60
     PERMIT.parent.mkdir(parents=True, exist_ok=True)
     PERMIT.write_text(str(expiry))
-    if redis_kv.permit_set(expiry):
-        marker().unlink(missing_ok=True)
-        return "file + redis"
-    marker().write_text(str(expiry))
-    return "file"
+    return "file + redis" if redis_kv.permit_set(expiry) else "file"
 
 
 def revoke() -> None:
     PERMIT.unlink(missing_ok=True)
-    marker().unlink(missing_ok=True)
     redis_kv.permit_clear()
 
 
@@ -71,6 +55,8 @@ def main() -> None:
         minutes = float(sys.argv[2]) if len(sys.argv) > 2 else 30
         where = grant(minutes)
         print(f"client launches allowed for {minutes:g} min ({where})")
+        if where == "file":
+            print(REDIS_DOWN)
     elif cmd == "revoke":
         revoke()
         print("client launches blocked")
@@ -79,7 +65,7 @@ def main() -> None:
         if exp is None:
             print("permit: none")
         elif not live():
-            print("permit: expired" if exp <= time.time() else "permit: refused (file live, no Redis key: grant again)")
+            print("permit: expired" if exp <= time.time() else f"permit: refused (file live, no Redis key). {REDIS_DOWN}")
         else:
             print(f"permit: {max(0, exp - time.time()) / 60:.0f} min left")
 

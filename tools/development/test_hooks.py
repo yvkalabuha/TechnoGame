@@ -1421,26 +1421,22 @@ class ClientPermitTest(unittest.TestCase):
         self.assertTrue(redis_kv.permit_clear())
         self.assertIsNone(fake.call("GET", redis_kv.PERMIT_KEY))
 
-    def test_grant_while_redis_was_down_survives_its_return(self):
-        """DEBT-0124: grant writes the marker when Redis is down; once Redis answers the key is restored from it."""
+    def test_grant_while_redis_was_down_is_refused_after_its_return(self):
+        """O-118 (DEBT-0124): Redis can only refuse. A grant made while Redis was down, or a forged file with any
+        leftover beside it, is refused once Redis answers without the key; grant says to grant again."""
         use_fake(self, None)
         old = self.cp.PERMIT
         self.cp.PERMIT = self.file
         self.addCleanup(setattr, self.cp, "PERMIT", old)
-        self.cp.grant(10)
+        self.assertEqual(self.cp.grant(10), "file")
         self.assertTrue(self.cp.live(self.file))
+        exp = self.cp.file_expiry(self.file)
+        for name in ("client-launch-ok.nokey", "client-launch-ok.redis", "client-launch-ok.bak"):
+            (self.file.parent / name).write_text(str(exp))
         fake = use_fake(self, FakeRedis())
-        self.assertTrue(self.cp.live(self.file))  # Redis is back: the grant still holds
-        self.assertIsNotNone(fake.call("GET", redis_kv.PERMIT_KEY))  # and the key is restored
-        self.assertFalse(self.cp.marker(self.file).exists())
-        self.cp.revoke()
         self.assertFalse(self.cp.live(self.file))
-        # a marker for another expiry (a stale one) does not stand in for the key
-        exp = time.time() + 600
-        self.file.write_text(str(exp))
-        self.cp.marker(self.file).write_text(str(exp + 5))
-        fake.call("DEL", redis_kv.PERMIT_KEY)
-        self.assertFalse(self.cp.live(self.file))
+        self.assertIsNone(fake.call("GET", redis_kv.PERMIT_KEY))  # nothing restored the key
+        self.assertIn("выдать заново", self.cp.REDIS_DOWN)
 
     def test_permit_set_rounds_the_ttl_up(self):
         """DEBT-0124: int() cut 1.9 s to 1 s; the key must not expire before the file."""
@@ -1621,7 +1617,8 @@ class HooksDebtSweepTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, True)
         seen = d / "s.json"
         seen.write_text(json.dumps(["FACT old:"]))
-        out = "  - FACT a: x\n> DECISION #12 (2026-11-26): y\nFACT old: z\nplain text\n* FACT b: w"
+        out = ("  - FACT a: x\n> DECISION #12 (2026-11-26): y\nFACT old: z\nplain text\n* FACT b: w\n"
+               "see FACT c: inside a sentence\nas DECISION #13 said")
         self.assertEqual(kb_guard.pick_unseen(out, seen),
                          ["  - FACT a: x", "> DECISION #12 (2026-11-26): y", "* FACT b: w"])
         self.assertEqual(set(json.loads(seen.read_text())), {"FACT old:", "FACT a:", "DECISION #12", "FACT b:"})
