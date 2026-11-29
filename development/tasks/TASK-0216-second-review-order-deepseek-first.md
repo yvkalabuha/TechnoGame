@@ -2,7 +2,7 @@
 id: TASK-0216
 title: "Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "DECISIONS_LOG #623"
+review_ref: "reviewer: APPROVE e9aab0e3 (3 rounds); second review agy-sonnet accept e9aab0e3 (1 medium, 3 low to DEBT-0137)"
 created: 2026-11-29
 ---
 
