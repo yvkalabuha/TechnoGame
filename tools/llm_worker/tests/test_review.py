@@ -72,6 +72,14 @@ class InputTest(unittest.TestCase):
         self.assertNotIn("id: x", text)
         self.assertEqual(meta["generated"], ["mods/core/map/geo/manifest.json", "mods/core/map/provinces.yaml"])
         self.assertEqual(meta["files"], ["tools/a.py"])
+        real_read = review.context.read_blob
+
+        def no_generated(root, head, rel):
+            self.assertFalse(rel.startswith("mods/core/map/"), "generated blob read")
+            return real_read(root, head, rel)
+
+        with mock.patch.object(review.context, "read_blob", no_generated):
+            review.build_review_input("TASK-0001", base, head, repo.root, max_bytes=100_000)
         codex_text, _ = review.build_review_input("TASK-0001", base, head, repo.root, max_bytes=100_000, codex_mode=True)
         self.assertIn("skipped generated file", codex_text)
 

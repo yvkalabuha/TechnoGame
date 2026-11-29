@@ -32,6 +32,7 @@ AGY_RPD = 20  # careful guess of the subscription's daily room, not a documented
 AGY_USAGE_FILE = "agy-usage.json"  # in LEDGER_DIR
 MAX_COUNT = 4
 AGY_WS_DIR = config.WORKTREES_DIR.parent / "agy-ws"
+SKETCH_LOCK_DIR = config.LEDGER_DIR / "sketch-locks"  # one fixed place: the lock must not depend on runs_dir or shots_dir
 CAPACITY_RE = re.compile(r"HTTP 503|No capacity available|\bUnavailable\b", re.I)
 RESET_RE = re.compile(r"reset after\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?", re.I)
 DEFAULT_TIMEOUT_S = 400
@@ -795,12 +796,11 @@ def _check_task_count(task, count):
 
 
 @contextlib.contextmanager
-def task_lock(runs_dir, task):
+def task_lock(task):
     """One live sketch run per task (DEBT-0086): two runs would share the output folder and could overwrite each
     other's images and record. A second run is refused at once, not queued; the kernel drops the lock with the process."""
-    runs = Path(runs_dir)
-    runs.mkdir(parents=True, exist_ok=True)
-    with open(runs / f".sketch-{task}.lock", "a") as lock:
+    SKETCH_LOCK_DIR.mkdir(parents=True, exist_ok=True)
+    with open(SKETCH_LOCK_DIR / f"{task}.lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -815,9 +815,9 @@ def run_sketch(*args, brain_dir=BRAIN_DIR, runner=None, **kw):
     if runner is not None or kw.get("dry_run"):  # a dry run checks inputs only and starts nothing: no Box needed
         if kw.get("dry_run"):
             return _run_sketch(*args, brain_dir=brain_dir, runner=runner, **kw)
-        with task_lock(args[4] if len(args) > 4 else kw.get("runs_dir", config.RUNS_DIR), task):
+        with task_lock(task):
             return _run_sketch(*args, brain_dir=brain_dir, runner=runner, **kw)
-    with task_lock(args[4] if len(args) > 4 else kw.get("runs_dir", config.RUNS_DIR), task), \
+    with task_lock(task), \
             private_box(cwd_writable=True) as (box, private_brain):
         return _run_sketch(*args, brain_dir=private_brain, inside_brain=brain_dir,
                            runner=functools.partial(default_runner, box=box), **kw)

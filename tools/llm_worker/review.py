@@ -100,9 +100,10 @@ def _fence(label, body):
 
 def _generated_note(root, head, rel):
     try:
-        return f"skipped generated file {len(context.read_blob(root, head, rel))} bytes"
-    except context.ContextError:
+        size = _git(root, "cat-file", "-s", f"{head}:{rel}").decode().strip()  # size only, no blob read
+    except ReviewError:
         return "skipped generated file (deleted)"
+    return f"skipped generated file {size} bytes"
 
 
 def build_review_input(task_id, base, head, root=config.REPO_ROOT, max_bytes=MAX_INPUT_BYTES, codex_mode=False,

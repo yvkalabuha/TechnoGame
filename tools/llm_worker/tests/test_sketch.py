@@ -41,6 +41,9 @@ class SketchTest(unittest.TestCase):
         self.calls = []
         self.guard = RateGuard(t / "usage.json", rpm=50, rpd=50)
         self.addCleanup(self.tmp.cleanup)
+        lk = mock.patch.object(sketch, "SKETCH_LOCK_DIR", t / "locks")
+        lk.start()
+        self.addCleanup(lk.stop)
         m = mock.patch("tools.llm_worker.gitleaks.scan_text")
         self.scan = m.start()
         self.addCleanup(m.stop)
@@ -108,14 +111,16 @@ class SketchTest(unittest.TestCase):
 
         def run(cmd, cwd, timeout):
             if cmd[1] != "--version" and "busy" not in inner:
-                try:
-                    self.go(runner=base)  # a second live run of the same task
-                except sketch.SketchError as e:
-                    inner["busy"] = e.code
+                for key, kw in (("busy", {}), ("other_runs_dir", {"runs_dir": self.runs.parent / "runs2"})):
+                    try:
+                        self.go(runner=base, **kw)  # a second live run of the same task
+                    except sketch.SketchError as e:
+                        inner[key] = e.code
             return base(cmd, cwd, timeout)
 
         self.go(runner=run)
         self.assertEqual(inner["busy"], "task_busy")
+        self.assertEqual(inner["other_runs_dir"], "task_busy")
         self.assertEqual(len(list(self.runs.glob("sketch-TASK-0141-*.json"))), 1)
         self.go(runner=base)  # the lock is gone after the run
         self.assertEqual(len(list(self.runs.glob("sketch-TASK-0141-*.json"))), 2)

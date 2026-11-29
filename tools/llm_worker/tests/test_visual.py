@@ -103,9 +103,11 @@ class FramesAndRequest(Base):
             visual.load_frames([self.shots / "loop.png"], self.shots)
         self.assertEqual(cm.exception.code, "bad_frame")
         (self.tmp / "ring").symlink_to(self.tmp / "ring")
-        with mock.patch.object(config, "SHOTS_DIR", self.tmp / "ring"):
-            with self.assertRaises(visual.VisualError):
-                visual.load_frames([self.shots / "a.png"])
+        client = self.tmp / "repo" / config.CLIENT_SHOTS_REL
+        client.mkdir(parents=True)
+        with mock.patch.object(config, "SHOTS_DIR", self.tmp / "ring"), mock.patch.object(config, "CLIENT_SHOTS_DIR", client), \
+                mock.patch.object(config, "REPO_ROOT", self.tmp / "repo"):
+            self.assertEqual(visual.default_roots(), [client.resolve()])  # the looping root is skipped, the other stays
 
     def test_not_an_image_and_too_large_refused(self):
         (self.shots / "t.png").write_bytes(b"text")

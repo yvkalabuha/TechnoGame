@@ -440,7 +440,7 @@ class ChainTest(unittest.TestCase):
     def test_agy_prompt_names_worktree_without_touching_data(self):  # DEBT-0137
         self.use_agy_chain()
         prompts = []
-        _, _, rec = self.run_review("agy-sonnet", agy_runner=self.agy_ok(prompts, "claude-sonnet-5-5-medium"))
+        self.run_review("agy-sonnet", agy_runner=self.agy_ok(prompts, "claude-sonnet-5-5-medium"))
         p = prompts[0]
         self.assertIn("read them in the current directory", p)
         self.assertNotIn("/work", p)
