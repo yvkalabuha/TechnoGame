@@ -1,3 +1,46 @@
 # Rejected review findings and why (owner #591). Written by llm_worker review-confirm --rejected and
 # tools/development/rejections.py add; read into review, gate and research prompts. Do not edit ids.
-rejections: []
+rejections:
+- id: codex|tests/Singularity.Session.Tests/EraPriceSurplusTests.cs|1990 against build checks month one only pre
+    previous regression test
+  provider: codex
+  area: tests/Singularity.Session.Tests/EraPriceSurplusTests.cs
+  summary: The pre-1990 regression test checks only one month against the previous build.
+  reason: 'Not true: EraPriceSurplusTests compares the run with the rule on and off on every month before 1990 (loop
+    with HashAssert per month), Pre1990CandidatesTests compares all months 1945-09..1989-12 with and without the
+    31 candidates; the single-month anchor against the build before the task (529) is an '
+  ref: O-113
+  date: '2026-11-29'
+  source: review-TASK-0199-b5ba8b27-codex.json#1
+- id: codex|src/Singularity.Core/Institutes/InstituteSystem.Slots.cs|construction exceeds last months over reject
+    rule specified surplus threshold
+  provider: codex
+  area: src/Singularity.Core/Institutes/InstituteSystem.Slots.cs
+  summary: The construction rule can reject a surplus that exceeds the specified 20% threshold over the last 12
+    months.
+  reason: 'By design: O-110 replaced the exact 12-month window with an exponential average over 12 months (time
+    constant = window); a surplus above 20 % in a rolling exact window may be below it in the EMA. Accepted trade-off.'
+  ref: O-110
+  date: '2026-11-29'
+  source: review-TASK-0199-b5ba8b27-codex.json#2
+- id: codex|src/Singularity.Core/Institutes/InstituteSystem.Slots.cs|already block candidate due future historical
+    project start still whose
+  provider: codex
+  area: src/Singularity.Core/Institutes/InstituteSystem.Slots.cs
+  summary: A candidate whose AI start is still in the future can block a historical project that is already due.
+  reason: 'Data-dependent: an earlier slot blocks only when its window is open (CanBuild Ok) but its historical
+    start is in the future; with the current data no such slot remains by 1990 (all 27 pre-1961 candidates are built).
+    The general rule already behaves so. Recorded as tech debt DEBT-0130.'
+  ref: TASK-0205
+  date: '2026-11-29'
+  source: review-TASK-0199-b5ba8b27-codex.json#4
+- id: codex|development/tasks/TASK-0199-surplus-institutes-era-price.md|1990 combined feature lab measurement missing
+    post required
+  provider: codex
+  area: development/tasks/TASK-0199-surplus-institutes-era-price.md
+  summary: The required post-1990 Lab measurement for the combined feature is missing.
+  reason: The post-1990 Lab measurement is step 3 of TASK-0199 ("замер simulation-engineer после ядра") and runs
+    on main after the core lands; it is not a landing condition. Tracked in TASK-0195 (simulation-engineer).
+  ref: TASK-0195
+  date: '2026-11-29'
+  source: review-TASK-0199-b5ba8b27-codex.json#6
