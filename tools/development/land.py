@@ -224,7 +224,13 @@ def zone_gate(root: Path, task: str, files: list[str]) -> tuple[bool, str]:
     saved = list(sys.path)
     try:
         spec.loader.exec_module(mod)
-        outside = mod.outside_zone([agent], files, root, write_paths)
+        if (root / ".claude" / "agents" / f"{agent}.md").exists():
+            agents = [agent]
+        elif write_paths:  # no agent file (general-purpose, claude): the zone is the task's write_paths only
+            agents = []
+        else:
+            return False, f"agent '{agent}' has no agent file and the task has no write_paths: zone cannot be read"
+        outside = mod.outside_zone(agents, files, root, write_paths)
     except (SystemExit, OSError, ImportError) as ex:  # an agent without a zone hook or file cannot be judged
         return False, f"zone of agent '{agent}' cannot be read: {ex}"
     finally:
