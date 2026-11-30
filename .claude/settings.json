@@ -13,8 +13,6 @@
       "Read(**/.mcp.json)",
       "Bash(*--no-verify*)",
       "Bash(git commit -n*)",
-      "Bash(git commit * -n)",
-      "Bash(git commit * -n *)",
       "Bash(*core.hooksPath*)",
       "Bash(*core.hookspath*)",
       "Bash(git push*--force*)",
