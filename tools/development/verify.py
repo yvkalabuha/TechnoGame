@@ -24,6 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARED_MAP_CACHE = Path.home() / ".cache" / "singularity" / "map"
+KNOWN_STEPS = frozenset({"restore_map", "geo", "registry", "platform", "py_security", "restore", "build", "test", "selftest",
+                          "analysis", "llm_worker", "mcp_server", "map-packages", "map-tests", "map-determinism"})
 MAP_STEPS = ("geo", "map-packages", "map-tests", "map-determinism")
 MAP_TESTS_PROJECT = "tests/Singularity.MapBuilder.Tests/Singularity.MapBuilder.Tests.csproj"  # references MapBuilder
 
@@ -79,6 +81,10 @@ def make_sandbox(dotnet_path: str):
     inside = real.is_relative_to("/usr") or real.is_relative_to(home / ".dotnet")
     host_packages = home / ".nuget" / "packages"
     fresh = package_folder()
+    map_cache = Path(os.environ.get("SINGULARITY_MAP_CACHE") or SHARED_MAP_CACHE)
+    gitleaks = shutil.which("gitleaks")  # the leak-guard tests of the platform step run it
+    # Read-only mounts of the steps without network: map cache, gitleaks, the git directories of a worktree.
+    host_ro = [p for p in (map_cache, Path(gitleaks) if gitleaks else None, *git_dirs()) if p and p.exists()]
 
     class PackageSandbox(Sandbox):
         """The host NuGet cache is a read-only fallback folder in every step, restore included. New packages go
@@ -96,22 +102,22 @@ def make_sandbox(dotnet_path: str):
             if network:
                 a.remove("--unshare-net")
                 self.env.pop("NuGetAudit", None)
+                self.env.pop("SINGULARITY_MAP_CACHE", None)
             else:
                 self.env["NuGetAudit"] = "false"  # the vulnerability audit needs the network
+                if map_cache.is_dir():
+                    self.env["SINGULARITY_MAP_CACHE"] = str(map_cache)
             at = a.index("--chdir")
-            a[at:at] = ["--bind" if network else "--ro-bind", str(fresh), str(fresh)]
+            # The package steps run branch code with network: they see none of the host data of the offline steps.
+            offline = [] if network else [x for p in host_ro for x in ("--ro-bind", str(p), str(p))]
+            a[at:at] = ["--bind" if network else "--ro-bind", str(fresh), str(fresh), *offline]
             return a
 
     extra = [] if inside else [real]  # an SDK elsewhere must be visible, read-only
     py_home = Path(sys.prefix).resolve()
     if py_home.is_relative_to(home):
         extra.append(py_home)
-    map_cache = Path(os.environ.get("SINGULARITY_MAP_CACHE") or SHARED_MAP_CACHE)
-    gitleaks = shutil.which("gitleaks")  # the leak-guard tests of the platform step run it
-    extra += [p for p in (map_cache, Path(gitleaks) if gitleaks else None, *git_dirs()) if p and p.exists()]
     sb = PackageSandbox(ROOT, extra_ro=extra)
-    if map_cache.is_dir():
-        sb.env["SINGULARITY_MAP_CACHE"] = str(map_cache)
     sb.self_test()
     return sb
 
@@ -244,6 +250,9 @@ def run() -> int:
         env["SINGULARITY_MAP_CACHE"] = str(SHARED_MAP_CACHE)
 
     wanted = set(args.only.split(",")) if args.only else set()
+    if wanted - KNOWN_STEPS:
+        print(f"verify: unknown step(s) in --only: {', '.join(sorted(wanted - KNOWN_STEPS))}; known: {', '.join(sorted(KNOWN_STEPS))}")
+        return 2
     if args.sandbox_test and "build" in wanted:
         wanted.add("restore")  # the sandboxed build has --no-restore
     if args.sandbox_test and wanted & set(MAP_STEPS):

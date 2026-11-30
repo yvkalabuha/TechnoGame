@@ -315,6 +315,11 @@ class RunRefusalTest(unittest.TestCase):
              mock.patch.object(land, "second_review", return_value=(True, "Second-Review: fake accept")):
             self.assertEqual(self.land("--task", "TASK-0099"), 10)
 
+    def test_a_patch_that_disagrees_with_the_name_list_stops_the_landing_with_its_own_code(self):
+        self.branch_with("docs/a.md")
+        with mock.patch.object(land, "reviewer_text", side_effect=land.ReviewerTextMismatch("x")):
+            self.assertEqual(self.land(), 11)
+
     def test_docs_change_goes_on_to_verify(self):
         self.branch_with("docs/a.md")
         self.assertEqual(self.land(), 1)  # 1 = the (mocked) verify failed: no review was demanded
@@ -398,16 +403,20 @@ class ReviewerTextTest(unittest.TestCase):
         head = self.head_with("docs/f.md", "x\x0c" + self.PHRASE + "\n")
         self.assertEqual(len(land.reviewer_text(self.repo, self.base, head)), 1)
 
+    def test_a_lone_carriage_return_cannot_hide_the_phrase(self):
+        head = self.head_with("docs/cr.md", "x\r" + self.PHRASE + "\n")
+        self.assertEqual(len(land.reviewer_text(self.repo, self.base, head)), 1)
+
     def test_a_patch_that_disagrees_with_the_name_list_fails_the_check(self):
         head = self.head_with("docs/g.md", "x\n")
         real = subprocess.run
         def fake(cmd, **k):
             r = real(cmd, **k)
             if "--name-only" in cmd:
-                r.stdout = ""
+                r.stdout = b""
             return r
         with mock.patch.object(land.subprocess, "run", fake):
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(land.ReviewerTextMismatch):
                 land.reviewer_text(self.repo, self.base, head)
 
     def test_a_statement_that_something_was_checked_is_not_flagged(self):

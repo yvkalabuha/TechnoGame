@@ -138,6 +138,19 @@ class SandboxedTestStep(unittest.TestCase):
         self.assertNotIn("ran", out)
 
 
+class OnlyNames(unittest.TestCase):
+    def test_an_unknown_step_name_is_an_error(self) -> None:
+        ran: list[str] = []
+        with mock.patch.object(verify, "execute", lambda name, *a: ran.append(name) or (0, "")), \
+             mock.patch.object(sys, "argv", ["verify.py", "--only", "registry,hooks"]):
+            self.assertEqual(verify.main(), 2)
+        self.assertEqual(ran, [])
+
+    def test_the_known_names_are_the_steps_of_the_widest_plan(self) -> None:
+        with mock.patch.object(verify, "dotnet", lambda: "dn"), mock.patch.object(verify, "uv", lambda: "/x/uv"):
+            self.assertEqual({n for n, _ in verify.steps(True, True, sandbox=True)}, set(verify.KNOWN_STEPS))
+
+
 class SandboxFromMain(unittest.TestCase):
     def test_sandbox_module_comes_from_the_exported_root(self) -> None:
         import os
@@ -238,6 +251,21 @@ class SandboxIsolation(unittest.TestCase):
             rc, _ = self.sb.run(["/bin/touch", str(d / ".sandbox-probe")], timeout=30)
             self.assertNotEqual(rc, 0, d)
             self.assertFalse((d / ".sandbox-probe").exists())
+
+    def test_the_networked_steps_get_no_host_mounts_of_the_offline_ones(self) -> None:
+        mounted = lambda a: {a[i + 1] for i, x in enumerate(a) if x in ("--ro-bind", "--bind")}
+        online, offline = mounted(self.sb.argv(["x"], network=True)), mounted(self.sb.argv(["x"]))
+        host = {str(d) for d in verify.git_dirs()}
+        if verify.SHARED_MAP_CACHE.is_dir():
+            host.add(str(verify.SHARED_MAP_CACHE))
+        if verify.shutil.which("gitleaks"):
+            host.add(verify.shutil.which("gitleaks"))
+        if not host:
+            self.skipTest("no git directory, map cache or gitleaks to mount")
+        self.assertTrue(host <= offline)
+        self.assertFalse(host & online)
+        self.sb.argv(["x"], network=True)
+        self.assertNotIn("SINGULARITY_MAP_CACHE", self.sb.env)
 
     def test_the_audit_is_off_without_network_only(self) -> None:
         self.sb.argv(["x"], network=True)
