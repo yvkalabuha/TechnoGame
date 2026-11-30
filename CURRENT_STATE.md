@@ -22,6 +22,7 @@
 - TASK-0236 [IN_PROGRESS] Security debt: guard_bash accepts quoted paths after cd and git -C (DEBT-0144) (general-purpose)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
+- TASK-0239 [APPROVED] Security debt: zone gate for tasks of agents without an agent file uses write_paths only (DEBT-0153) (developer)
 <!-- registry:active:end -->
 
 ## Блокеры
