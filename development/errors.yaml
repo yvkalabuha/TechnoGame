@@ -132,3 +132,18 @@ errors:
     before asking for a permit
   repeats: []
   status: open
+- id: ERR-0010
+  date: '2026-11-30'
+  executor: orchestrator
+  kind: process
+  area: shots/tech map
+  symptom: Owner saw the stage 1 tech map (flat disc, -/+ buttons, large institute cards) in the shot batch and
+    called it an old version
+  cause: 'Orchestrator proposed shooting and landing the stage 1 branch for visual acceptance although the owner
+    had already superseded its look by #582 (stage 2, TASK-0196); build was current, the design was outdated'
+  found_by: owner
+  cost: low
+  fix: Before a shot batch, check the branch design against later owner decisions on the same screen; superseded
+    looks are shown as interim and not judged for beauty (#641)
+  repeats: []
+  status: open
