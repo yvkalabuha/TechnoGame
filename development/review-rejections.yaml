@@ -316,3 +316,23 @@ rejections:
   ref: ''
   date: '2026-11-30'
   source: review-TASK-0230-4bdad2e5-deepseek.json#2
+- id: deepseek|tests/Singularity.MapBuilder.Tests/DownloadLimitTests.cs|after created directories empty folder leaking
+    never partial removed runs temp tempdir test
+  provider: deepseek
+  area: tests/Singularity.MapBuilder.Tests/DownloadLimitTests.cs
+  summary: Temp directories created by TempDir() are never removed, leaking empty/partial directories in the OS
+    temp folder after test runs.
+  reason: DEBT-0152
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0238-3dd7f876-deepseek.json#1
+- id: deepseek|tools/map/MapBuilder/TerrainSources.cs|206 body content empty existing file final larger length maxbytes
+    move part path promote response resumed
+  provider: deepseek
+  area: tools/map/MapBuilder/TerrainSources.cs
+  summary: The final File.Move(part, path) can promote an existing .part larger than maxBytes when a resumed 206
+    response has no Content-Length and an empty body.
+  reason: DEBT-0152
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0238-3dd7f876-deepseek.json#2

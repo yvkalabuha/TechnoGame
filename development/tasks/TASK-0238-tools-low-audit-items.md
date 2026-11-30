@@ -2,7 +2,7 @@
 id: TASK-0238
 title: "Security debt: low code audit items in tools - map download size limit, provider answer size limit, command line kept out of Redis locks (DEBT-0147 part)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «продолжай с долгами безопасности»"
+review_ref: "reviewer: APPROVE 9d558a3f (rounds f2f33088); second review deepseek 3 rounds, fixes 29d5f6c8, 3dd7f876 (+orchestrator 171c932d test fake), accept 3dd7f876 with lows deferred to DEBT-0152; landed c7dfd30"
 created: 2026-11-30
 ---
 

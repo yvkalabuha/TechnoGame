@@ -253,7 +253,7 @@
 | [TASK-0235](../development/tasks/TASK-0235-security-debts-verify-sandbox.md) | IN_PROGRESS | Security debts: Python verify steps in the sandbox, platform tool tests in verify, land.py review tails (DEBT-0148, 0149, 0150, 0143 #3) | MS-M0 |
 | [TASK-0236](../development/tasks/TASK-0236-guard-bash-quoted-paths.md) | IN_PROGRESS | Security debt: guard_bash accepts quoted paths after cd and git -C (DEBT-0144) | MS-M0 |
 | [TASK-0237](../development/tasks/TASK-0237-agy-keyring-item-filter.md) | IN_PROGRESS | Security debt: agy sandbox reaches only its own keyring item through a method and path filtered D-Bus proxy (DEBT-0145) | MS-M0 |
-| [TASK-0238](../development/tasks/TASK-0238-tools-low-audit-items.md) | IN_PROGRESS | Security debt: low code audit items in tools - map download size limit, provider answer size limit, command line kept out of Redis locks (DEBT-0147 part) | MS-M0 |
+| [TASK-0238](../development/tasks/TASK-0238-tools-low-audit-items.md) | DONE | Security debt: low code audit items in tools - map download size limit, provider answer size limit, command line kept out of Redis locks (DEBT-0147 part) | MS-M0 |
 
 ## Гипотезы
 
