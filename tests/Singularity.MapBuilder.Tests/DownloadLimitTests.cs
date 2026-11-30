@@ -23,6 +23,8 @@ public class DownloadLimitTests
         public override void Flush() { }
         public override int Read(byte[] buffer, int offset, int count)
         {
+            // Reaching the end means the caller read everything: the cap should have stopped it long before.
+            if (left == 0) throw new InvalidOperationException("body was read to the end");
             int n = (int)Math.Min(count, left);
             Array.Clear(buffer, offset, n);
             left -= n;
@@ -90,6 +92,43 @@ public class DownloadLimitTests
         var dir = TempDir();
         var path = Path.Combine(dir, "r.tif");
         using var http = new HttpClient(new Stub(_ => Streamed(1_000_000)));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.DownloadAsync(http, "http://test.invalid/r.tif", path, maxBytes: 1000));
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [Fact]
+    public async Task Ohm_fetch_posts_and_stops_a_body_without_length_at_the_limit()
+    {
+        var cache = TempDir();
+        using var http = new HttpClient(new Stub(r =>
+        {
+            Assert.Equal(HttpMethod.Post, r.Method);
+            return Streamed(1_000_000);
+        }));
+        var lk = new SourceLock { Sources = { new SourceEntry { Id = "ohm:test", Kind = "ohm", Url = "http://test.invalid/api", Query = "[out:json];", Sha256 = "00" } } };
+        await Assert.ThrowsAsync<InvalidDataException>(() => Sources.FetchAsync(lk, cache, false, http, maxBytes: 1000));
+        Assert.Empty(Directory.GetFiles(cache));
+    }
+
+    [Fact]
+    public async Task Range_request_reads_the_body_under_the_cap_not_buffered_whole()
+    {
+        using var http = new HttpClient(new Stub(_ => Streamed(1_000_000)));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.RangeAsync(http, "http://test.invalid/r.tif", 0, 1000));
+    }
+
+    [Fact]
+    public async Task Terrain_resume_over_the_limit_deletes_the_part_file()
+    {
+        var dir = TempDir();
+        var path = Path.Combine(dir, "r.tif");
+        File.WriteAllBytes(path + ".part", new byte[500]);
+        using var http = new HttpClient(new Stub(_ =>
+        {
+            var c = new ByteArrayContent(new byte[600]);
+            c.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(500, 1099, 1100);
+            return new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = c };
+        }));
         await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.DownloadAsync(http, "http://test.invalid/r.tif", path, maxBytes: 1000));
         Assert.Empty(Directory.GetFiles(dir));
     }

@@ -103,8 +103,9 @@ internal static class Sources
     /// <summary>OHM snapshot = raw text of the Overpass "elements" array. The pinned [date:] clause makes the query reproducible.</summary>
     private static async Task<byte[]> FetchOhmAsync(HttpClient http, SourceEntry e, long max)
     {
-        using var content = new FormUrlEncodedContent(new[] { new KeyValuePair<string, string>("data", e.Query!) });
-        using var resp = await http.PostAsync(e.Url, content);
+        using var req = new HttpRequestMessage(HttpMethod.Post, e.Url) { Content = new FormUrlEncodedContent(new[] { new KeyValuePair<string, string>("data", e.Query!) }) };
+        // Headers only: the body is read under the cap, never buffered whole first.
+        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
         resp.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await ReadCappedAsync(resp.Content, max, e.Id));
         return Encoding.UTF8.GetBytes(doc.RootElement.GetProperty("elements").GetRawText());

@@ -20,6 +20,14 @@ class CmdInfoTest(unittest.TestCase):
         self.assertEqual(a, redis_kv.cmd_info(["t", "a"])["args_sha"])
         self.assertNotEqual(a, redis_kv.cmd_info(["t", "b"])["args_sha"])
 
+    def test_capacity_shows_prog_and_short_hash(self):
+        import capacity
+        info = redis_kv.cmd_info(["/bin/tool", "secret"])
+        label = capacity.holder_label(info)
+        self.assertEqual(label, f"tool #{info['args_sha'][:6]}")
+        self.assertEqual(capacity.holder_label({"branch": "b", **info}), "b")
+        self.assertEqual(capacity.holder_label({}), "")
+
 
 if __name__ == "__main__":
     unittest.main()

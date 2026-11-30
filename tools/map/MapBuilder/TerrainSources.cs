@@ -64,7 +64,10 @@ internal static class TerrainSources
                 bool append = resp.StatusCode == HttpStatusCode.PartialContent;
                 long done = append ? have : 0;
                 if (resp.Content.Headers.ContentLength is long declared && done + declared > maxBytes)
+                {
+                    if (append) File.Delete(part); // a resumed part is useless once the whole file is known to be too big
                     throw new InvalidDataException($"{url}: download of {done + declared} bytes is over the limit of {maxBytes}");
+                }
                 await using (var fs = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write))
                 {
                     await using var body = await resp.Content.ReadAsStreamAsync(cts.Token);
@@ -92,7 +95,7 @@ internal static class TerrainSources
         }
     }
 
-    private static async Task<byte[]> RangeAsync(HttpClient http, string url, long off, int count)
+    internal static async Task<byte[]> RangeAsync(HttpClient http, string url, long off, int count)
     {
         for (int attempt = 0; ; attempt++)
         {
@@ -101,7 +104,7 @@ internal static class TerrainSources
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
                 req.Headers.Range = new RangeHeaderValue(off, off + count - 1);
                 using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-                using var resp = await http.SendAsync(req, cts.Token);
+                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
                 resp.EnsureSuccessStatusCode();
                 return await Sources.ReadCappedAsync(resp.Content, count, url, cts.Token); // a ranged answer is never longer than asked
             }
