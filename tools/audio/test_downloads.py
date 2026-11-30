@@ -1,0 +1,125 @@
+"""Audit C3/C4: checked audio downloads. No network: safe_download._open is replaced by a fake."""
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build_listening_pack as blp  # noqa: E402
+import prepare_external as pe  # noqa: E402
+import safe_download as sd  # noqa: E402
+
+
+class FakeResp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def serving(data):
+    return mock.patch.object(sd, "_open", lambda req, timeout: FakeResp(data))
+
+
+class UrlChecks(unittest.TestCase):
+    def test_file_scheme_refused_and_not_read(self):
+        with tempfile.NamedTemporaryFile(suffix=".txt") as t:
+            t.write(b"secret")
+            t.flush()
+            with self.assertRaises(ValueError):
+                blp.http("file://" + t.name, binary=True)
+
+    def test_foreign_host_refused(self):
+        for u in ("https://evil.example/a.mp3", "https://upload.wikimedia.org.evil.example/a.ogg",
+                  "https://user@cdn.freesound.org/a.mp3", "ftp://cdn.freesound.org/a.mp3"):
+            with self.assertRaises(sd.DownloadRefused, msg=u):
+                sd.check_url(u)
+
+    def test_plain_http_refused_unless_upgraded(self):
+        with self.assertRaises(sd.DownloadRefused):
+            sd.check_url("http://cdn.freesound.org/a.mp3")
+        self.assertEqual(sd.check_url("http://www.scottbuckley.com.au/a.mp3", upgrade_http=True),
+                         "https://www.scottbuckley.com.au/a.mp3")
+
+    def test_redirect_to_foreign_target_refused(self):
+        with self.assertRaises(sd.DownloadRefused):
+            sd._CheckedRedirect().redirect_request(mock.Mock(), None, 302, "Found", {}, "file:///etc/hostname")
+
+    def test_listed_host_fetches(self):
+        with serving(b"data"):
+            self.assertEqual(blp.http("https://cdn.freesound.org/previews/1/1-hq.mp3", binary=True), b"data")
+
+    def test_manifest_hosts_are_allowed(self):
+        with open(blp.MANIFEST, encoding="utf-8") as f:
+            for s in json.load(f)["sources"].values():
+                sd.check_url(s["audio_url"], upgrade_http=True)
+                sd.check_url(s["page"], upgrade_http=True)
+
+
+class ListeningPackPin(unittest.TestCase):
+    INFO = {"title": "t", "author": "a", "licence": "CC0 1.0", "attribution": False, "licence_url": "u",
+            "audio_url": "https://cdn.freesound.org/previews/1/1-hq.mp3", "grade": "g"}
+
+    def fetch(self, work, data, pinned_sha, repin=False):
+        man = os.path.join(work, "m.json")
+        with open(man, "w") as f:
+            json.dump({"sources": {"k": {"sha256": pinned_sha}}}, f)
+        fake_http = lambda u, binary=False: data if binary else "page"  # noqa: E731
+        with mock.patch.object(blp, "SOURCES", {"k": "https://freesound.org/people/x/sounds/1/"}), \
+                mock.patch.object(blp, "MANIFEST", man), mock.patch.object(blp, "http", fake_http), \
+                mock.patch.object(blp, "parse_page", lambda *a: dict(self.INFO)):
+            return blp.fetch_all(work, repin)[0]
+
+    def test_mismatch_is_error_and_file_removed(self):
+        with tempfile.TemporaryDirectory() as work:
+            with self.assertRaises(sd.HashMismatch):
+                self.fetch(work, b"changed", sd.sha256_bytes(b"original"))
+            self.assertFalse(os.path.exists(os.path.join(work, "raw", "k.mp3")))
+
+    def test_match_passes(self):
+        with tempfile.TemporaryDirectory() as work:
+            got = self.fetch(work, b"original", sd.sha256_bytes(b"original"))
+            self.assertEqual(got["k"]["sha256"], sd.sha256_bytes(b"original"))
+
+    def test_repin_accepts_change(self):
+        with tempfile.TemporaryDirectory() as work:
+            got = self.fetch(work, b"changed", sd.sha256_bytes(b"original"), repin=True)
+            self.assertEqual(got["k"]["sha256"], sd.sha256_bytes(b"changed"))
+
+
+class PrepareExternal(unittest.TestCase):
+    ITEMS = [("irradiated_skies.ogg", "m/x.ogg", -23.0, 0)]
+
+    def run_main(self, pin):
+        with tempfile.TemporaryDirectory() as root, serving(b"abc"), \
+                mock.patch.object(pe, "ROOT", root), mock.patch.object(pe, "ITEMS", self.ITEMS), \
+                mock.patch.dict(pe.PINS, {"irradiated_skies.ogg": pin}), \
+                mock.patch.object(pe.subprocess, "run") as run:
+            with self.assertRaises(sd.HashMismatch):
+                pe.main()
+            run.assert_not_called()  # ffmpeg never sees an unverified file
+            self.assertEqual(os.listdir(root), [])
+
+    def test_unpinned_refused(self):
+        self.run_main(None)
+
+    def test_mismatch_refused_and_nothing_written(self):
+        self.run_main(sd.sha256_bytes(b"other"))
+
+    def test_pinned_match_passes_check(self):
+        with mock.patch.dict(pe.PINS, {"a": sd.sha256_bytes(b"abc")}):
+            pe.check_pin("a", b"abc")
+
+    def test_foreign_base_refused(self):
+        with mock.patch.object(pe, "BASE", "https://evil.example/"), serving(b"abc"), \
+                mock.patch.object(pe, "ITEMS", self.ITEMS), self.assertRaises(sd.DownloadRefused):
+            pe.main()
+
+
+if __name__ == "__main__":
+    unittest.main()

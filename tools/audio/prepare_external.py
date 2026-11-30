@@ -8,11 +8,21 @@ Usage: python3 tools/audio/prepare_external.py
 import os
 import re
 import subprocess
+import sys
 import tempfile
-import urllib.request
+
+import safe_download
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "Singularity.Client.Spike", "assets", "audio")
 BASE = "https://opengameart.org/sites/default/files/"
+# sha256 of each downloaded source (code audit C4). None = not pinned yet: the run is refused and prints the observed hash.
+# The originals are not in the repository (only the converted OGG files), so no value was invented: check the hash
+# against the licence page and set it here.
+PINS = {
+    "irradiated_skies.ogg": None,
+    "led_twlight.ogg": None,
+    "light_through_a_pale_window.mp3": None,
+}
 # (url file, output path, target LUFS, trim seconds or 0)
 ITEMS = [
     ("irradiated_skies.ogg", "music/irradiated_skies.ogg", -23.0, 0),
@@ -26,13 +36,24 @@ def measure(path):
     return float(re.findall(r"I:\s+(-?\d+\.\d+) LUFS", out)[-1])
 
 
+def check_pin(name, data):
+    """Raises HashMismatch unless data matches the pinned sha256 of name; nothing is written before this passes."""
+    got = safe_download.sha256_bytes(data)
+    want = PINS.get(name)
+    if want is None:
+        raise safe_download.HashMismatch("%s has no pinned sha256 (observed %s); verify it and set it in PINS" % (name, got))
+    if got != want:
+        raise safe_download.HashMismatch("%s: sha256 %s differs from the pinned %s" % (name, got, want))
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         for src, dst, target, trim in ITEMS:
             raw = os.path.join(tmp, os.path.basename(src))
-            req = urllib.request.Request(BASE + src, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=120) as r, open(raw, "wb") as f:
-                f.write(r.read())
+            data = safe_download.fetch_bytes(BASE + src, {"User-Agent": "Mozilla/5.0"})
+            check_pin(src, data)
+            with open(raw, "wb") as f:
+                f.write(data)
             cut = ["-t", str(trim)] if trim else []
             wav = os.path.join(tmp, "x.wav")
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", raw, *cut, "-ar", "48000", "-ac", "2", wav], check=True)
@@ -44,4 +65,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except safe_download.HashMismatch as e:
+        sys.exit("ERROR: %s" % e)

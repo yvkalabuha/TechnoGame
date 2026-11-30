@@ -23,8 +23,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 import wave
+
+import safe_download
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -210,11 +211,9 @@ def sha256(path):
 
 def http(url, binary=False):
     ua = "SingularityListeningPack/1.0 (personal game project; ffmpeg pack builder)" if "wikimedia.org" in url else "curl/8.0"
-    req = urllib.request.Request(url, headers={"User-Agent": ua})
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
-                data = r.read()
+            data = safe_download.fetch_bytes(url, {"User-Agent": ua})
             break
         except urllib.error.HTTPError as e:  # 429 is a rate limit, not a refusal: wait and retry politely
             if e.code != 429 or attempt == 2:
@@ -270,7 +269,7 @@ def parse_page(key, url, page):
             "licence_url": lic[1], "audio_url": m.group(0), "grade": "Freesound HQ preview (mp3)"}
 
 
-def fetch_all(work):
+def fetch_all(work, repin=False):
     """Fetches every source; returns (sources dict key -> info with local path, not_obtained list)."""
     pinned = {}
     if os.path.exists(MANIFEST):
@@ -292,7 +291,10 @@ def fetch_all(work):
             info.update(page=url, sha256=sha256(raw), path=raw)
             old = pinned.get(key)
             if old and old.get("sha256") != info["sha256"]:
-                print("WARNING: %s sha256 differs from the pinned manifest" % key, file=sys.stderr)
+                if not repin:
+                    os.remove(raw)  # a mismatching file is not kept as a cache entry
+                    raise safe_download.HashMismatch("%s: sha256 %s differs from the pinned %s (use --repin to replace the pin on purpose)" % (key, info["sha256"], old.get("sha256")))
+                print("repinned %s: sha256 changed" % key, file=sys.stderr)
             got[key] = info
         except (urllib.error.URLError, ValueError, AttributeError) as e:
             wiki_limited = wiki_limited or ("wikimedia.org" in url and "429" in str(e))
@@ -539,10 +541,14 @@ def write_credits(srcs, used):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", default=os.path.join(tempfile.gettempdir(), "singularity_listening_pack"))
+    ap.add_argument("--repin", action="store_true", help="accept changed sha256 values and rewrite the manifest")
     args = ap.parse_args()
     work = args.work
     os.makedirs(os.path.join(work, "tmp"), exist_ok=True)
-    got, missing = fetch_all(work)
+    try:
+        got, missing = fetch_all(work, args.repin)
+    except safe_download.HashMismatch as e:
+        sys.exit("ERROR: %s" % e)
     for key, info in got.items():
         info["key"] = key
         if not key.startswith("music_"):  # music is only cut by time, no onset analysis
