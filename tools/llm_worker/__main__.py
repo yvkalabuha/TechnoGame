@@ -64,6 +64,9 @@ def main(argv=None):
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--confirmed", action="store_true")
     g.add_argument("--rejected", action="store_true")
+    p.add_argument("--class", dest="rej_class", choices=review_mod.REJECT_CLASSES,
+                   help="required with --rejected: false (not a defect), deferred, accepted-risk, out-of-scope")
+    p.add_argument("--commit", help="with --confirmed: the commit that fixed the finding")
     p.add_argument("--reason", help="why the finding is rejected; later reviews see it (also in other tasks, via the journal)")
     p.add_argument("--ref", default="", help="decision that settles it: ADR-NNNN, #NNN, TASK-NNNN (goes to the journal)")
     p.add_argument("--journal", type=Path, default=config.REPO_ROOT / rejections.JOURNAL_REL,
@@ -160,12 +163,21 @@ def main(argv=None):
             return 4
         return 0
     if a.cmd == "review-confirm":
+        if a.rejected and not a.rej_class:
+            print(f"error: --rejected needs --class {{{'|'.join(review_mod.REJECT_CLASSES)}}}")
+            return 5
+        if a.confirmed and a.rej_class:
+            print("error: --class goes with --rejected only")
+            return 5
         try:
-            n = review_mod.mark_finding(a.record, a.finding, a.confirmed, a.reason, journal=a.journal, ref=a.ref)
+            n = review_mod.mark_finding(a.record, a.finding, a.confirmed, a.reason, journal=a.journal, ref=a.ref,
+                                        rej_class=a.rej_class, commit=a.commit)
         except review_mod.ReviewError as e:
             print(f"error: {e}")
             return 5
         print(f"finding {a.finding}/{n}: {'confirmed' if a.confirmed else 'rejected'}")
+        if a.confirmed and not a.commit:
+            print("warning: no --commit: the fix is not linked to the confirmation")
         if a.rejected and not a.reason:
             print("warning: no --reason: the journal keeps 'no reason recorded', which does not stop a repeat")
         return 0

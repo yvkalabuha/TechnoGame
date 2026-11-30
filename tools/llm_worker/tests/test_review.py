@@ -172,6 +172,36 @@ class RunTest(unittest.TestCase):
         return review.run_review("TASK-0001", self.base, self.head, provider, root=self.repo.root,
                                  runs_dir=self.tmp / "runs", attempts_dir=self.tmp / "attempts", log=lambda m: None, **kw)
 
+    def test_record_has_run_times(self):  # TASK-0226
+        _, _, rec = self.run_review("deepseek", make_provider=lambda: FakeProvider([GOOD]))
+        run = rec["run"]
+        self.assertLessEqual(run["started_at"], run["finished_at"])
+        self.assertGreaterEqual(run["seconds"], run["provider_seconds"])
+        self.assertEqual(rec["created_at"], run["finished_at"])
+
+    def test_deepseek_failure_cause_is_in_the_review_record(self):  # TASK-0226
+        _, _, rec = self.run_review("auto", make_provider=lambda: FakeProvider([RuntimeError("upstream 502 bad gateway")]),
+                                    codex_runner=lambda p, w: (json.dumps(GOOD), {}))
+        self.assertEqual(rec["provider"], "codex")
+        fb = rec["fallbacks"][0]
+        self.assertEqual((fb["from"], fb["reason"], fb["error_type"]), ("deepseek", "deepseek_failed", "RuntimeError"))
+        self.assertIn("502", fb["error"])
+
+    def test_mark_class_and_commit_and_old_sidecar(self):  # TASK-0226
+        path, _, _ = self.run_review("deepseek", make_provider=lambda: FakeProvider([GOOD]))
+        review.mark_finding(path, 1, False, "r", rej_class="deferred")
+        review.mark_finding(path, 2, True, commit="abc1234")
+        side = json.loads(review.confirm_path(path).read_text())
+        self.assertEqual((side["classes"], side["commits"], side["confirmed"]), ({"1": "deferred"}, {"2": "abc1234"}, {"1": False, "2": True}))
+        review.mark_finding(path, 1, True)  # a new mark replaces the class
+        self.assertNotIn("classes", json.loads(review.confirm_path(path).read_text()))
+        for bad in ({"confirmed": True, "rej_class": "false"}, {"confirmed": False, "rej_class": "nope"}, {"confirmed": False, "commit": "x"}):
+            with self.assertRaises(ReviewError):
+                review.mark_finding(path, 1, **bad)
+        review.confirm_path(path).write_text(json.dumps({"confirmed": {"1": False}, "reasons": {"1": "old"}}))
+        review.mark_finding(path, 2, False, rej_class="false")  # a sidecar without classes
+        self.assertEqual(json.loads(review.confirm_path(path).read_text())["classes"], {"2": "false"})
+
     def test_record_lists_skipped_generated_files(self):  # DEBT-0064
         self.repo, self.base, self.head = make_repo(changed={"tools/a.py": "x = 2\n", "mods/core/map/regions.yaml": "a: 1\n"})
         _, _, rec = self.run_review("deepseek", make_provider=lambda: FakeProvider([GOOD]))

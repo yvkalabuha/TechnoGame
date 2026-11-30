@@ -400,7 +400,8 @@ class ChainTest(unittest.TestCase):
         fake = FakeProvider([RuntimeError("balance exhausted")])
         _, _, rec = self.run_review("auto", codex_runner=self.codex_ok, make_provider=lambda: fake)
         self.assertEqual((rec["provider"], rec["fallback"]), ("codex", "deepseek_failed"))
-        self.assertEqual(rec["fallbacks"], [{"from": "deepseek", "reason": "deepseek_failed"}])
+        self.assertEqual(rec["fallbacks"], [{"from": "deepseek", "reason": "deepseek_failed", "error_type": "RuntimeError",
+                                          "error": "balance exhausted"}])  # TASK-0226: the cause is in the record
         self.assertIsNone(limitstate.limited_until(NOW, self.state))  # Codex answered: nothing to remember
 
     def test_auto_both_fail_refuses_with_the_last_reason_and_remembers_the_limit(self):

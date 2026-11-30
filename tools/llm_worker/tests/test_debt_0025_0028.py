@@ -139,9 +139,12 @@ class ReviewRecordTest(unittest.TestCase):
         path, _, _ = self.run_review()
         with mock.patch("builtins.print"):
             self.assertEqual(cli.main(["review-confirm", str(path), "--finding", "2", "--rejected",
+                                      "--journal", str(self.tmp / "journal.yaml")]), 5)  # TASK-0226: a class is required
+            self.assertEqual(cli.main(["review-confirm", str(path), "--finding", "2", "--rejected", "--class", "false",
                                       "--journal", str(self.tmp / "journal.yaml")]), 0)
             self.assertEqual(cli.main(["review-confirm", str(path), "--finding", "9", "--confirmed"]), 5)
-        self.assertEqual(json.loads(review.confirm_path(path).read_text())["confirmed"], {"2": False})
+        side = json.loads(review.confirm_path(path).read_text())
+        self.assertEqual((side["confirmed"], side["classes"]), ({"2": False}, {"2": "false"}))
 
     def test_sandbox_unavailable_is_logged(self):
         def runner(prompt, wt):
