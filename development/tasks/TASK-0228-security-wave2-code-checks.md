@@ -46,3 +46,9 @@ docs/security/audit-2026-11-30.md (N3, G12); docs/architecture/notes/security-sy
 - [ ] Второе ревью (защитные пути) и «влей» владельца (#630)
 
 ## Результат
+- C#: `src/Directory.Build.props` — `EnableNETAnalyzers` + `AnalysisModeSecurity=All`. Находок в src/** нет, правок кода и подавлений нет, эталоны не тронуты. Проба: временный `MD5.HashData` в Kernel даёт ошибку CA5351 (файл удалён). Правило не распространено на `tests/Directory.Build.props` (там свои настройки; вне объёма).
+- `tools/development/py_security_check.py` (+ `test_py_security_check.py`, 13 тестов): shell=True, os.system/popen, eval/exec, pickle/marshal, yaml.load без SafeLoader, mktemp, verify=False. Исключения — файл `py_security_exceptions.txt` (строка + причина, устаревшее исключение — ошибка); сейчас файла нет, дерево чисто. Шаг `py_security` в `verify.py`. Под Python < 3.12 файлы с новым синтаксисом (tools/mcp_server, PEP 695) пропускаются с сообщением SKIP; в CI (3.12) проверяются.
+- CI: все `uses:` по полному SHA с комментарием тега (SHA через `gh api`, теги v4/v5/v3 разрешены до коммита); шаг «Vulnerable packages» (`dotnet list package --vulnerable --include-transitive`, отказ при находках); шаг py_security_check; S3: `leak_scan.py` и `py_security_check.py` берутся из `origin/main`.
+- `.github/workflows/codeql.yml` (csharp и python, build-mode none, push main, PR, еженедельно); `.github/dependabot.yml` (github-actions, nuget, uv для tools/mcp_server; раз в неделю, лимит 2-3).
+- Проверка «тест падает без проверки»: обнуление ветки os.system в сканере роняет 5 тестов (проверено).
+- Не проверено: работа CodeQL build-mode none для csharp и разбор YAML самим GitHub (только yaml.safe_load); шаг Vulnerable packages в CI на английском выводе (локально вывод русский, найденных уязвимостей нет); Dependabot. Первый PR: шаг py_security в CI берёт скрипт из main, где его ещё нет, поэтому упадёт до посадки (ожидаемо; после посадки в main — зелёный).
