@@ -14,7 +14,7 @@ So main never holds a commit that was not built and tested as merged.
      tests, golden files, project files) or tools/** needs a Codex review record for the branch
      head (`python3 -m tools.llm_worker review`). land.py runs the review if the record is
      missing. A `changes_requested` verdict or an open high finding stops the landing; a finding
-     is closed with `python3 -m tools.llm_worker review-confirm <record> --finding N --rejected`
+     is closed with `python3 -m tools.llm_worker review-confirm <record> --finding N --rejected --class false|deferred|accepted-risk|out-of-scope --reason ...`
      after the Orchestrator checked it, or by a new commit and a new review.
 
   0a. decisions and facts (#597): a branch that adds a row to the decisions log (DECISIONS_LOG.md or a file of
