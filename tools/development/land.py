@@ -74,10 +74,14 @@ CODE_PATHS = ("src/", "tests/", "mods/", "tools/", "lab/", ".github/")
 PROTECTED_PATHS = (".claude/", ".githooks/", ".github/")
 PROTECTED_FILES = ("CLAUDE.md",)
 
+# What verify.py imports for the sandboxed test step: taken from main, never from the merged tree.
+SANDBOX_FILES = ("tools/llm_worker/__init__.py", "tools/llm_worker/sandbox.py",
+                 "tools/llm_worker/verifiers/__init__.py", "tools/llm_worker/verifiers/common.py")
 VERIFY_LAUNCHER = (
-    "import sys\n"
+    "import os, sys\n"
     "src, fake = sys.argv[1], sys.argv[2]\n"
-    "sys.argv = [fake] + sys.argv[3:]\n"
+    "os.environ['SINGULARITY_SANDBOX_ROOT'] = sys.argv[3]\n"
+    "sys.argv = [fake] + sys.argv[4:]\n"
     "exec(compile(open(src, encoding='utf-8').read(), fake, 'exec'), {'__name__': '__main__', '__file__': fake})\n"
 )
 
@@ -108,13 +112,71 @@ def task_zone(root: Path, task: str) -> tuple[str, list[str]] | None:
     """(agent, write_paths) from the front matter of the task file on main (never the branch's copy; O-120:
     write_paths: [glob, ...] widens the agent's zone for that task); None if there is no such task."""
     for f in sorted((root / "development" / "tasks").glob(f"{task}-*.md")):
-        text = f.read_text(encoding="utf-8")
-        m = re.search(r"^agent:\s*([\w-]+)", text, re.M)
+        fm = front_matter(f.read_text(encoding="utf-8"))
+        m = re.search(r"^agent:\s*([\w-]+)", fm, re.M)
         if m:
-            wp = re.search(r"^write_paths:\s*\[([^\]]*)\]", text, re.M)
-            paths = [p.strip().strip("'\"") for p in wp.group(1).split(",") if p.strip()] if wp else []
-            return m.group(1), paths
+            return m.group(1), yaml_list(fm, "write_paths")
     return None
+
+
+def front_matter(text: str) -> str:
+    """The YAML block between the first two --- lines; empty when the file does not start with one."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return ""
+    for n, line in enumerate(lines[1:], 1):
+        if line.strip() == "---":
+            return "\n".join(lines[1:n])
+    return ""
+
+
+def _split_top(s: str) -> list[str]:
+    """Split on commas outside [..] (globs like src/[ab]*.cs), unquote, drop empty items."""
+    out, depth, cur, quote = [], 0, "", ""
+    for ch in s:
+        if quote:
+            if ch == quote:
+                quote = ""
+            else:
+                cur += ch
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "[":
+            depth += 1
+            cur += ch
+        elif ch == "]":
+            depth -= 1
+            cur += ch
+        elif ch == "," and depth == 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    out.append(cur)
+    return [x.strip() for x in out if x.strip()]
+
+
+def yaml_list(fm: str, key: str) -> list[str]:
+    """A list value of a front matter key: inline `[a, b]` or a block of `- item` lines. Comments are cut."""
+    lines = fm.splitlines()
+    for n, line in enumerate(lines):
+        m = re.match(rf"{re.escape(key)}:\s*(.*)$", line)
+        if not m:
+            continue
+        rest = re.sub(r"\s+#.*$", "", m.group(1)).strip()
+        if rest.startswith("["):
+            return _split_top(rest[1:rest.rindex("]")]) if "]" in rest else []
+        if rest:
+            return []
+        items = []
+        for nxt in lines[n + 1:]:
+            b = re.match(r"\s*-\s+(.*)$", nxt)
+            if b:
+                items += _split_top(re.sub(r"\s+#.*$", "", b.group(1)).strip())
+            elif nxt.strip() and not nxt.lstrip().startswith("#"):
+                break
+        return items
+    return []
 
 
 def zone_gate(root: Path, branch: str, task: str, files: list[str]) -> tuple[bool, str]:
@@ -155,14 +217,20 @@ def verify_command(root: Path, base: str, tree: Path, extra: list[str], holder: 
     """Command that runs verify.py as it is on `base` (main) against `tree`, not the branch's copy: a branch
     cannot change which steps check it. The source is read with git, written into `holder` (outside the tree; the
     caller removes it) and run with
-    __file__ set to the tree's path so its ROOT is the tree."""
+    __file__ set to the tree's path so its ROOT is the tree. The sandbox module of verify.py also comes from `base`
+    (exported next to the copy), and python runs with -I so the tree's cwd is not on sys.path."""
     src = git("show", f"{base}:tools/development/verify.py", cwd=root).stdout
     path = holder / "verify_main.py"
     path.write_text(src, encoding="utf-8")
     if "--sandbox-test" in src:  # main's verify.py before TASK-0224 does not know the flag
         extra = [*extra, "--sandbox-test"]
+    for rel in SANDBOX_FILES:
+        blob = git("show", f"{base}:{rel}", cwd=root, check=False)
+        if blob.returncode == 0:
+            (holder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (holder / rel).write_text(blob.stdout, encoding="utf-8")
     fake = str(tree / "tools" / "development" / "verify.py")
-    return [sys.executable, "-c", VERIFY_LAUNCHER, str(path), fake, *extra]
+    return [sys.executable, "-I", "-c", VERIFY_LAUNCHER, str(path), fake, str(holder), *extra]
 
 
 def facts_gate(root: Path, base: str, head: str, message: str) -> tuple[bool, str]:
@@ -532,7 +600,8 @@ def run(info: dict | None = None) -> int:
 
     head_sha = git("rev-parse", args.branch, cwd=root).stdout.strip()
     mb = git("merge-base", args.target, args.branch, cwd=root).stdout.strip()
-    files = git("diff", "--name-only", mb, head_sha, cwd=root).stdout.split()
+    # --no-renames: a file moved out of a protected path lists both names, so the gates see the source too
+    files = git("diff", "--name-only", "--no-renames", mb, head_sha, cwd=root).stdout.split()
     ok, out = facts_gate(root, mb, head_sha, args.message)
     if out:
         print("land:", out)

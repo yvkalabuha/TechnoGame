@@ -45,11 +45,13 @@ def uv() -> str | None:
 def make_sandbox(dotnet_path: str):
     """bwrap sandbox for the C# test step (TASK-0224): no network, an empty $HOME, ~/.dotnet and the NuGet
     packages read-only, the tree writable. Raises when bwrap is missing: the step never runs unsandboxed."""
-    sys.path.insert(0, str(ROOT))
+    # land.py points this at a copy exported from main: the merged tree must not supply its own sandbox
+    src = os.environ.get("SINGULARITY_SANDBOX_ROOT") or str(ROOT)
+    sys.path.insert(0, src)
     try:
         from tools.llm_worker.sandbox import Sandbox
     finally:
-        sys.path.remove(str(ROOT))
+        sys.path.remove(src)
     real = Path(dotnet_path).resolve().parent
     home = Path.home()
     inside = real.is_relative_to("/usr") or real.is_relative_to(home / ".dotnet")

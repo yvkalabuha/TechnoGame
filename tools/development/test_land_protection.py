@@ -100,14 +100,18 @@ class VerifyFromMainTest(unittest.TestCase):
         repo = Path(tmp.name) / "repo"
         repo.mkdir()
         git(repo, "init", "-q", "-b", "main")
-        main_src = ("import sys\nfrom pathlib import Path\n"
-                    "print('VERIFY=main ROOT=' + str(Path(__file__).resolve().parents[2]) + ' ARGS=' + ','.join(sys.argv[1:]))\n")
+        git(repo, "config", "user.name", "t")
+        git(repo, "config", "user.email", "t@t")
+        main_src = ("import os, sys\nfrom pathlib import Path\n"
+                    "print('VERIFY=main ROOT=' + str(Path(__file__).resolve().parents[2]) + ' SANDBOX_ROOT=' + os.environ['SINGULARITY_SANDBOX_ROOT'] + ' ARGS=' + ','.join(sys.argv[1:]))\n")
         put(repo, "tools/development/verify.py", main_src)
+        put(repo, "tools/llm_worker/sandbox.py", "MAIN_SANDBOX\n")
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "main")
         base = git(repo, "rev-parse", "HEAD")
         tree = Path(tmp.name) / "tree"  # the merged tree carries the branch's own (hostile) verify.py
         put(tree, "tools/development/verify.py", "print('VERIFY=branch')\n")
+        put(tree, "tools/llm_worker/sandbox.py", "BRANCH_SANDBOX\n")
         holder = Path(tempfile.mkdtemp(prefix="land-verify-test-"))
         self.addCleanup(shutil.rmtree, holder, True)
         cmd = land.verify_command(repo, base, tree, ["--full"], holder)
@@ -115,6 +119,8 @@ class VerifyFromMainTest(unittest.TestCase):
         self.assertIn("VERIFY=main", out)
         self.assertNotIn("VERIFY=branch", out)
         self.assertIn(f"ROOT={tree.resolve()}", out)
+        self.assertIn(f"SANDBOX_ROOT={holder}", out)
+        self.assertEqual((holder / "tools/llm_worker/sandbox.py").read_text(), "MAIN_SANDBOX\n")  # from base, not the tree
         self.assertIn("ARGS=--full", out)  # old verify.py without the flag does not get --sandbox-test
         self.assertNotIn("--sandbox-test", out)
 
@@ -132,6 +138,29 @@ class VerifyFromMainTest(unittest.TestCase):
         self.assertEqual(cmd[-1], "--sandbox-test")
 
 
+class TaskFrontMatterTest(unittest.TestCase):
+    def zone(self, text):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        put(tmp.name, "development/tasks/TASK-0001-x.md", text)
+        return land.task_zone(Path(tmp.name), "TASK-0001")
+
+    def test_block_list_and_brackets_in_globs(self):
+        self.assertEqual(self.zone("---\nagent: developer\nwrite_paths:\n  - .claude/hooks/**   # why\n  - 'src/[ab]*.cs'\n---\n"),
+                         ("developer", [".claude/hooks/**", "src/[ab]*.cs"]))
+        self.assertEqual(self.zone("---\nagent: developer\nwrite_paths: [src/[ab]*.cs, \"x/**\"]\n---\n"),
+                         ("developer", ["src/[ab]*.cs", "x/**"]))
+
+    def test_only_the_front_matter_counts(self):
+        text = "---\nagent: developer\n---\n# T\nwrite_paths: [.claude/**]\nagent: orchestrator\n"
+        self.assertEqual(self.zone(text), ("developer", []))
+        self.assertIsNone(self.zone("# no front matter\nagent: developer\nwrite_paths: [x]\n"))
+
+    def test_empty_and_missing_list(self):
+        self.assertEqual(self.zone("---\nagent: developer\nwrite_paths: []\nrelated: [a]\n---\n"), ("developer", []))
+        self.assertEqual(self.zone("---\nagent: developer\nwrite_paths:\ntags: [a]\n---\n"), ("developer", []))
+
+
 class RunRefusalTest(unittest.TestCase):
     """land.run in a throwaway repository: a branch changing a protection path is refused without a review."""
 
@@ -140,6 +169,8 @@ class RunRefusalTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name)
         git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "config", "user.name", "t")  # land.py merges with the process environment: CI has no identity
+        git(self.repo, "config", "user.email", "t@t")
         lw = self.repo / "tools" / "llm_worker"
         lw.mkdir(parents=True)
         for n in ("risk.py", "paths.py", "risk_paths.json"):
@@ -185,6 +216,17 @@ class RunRefusalTest(unittest.TestCase):
         # with write_paths the zone gate passes; the protection path then needs the review (6 without a record)
         with mock.patch.object(land, "second_review", return_value=(False, "no review record")):
             self.assertEqual(self.land("--task", "TASK-0004"), 6)
+
+    def test_protected_file_renamed_into_docs_is_still_seen(self):
+        put(self.repo, ".claude/hooks/guard_zone.py", "print(1)\n" * 20)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "hook")
+        git(self.repo, "checkout", "-q", "-b", "feature")
+        (self.repo / "docs").mkdir()
+        git(self.repo, "mv", ".claude/hooks/guard_zone.py", "docs/guard_zone.py.txt")
+        git(self.repo, "commit", "-q", "-m", "move")
+        git(self.repo, "checkout", "-q", "main")
+        self.assertEqual(self.land(), 8)  # with rename detection the diff names only docs/ and the landing goes on
 
     def test_code_change_without_task_is_refused_with_code_8(self):
         self.branch_with("src/a.cs")

@@ -54,6 +54,27 @@ class SandboxedTestStep(unittest.TestCase):
         self.assertNotIn("ran", out)
 
 
+class SandboxFromMain(unittest.TestCase):
+    def test_sandbox_module_comes_from_the_exported_root(self) -> None:
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            pkg = Path(d) / "tools" / "llm_worker"
+            pkg.mkdir(parents=True)
+            (pkg / "__init__.py").write_text("")
+            (pkg / "sandbox.py").write_text("class Sandbox:\n    def __init__(self, workdir, extra_ro=()):\n        self.who = 'exported'\n    def self_test(self):\n        pass\n")
+            saved = {k: v for k, v in sys.modules.items() if k == "tools" or k.startswith("tools.")}
+            for k in saved:
+                del sys.modules[k]
+            try:
+                with mock.patch.dict(os.environ, {"SINGULARITY_SANDBOX_ROOT": d}):
+                    self.assertEqual(verify.make_sandbox(sys.executable).who, "exported")
+            finally:
+                for k in [k for k in sys.modules if k == "tools" or k.startswith("tools.")]:
+                    del sys.modules[k]
+                sys.modules.update(saved)
+
+
 def _bwrap_works() -> bool:
     try:
         verify.make_sandbox(sys.executable)
@@ -86,7 +107,10 @@ class SandboxIsolation(unittest.TestCase):
     def test_home_is_empty_except_toolchain_dirs(self) -> None:
         rc, out = self.sb.run(["/bin/ls", "-A", str(Path.home())], timeout=30)
         self.assertEqual(rc, 0, out)
-        self.assertLessEqual(set(out.split()), {".dotnet", ".nuget"})
+        home = Path.home()
+        # the bound worktree leaves its leading directory under $HOME when the repository lives there
+        shown = {verify.ROOT.relative_to(home).parts[0]} if verify.ROOT.is_relative_to(home) else set()
+        self.assertLessEqual(set(out.split()), {".dotnet", ".nuget"} | shown)
 
     def test_package_cache_is_read_only(self) -> None:
         pk = Path.home() / ".nuget" / "packages"
