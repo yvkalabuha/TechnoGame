@@ -249,7 +249,7 @@
 | [TASK-0231](../development/tasks/TASK-0231-security-wave2-audio-downloads.md) | DONE | Security wave 2e: audio downloads fail on hash mismatch, https on listed hosts only, pinned hashes in prepare_external (code audit C3, C4) | MS-M0 |
 | [TASK-0232](../development/tasks/TASK-0232-security-wave2-agent-rules.md) | DONE | Security wave 2f: injection rule in all agents, reviewer security checklist item, tool secret files in guard_global, /land exit 9 | MS-M0 |
 | [TASK-0233](../development/tasks/TASK-0233-ci-leak-guard-test.md) | DONE | Fix red CI: leak guard test expects the scanner from the branch (TASK-0228 moved it to main) | MS-M0 |
-| [TASK-0234](../development/tasks/TASK-0234-dependabot-batch-2026-11-30.md) | IN_PROGRESS | Dependabot batch 2026-11-30: actions checkout v7, setup-python v7, cache v6, codeql-action v4, Test.Sdk 18, Json.Schema 5, System.IO.Hashing 11, mcp 2.3 | MS-M0 |
+| [TASK-0234](../development/tasks/TASK-0234-dependabot-batch-2026-11-30.md) | DONE | Dependabot batch 2026-11-30: actions checkout v7, setup-python v7, cache v6, codeql-action v4, Test.Sdk 18, Json.Schema 5, System.IO.Hashing 11, mcp 2.3 | MS-M0 |
 
 ## Гипотезы
 
