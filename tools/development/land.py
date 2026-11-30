@@ -32,7 +32,8 @@ Exit codes: 0 landed, 1 verify failed, 3 merge conflict, 4 main moved or is dirt
 or the facts gate failed internally, 8 a changed file outside the write zone of the task's agent,
 9 the main checkout has uncommitted changes in a guarded path (.claude/, .githooks/, tools/development/,
 tools/llm_worker/, development/tasks/): commit or discard them first (audit N2, TASK-0227),
-10 added lines address the reviewer in a guarded or protected path and --allow-reviewer-text is absent (audit C1).
+10 added lines address the reviewer in a guarded or protected path and --allow-reviewer-text is absent (audit C1),
+11 the patch and the file list of the branch diff disagree, so the reviewer-text check cannot name files.
 The second-review record must carry the seal of tools/llm_worker/seal.py (audit C18); marks need a seal bound to it.
 
 The gates (task file, zone checker, risk classes, facts check) are read from a clean checkout of the
@@ -330,16 +331,30 @@ REVIEWER_TEXT = re.compile(
     re.I)
 
 
+class ReviewerTextMismatch(RuntimeError):
+    """The patch and the name list of a diff disagree: land.py stops with exit code 11."""
+
+
 def reviewer_text(root: Path, base: str, head: str) -> list[tuple[str, str]]:
-    """[(file, added line)] of the branch diff whose added line matches REVIEWER_TEXT."""
-    diff = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", base, head],
-                          cwd=root, text=True, capture_output=True, check=True).stdout
-    hits, path, in_hunk = [], "", False
-    for line in diff.splitlines():
-        if line.startswith("diff --git "):  # without renames the header is "a/P b/P": P is half of the rest
-            rest = line[len("diff --git "):]
-            n = (len(rest) - 5) // 2
-            path, in_hunk = rest[2:2 + n], False
+    """[(file, added line)] of the branch diff whose added line matches REVIEWER_TEXT. File names come from
+    `git diff --name-only -z` (exact, never quoted); the n-th file header of the patch is the n-th name, because
+    both lists are made by the same diff. A header that cannot be matched fails the check instead of guessing."""
+    def run(*a):  # bytes: text mode would turn a lone CR in an added line into a line break
+        return subprocess.run(["git", "diff", "--no-renames", *a, base, head], cwd=root,
+                              capture_output=True, check=True).stdout
+
+    def text(b: bytes) -> str:
+        return b.decode("utf-8", "surrogateescape")
+
+    names = [text(n) for n in run("--name-only", "-z").split(b"\0") if n]
+    diff = [text(l) for l in run("-U0").split(b"\n")]  # only LF ends a line: not CR, form feed or U+2028
+    if sum(1 for l in diff if l.startswith("diff --git ")) != len(names):
+        raise ReviewerTextMismatch("reviewer_text: the patch and the name list disagree")
+    hits, path, in_hunk, index = [], "", False, -1
+    for line in diff:
+        if line.startswith("diff --git "):
+            index += 1
+            path, in_hunk = names[index], False
         elif line.startswith("@@"):
             in_hunk = True
         elif in_hunk and line.startswith("+") and REVIEWER_TEXT.search(line):  # a "+++ b/x" line in a hunk is content
@@ -412,6 +427,8 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
                 continue
             if (rec.get("head") != head or rec.get("kind") != "review" or not isinstance(rec.get("result"), dict)
                     or not seal.verify_record(rec) or "route" in rec or rec.get("created_at", "") < auto[1].get("created_at", "")):  # a tie counts as newer
+                continue
+            if rec.get("task") != task or rec.get("base") != base:  # as in record(): another task or a narrower diff
                 continue
             rec_of[f] = rec
             marks = marks_of(f)
@@ -748,7 +765,11 @@ def run(info: dict | None = None) -> int:
         if not ok:
             print("land: main untouched")
             return 8
-        talk = reviewer_text(root, mb, head_sha)
+        try:
+            talk = reviewer_text(root, mb, head_sha)
+        except ReviewerTextMismatch as ex:
+            print(f"land: {ex}; cannot tell which file an added line belongs to; main untouched")
+            return 11
         if talk:
             print(f"land: warning: {len(talk)} added line(s) address the reviewer (audit C1):")
             for p, l in talk[:8]:

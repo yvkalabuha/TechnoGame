@@ -5,7 +5,7 @@
   python3 tools/development/verify.py --full     + lab/analysis tests, llm_worker tests, mcp_server tests (uv)
   python3 tools/development/verify.py --map      + MapBuilder tests, package graph, determinism
   python3 tools/development/verify.py --only build,test
-  python3 tools/development/verify.py --sandbox-test   dotnet restore, build, test and selftest in bwrap (land.py)
+  python3 tools/development/verify.py --sandbox-test   every step but those in UNSANDBOXED runs in bwrap (land.py)
 
 Run it in a clean worktree of the commit you want to check (land.py does that).
 Exit code 0 only if every step passed. Each step prints one line; a failed
@@ -24,6 +24,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARED_MAP_CACHE = Path.home() / ".cache" / "singularity" / "map"
+KNOWN_STEPS = frozenset({"restore_map", "geo", "registry", "platform", "py_security", "restore", "build", "test", "selftest",
+                          "analysis", "llm_worker", "mcp_server", "map-packages", "map-tests", "map-determinism"})
+MAP_STEPS = ("geo", "map-packages", "map-tests", "map-determinism")
+MAP_TESTS_PROJECT = "tests/Singularity.MapBuilder.Tests/Singularity.MapBuilder.Tests.csproj"  # references MapBuilder
 
 
 def dotnet() -> str:
@@ -44,9 +48,27 @@ def uv() -> str | None:
     return str(home) if home.exists() else None
 
 
+def git_dirs() -> list[Path]:
+    """The git directories of a linked worktree (its own and the common one): read-only, so that git works inside."""
+    marker = ROOT / ".git"
+    if not marker.is_file():
+        return []  # a normal checkout has .git inside the tree, already bound
+    dirs: list[Path] = []
+    for line in marker.read_text(encoding="utf-8").splitlines():
+        if line.startswith("gitdir:"):
+            own = Path(line.split(":", 1)[1].strip())
+            dirs.append(own)
+            common = own / "commondir"
+            if common.is_file():
+                dirs.append((own / common.read_text(encoding="utf-8").strip()).resolve())
+    return [d for d in dirs if d.is_dir()]
+
+
 def make_sandbox(dotnet_path: str):
-    """bwrap sandbox for the dotnet steps (TASK-0224, 0227): no network, an empty $HOME, ~/.dotnet and the host NuGet
-    packages read-only, the tree and the per-run package folder writable (see PackageSandbox). Raises when bwrap is missing: the step never runs unsandboxed."""
+    """bwrap sandbox of the steps (TASK-0224, 0227, 0235): no network, an empty $HOME, ~/.dotnet and the host NuGet
+    packages read-only, the tree and the per-run package folder writable (see PackageSandbox). Read-only too: what
+    the Python steps need (map cache, gitleaks, the git directories of a worktree, an interpreter under $HOME).
+    Raises when bwrap is missing: the step never runs unsandboxed."""
     # land.py points this at a copy exported from main: the merged tree must not supply its own sandbox
     src = os.environ.get("SINGULARITY_SANDBOX_ROOT") or str(ROOT)
     sys.path.insert(0, src)
@@ -59,6 +81,10 @@ def make_sandbox(dotnet_path: str):
     inside = real.is_relative_to("/usr") or real.is_relative_to(home / ".dotnet")
     host_packages = home / ".nuget" / "packages"
     fresh = package_folder()
+    map_cache = Path(os.environ.get("SINGULARITY_MAP_CACHE") or SHARED_MAP_CACHE)
+    gitleaks = shutil.which("gitleaks")  # the leak-guard tests of the platform step run it
+    # Read-only mounts of the steps without network: map cache, gitleaks, the git directories of a worktree.
+    host_ro = [p for p in (map_cache, Path(gitleaks) if gitleaks else None, *git_dirs()) if p and p.exists()]
 
     class PackageSandbox(Sandbox):
         """The host NuGet cache is a read-only fallback folder in every step, restore included. New packages go
@@ -75,11 +101,23 @@ def make_sandbox(dotnet_path: str):
             a = super().argv(cmd, network=False)  # host cache bound read-only, no network
             if network:
                 a.remove("--unshare-net")
+                self.env.pop("NuGetAudit", None)
+                self.env.pop("SINGULARITY_MAP_CACHE", None)
+            else:
+                self.env["NuGetAudit"] = "false"  # the vulnerability audit needs the network
+                if map_cache.is_dir():
+                    self.env["SINGULARITY_MAP_CACHE"] = str(map_cache)
             at = a.index("--chdir")
-            a[at:at] = ["--bind" if network else "--ro-bind", str(fresh), str(fresh)]
+            # The package steps run branch code with network: they see none of the host data of the offline steps.
+            offline = [] if network else [x for p in host_ro for x in ("--ro-bind", str(p), str(p))]
+            a[at:at] = ["--bind" if network else "--ro-bind", str(fresh), str(fresh), *offline]
             return a
 
-    sb = PackageSandbox(ROOT, extra_ro=[] if inside else [real])  # an SDK elsewhere must be visible, read-only
+    extra = [] if inside else [real]  # an SDK elsewhere must be visible, read-only
+    py_home = Path(sys.prefix).resolve()
+    if py_home.is_relative_to(home):
+        extra.append(py_home)
+    sb = PackageSandbox(ROOT, extra_ro=extra)
     sb.self_test()
     return sb
 
@@ -102,16 +140,30 @@ def discard_package_folder() -> None:
         _package_folder = None
 
 
-# Steps that run code of the tree (MSBuild targets of the project files, test and Lab binaries): TASK-0224 sandboxed
-# `test`, TASK-0227 adds the rest (audit N1). `restore` is the only one with network (it must fetch packages).
-SANDBOXED_STEPS = frozenset({"restore", "build", "test", "selftest"})
+# Every step runs code of the tree (MSBuild targets, test and Lab binaries, the Python tests): with --sandbox-test
+# all of them go through the sandbox (TASK-0224, 0227, 0235 for DEBT-0148) unless named here with the reason.
+UNSANDBOXED: dict[str, str] = {
+    # uv takes a lock inside its cache (11 GB here: no copy) and bwrap 0.6.1 has no overlay for a writable view;
+    # a writable bind would let code of the tree poison the cache of later host runs. Needs an owner decision.
+    "mcp_server": "uv writes a lock into its host cache",
+}
+# The steps that fetch packages: the only ones with network (still inside bwrap).
+NETWORK_STEPS = frozenset({"restore", "restore_map"})
+
+
+def dotnet_for(cmd: list[str]) -> str:
+    """The dotnet of a step: its own command, or the one on this host for a step that runs it from Python (geo, map-*)."""
+    if Path(cmd[0]).name == "dotnet":
+        return cmd[0]
+    found = shutil.which("dotnet") or str(Path.home() / ".dotnet" / "dotnet")
+    return found if Path(found).exists() else cmd[0]
 
 
 def execute(name: str, cmd: list[str], env: dict, sandbox_test: bool) -> tuple[int, str]:
-    """(returncode, output) of one step. The dotnet steps in SANDBOXED_STEPS go through the sandbox when asked."""
-    if sandbox_test and name in SANDBOXED_STEPS:
+    """(returncode, output) of one step. With the sandbox asked, every step not in UNSANDBOXED goes through it."""
+    if sandbox_test and name not in UNSANDBOXED:
         try:
-            return make_sandbox(cmd[0]).run(cmd, timeout=3600, network=name == "restore")
+            return make_sandbox(dotnet_for(cmd)).run(cmd, timeout=3600, network=name in NETWORK_STEPS)
         except Exception as ex:  # no bwrap, no namespaces: fail, never fall back to an unsandboxed run
             return 1, f"sandboxed {name} step unavailable: {type(ex).__name__}: {ex}"
     r = subprocess.run(cmd, cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -126,16 +178,18 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
     def want(*names: str) -> bool:
         return not only or any(n in only for n in names)
 
-    out: list[tuple[str, list[str]]] = [
-        ("geo", [py, "tools/map/ensure_geo.py"]),   # arcs.bin is generated (ADR-0011 section 5); the client and its tests read it
+    out: list[tuple[str, list[str]]] = []
+    # The map projects are built by geo and the map-* steps: their packages come from a restore step of their own.
+    if sandbox and want("geo", "restore_map") or sandbox and with_map and want(*MAP_STEPS):
+        out.append(("restore_map", [dotnet(), "restore", MAP_TESTS_PROJECT, "-v", "q", "-nologo"]))
+    if want("geo"):  # arcs.bin is generated (ADR-0011 section 5); the client and its tests read it
+        out.append(("geo", [py, "tools/map/ensure_geo.py"]))
+    out += [
         ("registry", [py, "tools/development/registry.py", "check"]),
-        ("hooks", [py, "tools/development/test_hooks.py"]),
-        ("errors", [py, "tools/development/test_errors.py"]),
-        ("kb_db", [py, "-m", "unittest", "tools/development/test_kb_db.py"]),  # database tests skip without PostgreSQL
-        ("land_guards", [py, "-m", "unittest", "tools/development/test_land_protection.py"]),  # TASK-0224
+        # The platform tests of CI (hooks, errors, kb_db, kb_structure, land.py guards, verify.py ...); the database
+        # tests skip without PostgreSQL. One run replaces the separate steps that ran the same files (DEBT-0149).
+        ("platform", [py, "-m", "unittest", "discover", "-s", "tools/development", "-p", "test_*.py"]),
         ("py_security", [py, "tools/development/py_security_check.py"]),  # TASK-0228
-        ("verify_unit", [py, "tools/development/test_verify.py"]),
-        ("kb_structure", [py, "-m", "unittest", "tools/development/test_kb_structure.py"]),  # TASK-0209; database part skips too
     ]
     if want("build", "test", "selftest"):  # .NET is resolved only when a step needs it
         dn = dotnet()
@@ -191,12 +245,18 @@ def run() -> int:
 
     env = dict(os.environ)
     env.setdefault("DOTNET_CLI_UI_LANGUAGE", "en")
+    env.pop("SINGULARITY_SANDBOX_ROOT", None)  # land.py's pointer is for make_sandbox only: the steps test the tree's own sandbox
     if "SINGULARITY_MAP_CACHE" not in env and SHARED_MAP_CACHE.is_dir():
         env["SINGULARITY_MAP_CACHE"] = str(SHARED_MAP_CACHE)
 
     wanted = set(args.only.split(",")) if args.only else set()
+    if wanted - KNOWN_STEPS:
+        print(f"verify: unknown step(s) in --only: {', '.join(sorted(wanted - KNOWN_STEPS))}; known: {', '.join(sorted(KNOWN_STEPS))}")
+        return 2
     if args.sandbox_test and "build" in wanted:
         wanted.add("restore")  # the sandboxed build has --no-restore
+    if args.sandbox_test and wanted & set(MAP_STEPS):
+        wanted.add("restore_map")  # the map projects are restored in a step of their own
     plan = steps(args.full, args.map, frozenset(wanted), args.sandbox_test)
     if args.only:
         plan = [s for s in plan if s[0] in wanted]
@@ -217,7 +277,7 @@ def run() -> int:
             failed.append(name)
             tail = [l for l in output.splitlines() if l.strip()][-25:]
             print("\n".join("       " + l for l in tail))
-            if name in ("restore", "build"):
+            if name in ("restore", "restore_map", "build"):
                 break  # nothing after a failed build is meaningful
     if failed:
         print(f"verify: FAILED ({', '.join(failed)})")
