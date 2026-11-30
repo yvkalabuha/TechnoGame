@@ -118,6 +118,33 @@ public class DownloadLimitTests
     }
 
     [Fact]
+    public async Task Terrain_complete_part_over_the_limit_is_deleted_not_promoted()
+    {
+        var dir = TempDir();
+        var path = Path.Combine(dir, "r.tif");
+        File.WriteAllBytes(path + ".part", new byte[1500]);
+        using var http = new HttpClient(new Stub(_ =>
+        {
+            var c = new ByteArrayContent(Array.Empty<byte>());
+            c.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(1500);
+            return new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable) { Content = c };
+        }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.DownloadAsync(http, "http://test.invalid/r.tif", path, maxBytes: 1000));
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [Fact]
+    public async Task Terrain_stale_part_is_deleted_when_the_server_ignores_range_and_the_file_is_too_big()
+    {
+        var dir = TempDir();
+        var path = Path.Combine(dir, "r.tif");
+        File.WriteAllBytes(path + ".part", new byte[100]);
+        using var http = new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[2000]) }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.DownloadAsync(http, "http://test.invalid/r.tif", path, maxBytes: 1000));
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [Fact]
     public async Task Terrain_resume_over_the_limit_deletes_the_part_file()
     {
         var dir = TempDir();

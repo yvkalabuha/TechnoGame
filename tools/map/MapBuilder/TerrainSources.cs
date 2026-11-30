@@ -56,7 +56,12 @@ internal static class TerrainSources
                 {
                     // The server's total length is in "Content-Range: bytes */N". Only a part of exactly that length is complete; anything else starts again.
                     long? total = resp.Content.Headers.ContentRange?.Length;
-                    if (total == have) { File.Move(part, path); return true; }
+                    if (total == have)
+                    {
+                        if (have > maxBytes) { File.Delete(part); throw new InvalidDataException($"{url}: cached part of {have} bytes is over the limit of {maxBytes}"); }
+                        File.Move(part, path);
+                        return true;
+                    }
                     File.Delete(part);
                     continue;
                 }
@@ -65,7 +70,7 @@ internal static class TerrainSources
                 long done = append ? have : 0;
                 if (resp.Content.Headers.ContentLength is long declared && done + declared > maxBytes)
                 {
-                    if (append) File.Delete(part); // a resumed part is useless once the whole file is known to be too big
+                    File.Delete(part); // a stale or resumed part is useless once the whole file is known to be too big
                     throw new InvalidDataException($"{url}: download of {done + declared} bytes is over the limit of {maxBytes}");
                 }
                 await using (var fs = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write))
