@@ -42,6 +42,33 @@ def uv() -> str | None:
     return str(home) if home.exists() else None
 
 
+def make_sandbox(dotnet_path: str):
+    """bwrap sandbox for the C# test step (TASK-0224): no network, an empty $HOME, ~/.dotnet and the NuGet
+    packages read-only, the tree writable. Raises when bwrap is missing: the step never runs unsandboxed."""
+    sys.path.insert(0, str(ROOT))
+    try:
+        from tools.llm_worker.sandbox import Sandbox
+    finally:
+        sys.path.remove(str(ROOT))
+    real = Path(dotnet_path).resolve().parent
+    home = Path.home()
+    inside = real.is_relative_to("/usr") or real.is_relative_to(home / ".dotnet")
+    sb = Sandbox(ROOT, extra_ro=[] if inside else [real])  # an SDK elsewhere must be visible, read-only
+    sb.self_test()
+    return sb
+
+
+def execute(name: str, cmd: list[str], env: dict, sandbox_test: bool) -> tuple[int, str]:
+    """(returncode, output) of one step. The restore-free `test` step goes through the sandbox when asked."""
+    if sandbox_test and name == "test":
+        try:
+            return make_sandbox(cmd[0]).run(cmd, timeout=3600)
+        except Exception as ex:  # no bwrap, no namespaces: fail, never fall back to an unsandboxed run
+            return 1, f"sandboxed test step unavailable: {type(ex).__name__}: {ex}"
+    r = subprocess.run(cmd, cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return r.returncode, r.stdout
+
+
 def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> list[tuple[str, list[str]]]:
     py = sys.executable
 
@@ -54,6 +81,8 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> lis
         ("hooks", [py, "tools/development/test_hooks.py"]),
         ("errors", [py, "tools/development/test_errors.py"]),
         ("kb_db", [py, "-m", "unittest", "tools/development/test_kb_db.py"]),  # database tests skip without PostgreSQL
+        ("land_guards", [py, "-m", "unittest", "tools/development/test_land_protection.py"]),  # TASK-0224
+        ("verify_unit", [py, "tools/development/test_verify.py"]),
         ("kb_structure", [py, "-m", "unittest", "tools/development/test_kb_structure.py"]),  # TASK-0209; database part skips too
     ]
     if want("build", "test", "selftest"):  # .NET is resolved only when a step needs it
@@ -93,6 +122,8 @@ def main() -> int:
     ap.add_argument("--full", action="store_true", help="also lab/analysis and llm_worker tests")
     ap.add_argument("--map", action="store_true", help="also the map tooling job")
     ap.add_argument("--only", help="comma-separated step names")
+    ap.add_argument("--sandbox-test", action="store_true",
+                    help="run the dotnet test step in bwrap: no network, no $HOME (land.py passes it)")
     args = ap.parse_args()
 
     env = dict(os.environ)
@@ -111,16 +142,15 @@ def main() -> int:
         # DEBT-0060: one Lab selftest check is load-sensitive; retry it until the debt is closed.
         tries = 3 if name == "selftest" else 1
         for attempt in range(tries):
-            r = subprocess.run(cmd, cwd=ROOT, env=env, text=True,
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            if r.returncode == 0:
+            rc, output = execute(name, cmd, env, args.sandbox_test)
+            if rc == 0:
                 break
         took = time.time() - t0
-        ok = r.returncode == 0
+        ok = rc == 0
         print(f"  {'OK  ' if ok else 'FAIL'} {name:<16} {took:6.1f} s", flush=True)
         if not ok:
             failed.append(name)
-            tail = [l for l in r.stdout.splitlines() if l.strip()][-25:]
+            tail = [l for l in output.splitlines() if l.strip()][-25:]
             print("\n".join("       " + l for l in tail))
             if name == "build":
                 break  # nothing after a failed build is meaningful

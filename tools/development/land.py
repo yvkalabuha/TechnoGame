@@ -29,18 +29,20 @@ a rollover problem is printed and never undoes the landing.
 Exit codes: 0 landed, 1 verify failed, 3 merge conflict, 4 main moved or is dirty,
 5 the branch changes registry status fields, 6 second review missing or not passed,
 7 a new decision without its facts updated or confirmed, a fact drifting on the branch head,
-or the facts gate failed internally.
+or the facts gate failed internally, 8 a changed file outside the write zone of the task's agent.
 The commit message is used as given: put the attribution trailer into -m.
 """
 from __future__ import annotations
 
 import argparse
 import fcntl
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -66,6 +68,17 @@ LAND_LOCK = Path.home() / ".cache" / "singularity" / "land.lock"  # flock file, 
 LAND_WAIT_S = 900  # how long a landing waits for a running Codex sketch
 LAND_HOLDER_TTL = REVIEW_TIMEOUT_S + 3600  # lock:land in Redis outlives the longest landing; deleted at the end
 CODE_PATHS = ("src/", "tests/", "mods/", "tools/", "lab/", ".github/")
+# Protection paths (hooks, git hooks, CI, project rules): a branch that changes them needs a second review
+# even though they are not R2 (TASK-0224). development/** is deliberately not here.
+PROTECTED_PATHS = (".claude/", ".githooks/", ".github/")
+PROTECTED_FILES = ("CLAUDE.md",)
+
+VERIFY_LAUNCHER = (
+    "import sys\n"
+    "src, fake = sys.argv[1], sys.argv[2]\n"
+    "sys.argv = [fake] + sys.argv[3:]\n"
+    "exec(compile(open(src, encoding='utf-8').read(), fake, 'exec'), {'__name__': '__main__', '__file__': fake})\n"
+)
 
 
 def git(*args: str, cwd: Path, check: bool = True) -> subprocess.CompletedProcess:
@@ -86,7 +99,60 @@ def needs_second_review(files: list[str], root: Path) -> list[str]:
             sys.path.remove(top)
     classes = risk.load_classes()
     return [f for f in files
-            if f.startswith("tools/") or risk.classify_path(f, classes) == "R2"]
+            if f.startswith("tools/") or f.startswith(PROTECTED_PATHS) or f in PROTECTED_FILES
+            or risk.classify_path(f, classes) == "R2"]
+
+
+def task_agent(root: Path, task: str) -> str | None:
+    """The agent: field of the task file on main (never the branch's copy); None if there is no such task."""
+    for f in sorted((root / "development" / "tasks").glob(f"{task}-*.md")):
+        m = re.search(r"^agent:\s*([\w-]+)", f.read_text(encoding="utf-8"), re.M)
+        if m:
+            return m.group(1)
+    return None
+
+
+def zone_gate(root: Path, branch: str, task: str, files: list[str]) -> tuple[bool, str]:
+    """(passed, message): every changed file must lie in the write zone of the task's agent. Zones and the
+    checker come from main (root), so a branch cannot widen its own zone. Bash writes bypass the agent hooks;
+    this is the check that sees them. orch/* branches (the Orchestrator has no zone) and a landing without
+    --task are not checked: protection paths still need the second review."""
+    if branch.startswith("orch/"):
+        return True, "zone check skipped: orch/* branch (the Orchestrator has no write zone)"
+    if not task:
+        return True, "zone check skipped: no --task"
+    agent = task_agent(root, task)
+    if agent is None:
+        return False, f"{task} has no task file with an agent: field on main"
+    if agent == "orchestrator":
+        return True, "zone check skipped: the task belongs to the Orchestrator"
+    spec = importlib.util.spec_from_file_location("zone_check_main", root / "tools" / "development" / "zone_check.py")
+    mod = importlib.util.module_from_spec(spec)
+    saved = list(sys.path)
+    try:
+        spec.loader.exec_module(mod)
+        outside = mod.outside_zone([agent], files, root)
+    except (SystemExit, OSError, ImportError) as ex:  # an agent without a zone hook or file cannot be judged
+        return False, f"zone of agent '{agent}' cannot be read: {ex}"
+    finally:
+        sys.path[:] = saved
+    if outside:
+        return False, f"{len(outside)} file(s) outside the write zone of {agent}: " + ", ".join(outside[:10])
+    return True, f"zone check: all files inside the zone of {agent}"
+
+
+def verify_command(root: Path, base: str, tree: Path, extra: list[str]) -> list[str]:
+    """Command that runs verify.py as it is on `base` (main) against `tree`, not the branch's copy: a branch
+    cannot change which steps check it. The source is read with git, written outside the tree and run with
+    __file__ set to the tree's path so its ROOT is the tree."""
+    src = git("show", f"{base}:tools/development/verify.py", cwd=root).stdout
+    holder = Path(tempfile.mkdtemp(prefix="land-verify-"))
+    path = holder / "verify_main.py"
+    path.write_text(src, encoding="utf-8")
+    if "--sandbox-test" in src:  # main's verify.py before TASK-0224 does not know the flag
+        extra = [*extra, "--sandbox-test"]
+    fake = str(tree / "tools" / "development" / "verify.py")
+    return [sys.executable, "-c", VERIFY_LAUNCHER, str(path), fake, *extra]
 
 
 def facts_gate(root: Path, base: str, head: str, message: str) -> tuple[bool, str]:
@@ -467,6 +533,11 @@ def run(info: dict | None = None) -> int:
             print("land: a new decision without its facts updated or confirmed, or a drifting fact (#597); "
                   "main untouched")
         return 7
+    ok, out = zone_gate(root, args.branch, args.task or "", files)
+    print("land:", out)
+    if not ok:
+        print("land: main untouched")
+        return 8
     risky = needs_second_review(files, root)
     if risky:
         if args.no_second_review:
@@ -508,11 +579,8 @@ def run(info: dict | None = None) -> int:
             for l in changed:
                 print("  ", l)
             return 5
-        cmd = [sys.executable, "tools/development/verify.py"]
-        if args.full:
-            cmd.append("--full")
-        if args.map:
-            cmd.append("--map")
+        extra = (["--full"] if args.full else []) + (["--map"] if args.map else [])
+        cmd = verify_command(root, base, tmp, extra)
         verify_rc = run_verify(cmd, tmp, info["steps"] if info is not None else {})
         if verify_rc != 0:
             print("land: verify failed on the merged tree, main untouched")
