@@ -237,5 +237,32 @@ class RunRefusalTest(unittest.TestCase):
         self.assertEqual(self.land(), 1)  # 1 = the (mocked) verify failed: no review was demanded
 
 
+class UnmarkedFindingsHintTest(unittest.TestCase):
+    """TASK-0226: findings of an earlier head's review that carry no mark are listed after landing."""
+
+    def test_hint_lists_only_unmarked_findings_of_ancestor_heads(self):
+        import json
+        repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, repo, True)
+        git(repo, "init", "-q", "-b", "main")
+        put(repo, "a.txt", "1")
+        git(repo, "add", "-A"); git(repo, "commit", "-qm", "one")
+        old = git(repo, "rev-parse", "HEAD")
+        put(repo, "a.txt", "2")
+        git(repo, "commit", "-qam", "two")
+        new = git(repo, "rev-parse", "HEAD")
+        runs = repo / "tools" / "llm_worker" / "runs"
+        runs.mkdir(parents=True)
+        fs = [{"severity": "high"}, {"severity": "low"}, {"severity": "low"}]
+        rec = {"kind": "review", "head": old, "result": {"findings": fs}}
+        (runs / f"review-TASK-1-{old[:8]}-codex.json").write_text(json.dumps(rec))
+        (runs / f"review-TASK-1-{old[:8]}-codex.json.confirm.json").write_text(json.dumps({"confirmed": {"2": False, "3": True}}))
+        (runs / f"review-TASK-1-{new[:8]}-codex.json").write_text(json.dumps({**rec, "head": new}))  # the landed head
+        (runs / "review-TASK-1-ffffffff-codex.json").write_text(json.dumps({**rec, "head": "f" * 40}))  # not an ancestor
+        got = land.unmarked_earlier_findings(repo, "TASK-1", new)
+        self.assertEqual(got, [(f"review-TASK-1-{old[:8]}-codex.json", [1])])
+        self.assertEqual(land.unmarked_earlier_findings(repo, "TASK-2", new), [])
+
+
 if __name__ == "__main__":
     unittest.main()

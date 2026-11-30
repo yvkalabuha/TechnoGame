@@ -37,3 +37,10 @@ created: 2026-11-29
 - [ ] Code review (reviewer) — находки high закрыты
 
 ## Результат
+Сделано (ветка worktree-agent-aa762e0f5af7f5522):
+- `review-confirm`: `--confirmed [--commit SHA]`, `--rejected --class false|deferred|accepted-risk|out-of-scope` (класс обязателен в CLI; `mark_finding` принимает `rej_class`, `commit`). Метки в sidecar: `classes`, `commits`; старые sidecar без них читаются (в сводке unclassified).
+- Запись ревью: `run` {started_at, finished_at, seconds, provider_seconds} для всех исполнителей; отказ DeepSeek: `error_type`, `error` (до 300 знаков) в `fallbacks`.
+- `tools/development/route_stats.py` (только чтение) + `test_route_stats.py`: таблица вид x исполнитель (review, gate), прогоны, находки по важности, подтверждено, отклонено по классам, не отмечено, среднее время, токены, снимок с датой. Стоимость в долларах по записи не считается (ledger ведётся по задаче) — указано в выводе.
+- README llm_worker обновлён.
+Не сделано (вне зоны): подсказка в `land.py` («исправлено в ветке: отметьте confirmed») и строка в навыке /land. Нужная строка для /land: «после слияния отметить находки: `python3 -m tools.llm_worker review-confirm <запись> --finding N --confirmed --commit <sha>` или `--rejected --class false|deferred|accepted-risk|out-of-scope --reason ...`».
+Проверка: `python3 -m unittest discover -s tools/llm_worker/tests` — 689 OK; `python3 tools/development/test_route_stats.py` — 4 OK. Два старых теста обновлены (test_auto_deepseek_failure_goes_to_codex, test_confirm_cli): они падали на новом поведении, что подтверждает действие правок. Новые тесты на старом коде не прогонялись.

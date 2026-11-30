@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime, timezone
 import re
 import subprocess
+import time
 from pathlib import Path
 
 from tools.development import route
@@ -272,11 +273,21 @@ def confirm_path(record_path):
     return Path(str(record_path) + CONFIRM_SUFFIX)
 
 
-def mark_finding(record_path, number, confirmed, reason=None, journal=None, ref="", today=None):
+REJECT_CLASSES = ("false", "deferred", "accepted-risk", "out-of-scope")
+MAX_FAILURE_TEXT = 300
+
+
+def mark_finding(record_path, number, confirmed, reason=None, journal=None, ref="", today=None, rej_class=None, commit=None):
     """Mark in the sidecar `<record>.confirm.json` (the record itself, and its sha256, never change):
     `confirmed[str(N)]` (N is 1-based) becomes true or false. Returns the number of findings. ReviewError('bad_input') on an unreadable record or a bad number.
     Review and gate records are accepted. With `journal` (a rejections.py file) a rejection is also written there
-    (rejection memory, #591) and a confirmation removes the entry written from the same finding."""
+    (rejection memory, #591) and a confirmation removes the entry written from the same finding.
+    `rej_class` (one of REJECT_CLASSES, rejections only) goes to `classes[N]` and `commit` (confirmations only: the commit
+    that fixed the finding) to `commits[N]` of the sidecar; records marked before these keys existed stay readable."""
+    if rej_class is not None and (confirmed or rej_class not in REJECT_CLASSES):
+        raise ReviewError("bad_input", f"class {rej_class!r}: only a rejection takes one of {', '.join(REJECT_CLASSES)}")
+    if commit and not confirmed:
+        raise ReviewError("bad_input", "a commit is recorded for a confirmation only")
     path = Path(record_path)
     try:
         rec = json.loads(path.read_text(encoding="utf-8"))
@@ -292,7 +303,8 @@ def mark_finding(record_path, number, confirmed, reason=None, journal=None, ref=
     try:
         data = json.loads(side.read_text(encoding="utf-8")) if side.exists() else {"confirmed": {}}
         marks, old_reasons = data["confirmed"], data.get("reasons", {})
-        if not isinstance(marks, dict) or not isinstance(old_reasons, dict):
+        classes, commits = data.get("classes", {}), data.get("commits", {})
+        if not all(isinstance(x, dict) for x in (marks, old_reasons, classes, commits)):
             raise ValueError("confirmed")
     except (OSError, ValueError, KeyError, TypeError):
         raise ReviewError("bad_input", f"{side}: unreadable sidecar") from None
@@ -315,9 +327,19 @@ def mark_finding(record_path, number, confirmed, reason=None, journal=None, ref=
         reasons[str(number)] = reason
     elif confirmed:  # a repeated rejection without --reason keeps the earlier reason
         reasons.pop(str(number), None)
+    classes.pop(str(number), None)  # a new mark replaces the old class and commit
+    commits.pop(str(number), None)
+    if rej_class:
+        classes[str(number)] = rej_class
+    if commit:
+        commits[str(number)] = str(commit)[:MAX_FAILURE_TEXT]
     body = {"confirmed": marks}
     if reasons:
         body["reasons"] = reasons
+    if classes:
+        body["classes"] = classes
+    if commits:
+        body["commits"] = commits
     tmp = side.with_name(side.name + ".tmp")
     tmp.write_bytes((json.dumps(body, indent=2, sort_keys=True) + "\n").encode())
     tmp.replace(side)
@@ -554,6 +576,7 @@ def run_review(task_id, base, head, provider_name="codex", root=config.REPO_ROOT
     now = now or datetime.now(timezone.utc).astimezone()
     used, usage, answer, fallbacks, think, model, reset = None, {}, None, [], None, None, None
     route_rec = None
+    started, t0 = datetime.now(timezone.utc), time.monotonic()  # real clock: `now` is injected by tests
     if provider_name == "auto":
         chain, reset, route_rec = _route_chain(author, payload, now, state_dir, attempts_dir, fallbacks, log)
     else:
@@ -569,8 +592,10 @@ def run_review(task_id, base, head, provider_name="codex", root=config.REPO_ROOT
     seen = {x["claim"] for x in rejected}  # the journal adds what other tasks rejected in the same files
     rejected = [x for x in rejections.as_items(rejections.load_relevant(root, _changed_files(root, base, head), log=log))
                 if x["claim"] not in seen] + rejected
+    t_link = time.monotonic()
     for prov in chain:
         last = prov == chain[-1]
+        t_link = time.monotonic()
         if prov == "deepseek":
             try:
                 text, ds_meta = build_review_input(task_id, base, head, root, max_bytes, rejected=rejected)
@@ -589,7 +614,8 @@ def run_review(task_id, base, head, provider_name="codex", root=config.REPO_ROOT
                                     {"kind": "review", "task": task_id, "head": ds_meta["head"], "provider": "deepseek"})
                     if last:  # nothing left to fall back to: the landing is refused with DeepSeek's own reason
                         raise
-                    fb = {"from": "deepseek", "reason": "deepseek_failed"}
+                    fb = {"from": "deepseek", "reason": "deepseek_failed", "error_type": type(e).__name__,
+                          "error": " ".join(str(e).split())[:MAX_FAILURE_TEXT]}
                     log(f"deepseek failed: {type(e).__name__}: {str(e)[:200]}")
                 else:
                     used, meta = "deepseek", ds_meta
@@ -641,9 +667,12 @@ def run_review(task_id, base, head, provider_name="codex", root=config.REPO_ROOT
                 log(f"{prov} failed: {e}")
         fallbacks.append(fb)
         log(f"{fb['from']} unavailable ({fb['reason']}): using {chain[chain.index(prov) + 1]}")
-    record = {"kind": "review", "task": task_id, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    finished = datetime.now(timezone.utc)
+    record = {"kind": "review", "task": task_id, "created_at": finished.isoformat(timespec="seconds"),
               "round": 0, "provider": used, "fallback": fallbacks[-1]["reason"] if fallbacks else None, "base": meta["base"],
               "head": meta["head"], "risk": meta["risk"], "usage": usage, "files": meta["files"]}
+    record["run"] = {"started_at": started.isoformat(timespec="seconds"), "finished_at": finished.isoformat(timespec="seconds"),
+                     "seconds": round(time.monotonic() - t0, 1), "provider_seconds": round(time.monotonic() - t_link, 1)}  # the link that answered
     if meta.get("generated"):
         record["generated_skipped"] = meta["generated"]  # DEBT-0064: what the reviewer did not see
     if fallbacks:
