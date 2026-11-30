@@ -311,6 +311,8 @@ def fetch_all(work, repin=False):
                         key, info["sha256"], "not pinned" if not want else "different from the pinned " + want))
                 print("repinned %s: sha256 %s" % (key, info["sha256"]), file=sys.stderr)
             got[key] = info
+        except safe_download.DownloadRefused:
+            raise  # a refused URL (scheme, host, port, redirect) stops the run; it is never "not obtained"
         except (urllib.error.URLError, ValueError, AttributeError) as e:
             wiki_limited = wiki_limited or ("wikimedia.org" in url and "429" in str(e))
             missing.append({"key": key, "page": url, "reason": str(e)})

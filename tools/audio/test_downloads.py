@@ -104,6 +104,15 @@ class ListeningPackPin(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             self.assertEqual(self.fetch(work, b"x", None, repin=True)["k"]["sha256"], sd.sha256_bytes(b"x"))
 
+    def test_refused_url_stops_the_run(self):
+        # second review 9c8af861 #1: DownloadRefused is a ValueError and must not be filed as "not obtained"
+        with tempfile.TemporaryDirectory() as work, \
+                mock.patch.object(blp, "SOURCES", {"k": "https://example.org/page"}), \
+                mock.patch.object(blp, "load_pins", lambda: {}), \
+                mock.patch.object(blp, "http", side_effect=sd.DownloadRefused("host not allowed")):
+            with self.assertRaises(sd.DownloadRefused):
+                blp.fetch_all(work)
+
     def test_not_obtained_source_keeps_its_pin(self):
         pinned = {"a": {"sha256": "aa", "page": "p"}, "b": {"sha256": "bb"}}
         got = {"b": {f: "new" for f in ("page", "audio_url", "sha256", "title", "author", "licence", "licence_url", "grade")}}
