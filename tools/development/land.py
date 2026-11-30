@@ -29,7 +29,16 @@ a rollover problem is printed and never undoes the landing.
 Exit codes: 0 landed, 1 verify failed, 3 merge conflict, 4 main moved or is dirty,
 5 the branch changes registry status fields, 6 second review missing or not passed,
 7 a new decision without its facts updated or confirmed, a fact drifting on the branch head,
-or the facts gate failed internally, 8 a changed file outside the write zone of the task's agent.
+or the facts gate failed internally, 8 a changed file outside the write zone of the task's agent,
+9 the main checkout has uncommitted changes in a guarded path (.claude/, .githooks/, tools/development/,
+tools/llm_worker/, development/tasks/): commit or discard them first (audit N2, TASK-0227).
+
+The gates (task file, zone checker, risk classes, facts check) are read from a clean checkout of the
+base commit, never from the working copy of main, so an uncommitted edit cannot change their decision.
+The exception is the second-review runner (python -m tools.llm_worker review): it runs from the main checkout,
+because it writes its records to tools/llm_worker/runs and takes its provider configuration and state from there;
+the llm_worker has no switch for another root. What it executes is covered by the exit-9 check of
+tools/llm_worker/ and tools/development/; ignored local files there are not.
 The commit message is used as given: put the attribution trailer into -m.
 """
 from __future__ import annotations
@@ -68,7 +77,10 @@ REVIEW_TIMEOUT_S = 10000
 LAND_LOCK = Path.home() / ".cache" / "singularity" / "land.lock"  # flock file, see main()
 LAND_WAIT_S = 900  # how long a landing waits for a running Codex sketch
 LAND_HOLDER_TTL = REVIEW_TIMEOUT_S + 3600  # lock:land in Redis outlives the longest landing; deleted at the end
-CODE_PATHS = ("src/", "tests/", "mods/", "tools/", "lab/", ".github/")
+# .claude/ and .githooks/ are here too: verify.py tests them (step hooks), so main moving there needs a new run (N5).
+CODE_PATHS = ("src/", "tests/", "mods/", "tools/", "lab/", ".github/", ".claude/", ".githooks/")
+# Paths the gates execute or read: uncommitted changes there in the main checkout stop a landing (N2).
+GUARDED_PATHS = (".claude/", ".githooks/", "tools/development/", "tools/llm_worker/", "development/tasks/")
 # Protection paths (hooks, git hooks, CI, project rules): a branch that changes them needs a second review
 # even though they are not R2 (TASK-0224). development/** is deliberately not here.
 PROTECTED_PATHS = (".claude/", ".githooks/", ".github/")
@@ -89,6 +101,13 @@ VERIFY_LAUNCHER = (
 def git(*args: str, cwd: Path, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=cwd, text=True,
                           capture_output=True, check=check)
+
+
+def dirty_guarded(root: Path) -> list[str]:
+    """`git status --porcelain` lines of the main checkout inside GUARDED_PATHS (untracked files count: python
+    imports them). Ignored files (state, worktrees, review records) are not listed."""
+    out = git("status", "--porcelain", "-uall", "--", *GUARDED_PATHS, cwd=root).stdout
+    return [l for l in out.splitlines() if l.strip()]
 
 
 def needs_second_review(files: list[str], root: Path) -> list[str]:
@@ -179,13 +198,12 @@ def yaml_list(fm: str, key: str) -> list[str]:
     return []
 
 
-def zone_gate(root: Path, branch: str, task: str, files: list[str]) -> tuple[bool, str]:
+def zone_gate(root: Path, task: str, files: list[str]) -> tuple[bool, str]:
     """(passed, message): every changed file must lie in the write zone of the task's agent. Zones and the
-    checker come from main (root), so a branch cannot widen its own zone. Bash writes bypass the agent hooks;
-    this is the check that sees them. orch/* branches (the Orchestrator has no zone) and a landing without
-    --task is refused when the diff leaves docs/ and development/ (nothing to check the zone against)."""
-    if branch.startswith("orch/"):
-        return True, "zone check skipped: orch/* branch (the Orchestrator has no write zone)"
+    checker come from main (root: a clean checkout of the base commit), so a branch cannot widen its own zone.
+    Bash writes bypass the agent hooks; this is the check that sees them. Only a task of the Orchestrator
+    skips the check: the branch name proves nothing (N6). Without --task the landing is refused when the diff
+    leaves docs/ and development/ (nothing to check the zone against)."""
     if not task:
         outside = [f for f in files if not f.startswith(("docs/", "development/"))]
         if outside:
@@ -286,7 +304,9 @@ def unmarked_earlier_findings(root: Path, task: str, head: str) -> list[tuple[st
 
 
 def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tuple[bool, str]:
-    """(passed, line for the merge message). Runs the review when no record exists for this head."""
+    """(passed, line for the merge message). Runs the review when no record exists for this head. The runner is
+    started from `root` (the main checkout), not from the base worktree: the records and the provider state live
+    there and llm_worker cannot be pointed elsewhere. The exit-9 check keeps its code equal to what is committed."""
     runs = root / "tools" / "llm_worker" / "runs"
 
     def record():
@@ -627,48 +647,56 @@ def run(info: dict | None = None) -> int:
         print(f"land: unknown branch {args.branch}")
         return 4
 
+    dirty = dirty_guarded(root)
+    if dirty:
+        print(f"land: the main checkout has uncommitted changes in guarded paths ({len(dirty)}); the gates and the "
+              "tools that run the landing must be what is committed. Commit or discard them; main untouched.")
+        for l in dirty[:10]:
+            print("  ", l)
+        return 9
+
     head_sha = git("rev-parse", args.branch, cwd=root).stdout.strip()
     mb = git("merge-base", args.target, args.branch, cwd=root).stdout.strip()
     # --no-renames: a file moved out of a protected path lists both names, so the gates see the source too
     files = git("diff", "--name-only", "--no-renames", mb, head_sha, cwd=root).stdout.split()
-    ok, out = facts_gate(root, mb, head_sha, args.message)
-    if out:
-        print("land:", out)
-    if not ok:
-        if "facts gate failed internally" in out:
-            print("land: the facts gate could not run (see above); main untouched")
-        else:
-            print("land: a new decision without its facts updated or confirmed, or a drifting fact (#597); "
-                  "main untouched")
-        return 7
-    ok, out = zone_gate(root, args.branch, args.task or "", files)
-    print("land:", out)
-    if not ok:
-        print("land: main untouched")
-        return 8
-    risky = needs_second_review(files, root)
-    if risky:
-        if args.no_second_review:
-            note = f"Second-Review: waived ({args.no_second_review})"
-        elif not args.task:
-            print(f"land: {len(risky)} file(s) are R2 or tools/** (ADR-0015); pass --task TASK-NNNN "
-                  "or --no-second-review REASON")
-            return 6
-        else:
-            t_rev = time.monotonic()
-            ok, note = second_review(root, args.task, mb, head_sha, run=True)
-            if info is not None:
-                info["steps"]["review"] = time.monotonic() - t_rev
-            if not ok:
-                print(f"land: second review not passed: {note}; main untouched")
-                return 6
-        print("land:", note)
-        args.message = insert_trailer(args.message, note)
-
     tmp = root / ".claude" / "worktrees" / f"_land-{int(time.time())}"
     git("worktree", "add", "--detach", str(tmp), base, cwd=root)
     verify_holder = Path(tempfile.mkdtemp(prefix="land-verify-"))
     try:
+        ok, out = facts_gate(tmp, mb, head_sha, args.message)
+        if out:
+            print("land:", out)
+        if not ok:
+            if "facts gate failed internally" in out:
+                print("land: the facts gate could not run (see above); main untouched")
+            else:
+                print("land: a new decision without its facts updated or confirmed, or a drifting fact (#597); "
+                      "main untouched")
+            return 7
+        ok, out = zone_gate(tmp, args.task or "", files)
+        print("land:", out)
+        if not ok:
+            print("land: main untouched")
+            return 8
+        risky = needs_second_review(files, tmp)
+        if risky:
+            if args.no_second_review:
+                note = f"Second-Review: waived ({args.no_second_review})"
+            elif not args.task:
+                print(f"land: {len(risky)} file(s) are R2 or tools/** (ADR-0015); pass --task TASK-NNNN "
+                      "or --no-second-review REASON")
+                return 6
+            else:
+                t_rev = time.monotonic()
+                ok, note = second_review(root, args.task, mb, head_sha, run=True)
+                if info is not None:
+                    info["steps"]["review"] = time.monotonic() - t_rev
+                if not ok:
+                    print(f"land: second review not passed: {note}; main untouched")
+                    return 6
+            print("land:", note)
+            args.message = insert_trailer(args.message, note)
+
         m = git("merge", "--no-ff", "-m", args.message, args.branch, cwd=tmp, check=False)
         if m.returncode != 0:
             files = git("diff", "--name-only", "--diff-filter=U", cwd=tmp, check=False).stdout.split()

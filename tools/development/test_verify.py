@@ -32,15 +32,47 @@ class StepSelection(unittest.TestCase):
 
 
 class SandboxedTestStep(unittest.TestCase):
-    def test_only_the_test_step_is_sandboxed(self) -> None:
-        sb = mock.Mock()
-        sb.run.return_value = (0, "ok")
-        with mock.patch.object(verify, "make_sandbox", return_value=sb) as mk:
-            self.assertEqual(verify.execute("test", ["dn", "test"], {}, True), (0, "ok"))
+    def test_dotnet_steps_are_sandboxed_and_only_restore_has_network(self) -> None:
+        for name in ("restore", "build", "test", "selftest"):
+            sb = mock.Mock()
+            sb.run.return_value = (0, "ok")
+            with mock.patch.object(verify, "make_sandbox", return_value=sb) as mk:
+                self.assertEqual(verify.execute(name, ["dn", name], {}, True), (0, "ok"))
             mk.assert_called_once_with("dn")
+            self.assertEqual(sb.run.call_args.kwargs["network"], name == "restore", name)
+
+    def test_other_steps_stay_outside_the_sandbox(self) -> None:
+        sb = mock.Mock()
+        with mock.patch.object(verify, "make_sandbox", return_value=sb):
             rc, out = verify.execute("registry", [sys.executable, "-c", "print('x')"], {}, True)
         self.assertEqual((rc, out.strip()), (0, "x"))
-        self.assertEqual(sb.run.call_count, 1)
+        sb.run.assert_not_called()
+
+    def test_plan_has_a_restore_step_before_a_no_restore_build_only_when_sandboxed(self) -> None:
+        with mock.patch.object(verify, "dotnet", lambda: "dn"):
+            plain = dict(verify.steps(False, False))
+            boxed = verify.steps(False, False, sandbox=True)
+        self.assertNotIn("restore", plain)
+        self.assertNotIn("--no-restore", plain["build"])
+        names = [n for n, _ in boxed]
+        self.assertLess(names.index("restore"), names.index("build"))
+        self.assertIn("--no-restore", dict(boxed)["build"])
+
+    def test_only_build_with_the_sandbox_flag_also_restores(self) -> None:
+        ran: list[str] = []
+        with mock.patch.object(verify, "dotnet", lambda: "dn"), \
+             mock.patch.object(verify, "execute", lambda name, *a: ran.append(name) or (0, "")), \
+             mock.patch.object(sys, "argv", ["verify.py", "--only", "build", "--sandbox-test"]):
+            self.assertEqual(verify.main(), 0)
+        self.assertEqual(ran, ["restore", "build"])
+
+    def test_a_failed_restore_stops_the_run(self) -> None:
+        ran: list[str] = []
+        with mock.patch.object(verify, "dotnet", lambda: "dn"), \
+             mock.patch.object(verify, "execute", lambda name, *a: ran.append(name) or (1 if name == "restore" else 0, "")), \
+             mock.patch.object(sys, "argv", ["verify.py", "--only", "restore,build,test", "--sandbox-test"]):
+            self.assertEqual(verify.main(), 1)
+        self.assertEqual(ran, ["restore"])
 
     def test_without_the_flag_the_step_runs_directly(self) -> None:
         with mock.patch.object(verify, "make_sandbox", side_effect=AssertionError("no sandbox")):
@@ -62,7 +94,7 @@ class SandboxFromMain(unittest.TestCase):
             pkg = Path(d) / "tools" / "llm_worker"
             pkg.mkdir(parents=True)
             (pkg / "__init__.py").write_text("")
-            (pkg / "sandbox.py").write_text("class Sandbox:\n    def __init__(self, workdir, extra_ro=()):\n        self.who = 'exported'\n    def self_test(self):\n        pass\n")
+            (pkg / "sandbox.py").write_text("class Sandbox:\n    def __init__(self, workdir, extra_ro=()):\n        self.who = 'exported'\n        self.env = {}\n    def self_test(self):\n        pass\n")
             saved = {k: v for k, v in sys.modules.items() if k == "tools" or k.startswith("tools.")}
             for k in saved:
                 del sys.modules[k]
@@ -119,6 +151,46 @@ class SandboxIsolation(unittest.TestCase):
         rc, _ = self.sb.run(["/bin/touch", str(pk / ".sandbox-probe")], timeout=30)
         self.assertNotEqual(rc, 0)
         self.assertFalse((pk / ".sandbox-probe").exists())
+
+    def test_host_cache_stays_read_only_during_restore(self) -> None:
+        # restore has network and runs the targets of the branch's packages: it must not write the shared cache
+        pk = Path.home() / ".nuget" / "packages"
+        if not pk.is_dir():
+            self.skipTest("no NuGet package folder")
+        fresh = verify.package_folder()
+        self.addCleanup(verify.discard_package_folder)
+        rc, out = self.sb.run(["/bin/touch", str(pk / ".sandbox-probe")], timeout=30, network=True)
+        self.assertNotEqual(rc, 0, out)
+        self.assertFalse((pk / ".sandbox-probe").exists())
+        rc, out = self.sb.run(["/bin/touch", str(fresh / "probe")], timeout=30, network=True)
+        self.assertEqual(rc, 0, out)  # new packages go to the per-run folder
+        rc, _ = self.sb.run(["/bin/touch", str(fresh / "probe2")], timeout=30)  # build, test, selftest: read-only
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(self.sb.env["NUGET_PACKAGES"], str(fresh))
+        self.assertEqual(self.sb.env["NUGET_FALLBACK_PACKAGES"], str(pk))
+
+    def test_the_package_folder_is_removed_after_main(self) -> None:
+        folder = verify.package_folder()
+        self.assertTrue(folder.is_dir())
+        with mock.patch.object(verify, "run", return_value=0):
+            verify.main()
+        self.assertFalse(folder.exists())
+
+
+LAB_DLL = verify.ROOT / "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll"
+
+
+def _selftest_possible() -> bool:
+    has_dotnet = verify.shutil.which("dotnet") or (Path.home() / ".dotnet" / "dotnet").exists()
+    return bool(has_dotnet) and LAB_DLL.exists() and _bwrap_works()
+
+
+@unittest.skipUnless(_selftest_possible(), "needs bwrap, dotnet and a built Lab")
+class SelftestInSandbox(unittest.TestCase):
+    def test_lab_selftest_passes_without_network(self) -> None:
+        dn = verify.dotnet()
+        rc, out = verify.make_sandbox(dn).run([dn, str(LAB_DLL), "selftest"], timeout=900)
+        self.assertEqual(rc, 0, out[-1500:])
 
 
 if __name__ == "__main__":
