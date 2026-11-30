@@ -2,7 +2,7 @@
 id: TASK-0227
 title: "Security wave 2a: landing gates read from the base commit, dirty main refused, build and selftest in the sandbox"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: APPROVED         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент

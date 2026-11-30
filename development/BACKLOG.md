@@ -242,9 +242,9 @@
 | [TASK-0224](../development/tasks/TASK-0224-security-landing.md) | DONE | Security wave 1b: land.py second review for protection paths, zone_check and verify.py from main, sandboxed dotnet test | MS-M0 |
 | [TASK-0225](../development/tasks/TASK-0225-router-model-strengths.md) | IN_PROGRESS | Model router by task kind and model strengths: capability profiles from measured review history | MS-M0 |
 | [TASK-0226](../development/tasks/TASK-0226-review-accounting.md) | DONE | Review accounting: confirmed marks, rejection reason classes, run times, deepseek_failed cause in the review record | MS-M0 |
-| [TASK-0227](../development/tasks/TASK-0227-security-wave2-landing-gates.md) | APPROVED | Security wave 2a: landing gates read from the base commit, dirty main refused, build and selftest in the sandbox | MS-M0 |
-| [TASK-0228](../development/tasks/TASK-0228-security-wave2-code-checks.md) | APPROVED | Security wave 2b: code security checks in verify and CI (analyzers, vulnerable packages, Python patterns, CodeQL, pinned actions, Dependabot, leak scanner from main) | MS-M0 |
-| [TASK-0229](../development/tasks/TASK-0229-security-wave2-code-audit.md) | APPROVED | Security wave 2c: code security audit of the game and tools (untrusted inputs, subprocess, deserialization, MCP server) | MS-M0 |
+| [TASK-0227](../development/tasks/TASK-0227-security-wave2-landing-gates.md) | IN_PROGRESS | Security wave 2a: landing gates read from the base commit, dirty main refused, build and selftest in the sandbox | MS-M0 |
+| [TASK-0228](../development/tasks/TASK-0228-security-wave2-code-checks.md) | IN_PROGRESS | Security wave 2b: code security checks in verify and CI (analyzers, vulnerable packages, Python patterns, CodeQL, pinned actions, Dependabot, leak scanner from main) | MS-M0 |
+| [TASK-0229](../development/tasks/TASK-0229-security-wave2-code-audit.md) | IN_PROGRESS | Security wave 2c: code security audit of the game and tools (untrusted inputs, subprocess, deserialization, MCP server) | MS-M0 |
 
 ## Гипотезы
 
