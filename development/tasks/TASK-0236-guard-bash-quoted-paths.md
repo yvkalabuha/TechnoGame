@@ -14,7 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «продолжай с долгами безопасности»"
-write_paths: [".claude/hooks/**", "tools/development/test_hooks.py"]
+write_paths: [".claude/hooks/**", "tools/development/test_hooks.py", "development/tasks/TASK-0236-*.md"]
 created: 2026-11-30
 ---
 
