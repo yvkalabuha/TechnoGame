@@ -75,6 +75,15 @@ class UrlChecks(unittest.TestCase):
                 sd.check_url(s["page"], upgrade_http=True)
 
 
+class HostCheck(unittest.TestCase):
+    def test_on_host_compares_the_hostname_not_a_substring(self):
+        self.assertTrue(blp.on_host("https://commons.wikimedia.org/wiki/File:A.ogg", "wikimedia.org"))
+        self.assertTrue(blp.on_host("https://upload.wikimedia.org/x", "wikimedia.org"))
+        self.assertFalse(blp.on_host("https://evil.example/?u=wikimedia.org", "wikimedia.org"))
+        self.assertFalse(blp.on_host("https://wikimedia.org.evil.example/", "wikimedia.org"))
+        self.assertFalse(blp.on_host("https://notwikimedia.org/", "wikimedia.org"))
+
+
 class ListeningPackPin(unittest.TestCase):
     INFO = {"title": "t", "author": "a", "licence": "CC0 1.0", "attribution": False, "licence_url": "u",
             "audio_url": "https://cdn.freesound.org/previews/1/1-hq.mp3", "grade": "g"}
