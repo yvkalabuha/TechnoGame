@@ -48,6 +48,12 @@ class GuardGlobalTest(unittest.TestCase):
         self.assertEqual(self.call("Write", ".env"), 2)
         self.assertEqual(self.call("Write", "config/api.key"), 2)
 
+    def test_tool_secret_files_blocked(self):
+        # security wave 2 (audit G8, S4): MCP config, CLI auth and credential files
+        for name in (".mcp.json", "sub/.mcp.json", "auth.json", "credentials.json", "db.pass"):
+            self.assertEqual(self.call("Write", name), 2, name)
+        self.assertEqual(self.call("Write", "docs/notes.md"), 0)
+
     def test_accepted_adr_write_blocked(self):
         self.assertEqual(self.call("Write", "docs/decisions/ADR-0001-x.md"), 2)
 

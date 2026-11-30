@@ -2,7 +2,8 @@
 """PreToolUse hook for Edit|Write (all sessions and agents).
 
 Blocks:
-  1. writes to secret-like files (.env*, *.key, *secret*);
+  1. writes to secret-like files (.env*, *.key, *secret*, *.pem, .mcp.json,
+     auth.json, credentials*, *.pass);
   2. Write over an ADR whose status is ACCEPTED;
   3. Edit of an ACCEPTED ADR that touches anything except the
      'status:' / 'superseded_by:' frontmatter lines.
@@ -14,7 +15,8 @@ from pathlib import Path
 
 from _common import block, matches, project_dir, read_input, rel_path
 
-SECRET_PATTERNS = ["**/.env", "**/.env.*", "**/*.key", "**/*secret*", "**/*.pem"]
+SECRET_PATTERNS = ["**/.env", "**/.env.*", "**/*.key", "**/*secret*", "**/*.pem",
+                   "**/.mcp.json", "**/auth.json", "**/credentials*", "**/*.pass"]
 ADR_PATTERN = "docs/decisions/ADR-*.md"
 MUTABLE_LINE = re.compile(r"^\s*(status|superseded_by):.*$")
 
