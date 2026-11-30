@@ -583,7 +583,9 @@ def find_agy_items(host, run=subprocess.run, which=shutil.which):
                  "org.freedesktop.Secret.Collection", "SearchItems", "a{ss}", "2", *AGY_ITEM_ATTRS],
                 capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
         data = json.loads(r.stdout)["data"][0] if r.returncode == 0 else []
-    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.SubprocessError):
+        return []
+    if not isinstance(data, list):
         return []
     pre = SECRETS_COLLECTION + "/"
     return [p for p in data if isinstance(p, str) and p.startswith(pre) and re.fullmatch(r"[A-Za-z0-9_]+", p[len(pre):])]
