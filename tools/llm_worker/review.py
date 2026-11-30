@@ -17,7 +17,7 @@ from pathlib import Path
 
 from tools.development import route
 
-from . import agyreview, codex, config, context, gitleaks, jsonschema_lite, limitstate, paths, rejections, risk
+from . import agyreview, codex, config, context, gitleaks, jsonschema_lite, limitstate, paths, rejections, risk, seal
 from .ledger import Guard, Ledger, SpendRefused, load_prices
 from .provider import OpenAICompatProvider
 from .worktree import GitError
@@ -302,6 +302,8 @@ def mark_finding(record_path, number, confirmed, reason=None, journal=None, ref=
     side = confirm_path(path)
     try:
         data = json.loads(side.read_text(encoding="utf-8")) if side.exists() else {"confirmed": {}}
+        if seal.verify_record(rec) and not seal.verify_marks(data, rec) and side.exists():
+            data = {"confirmed": {}}  # a sidecar of a sealed record that does not verify is not carried over
         marks, old_reasons = data["confirmed"], data.get("reasons", {})
         classes, commits = data.get("classes", {}), data.get("commits", {})
         if not all(isinstance(x, dict) for x in (marks, old_reasons, classes, commits)):
@@ -340,6 +342,11 @@ def mark_finding(record_path, number, confirmed, reason=None, journal=None, ref=
         body["classes"] = classes
     if commits:
         body["commits"] = commits
+    if seal.verify_record(rec):  # marks of a sealed record are sealed too, bound to it; others stay as before
+        try:
+            body = seal.sign_marks(body, rec)
+        except (seal.SealError, OSError) as e:
+            raise ReviewError("seal_failed", f"{type(e).__name__}: {e}") from None
     tmp = side.with_name(side.name + ".tmp")
     tmp.write_bytes((json.dumps(body, indent=2, sort_keys=True) + "\n").encode())
     tmp.replace(side)
@@ -697,6 +704,10 @@ def run_review(task_id, base, head, provider_name="codex", root=config.REPO_ROOT
     record["result"] = data
     with round_lock(runs_dir, task_id):
         record["round"] = next_round(runs_dir, task_id)
+        try:
+            record = seal.sign_record(record)  # land.py accepts only a sealed record (audit C18)
+        except (seal.SealError, OSError) as e:
+            raise ReviewError("seal_failed", f"{type(e).__name__}: {e}") from None
         path, digest = write_run(runs_dir, f"review-{task_id}-{meta['head'][:8]}-{used}.json", record, unique=True)
     return path, review_line(used, meta["head"], data["verdict"], data["findings"], digest), record
 

@@ -209,8 +209,14 @@ def sha256(path):
     return h.hexdigest()
 
 
+def on_host(url, domain):
+    """True when the URL's host is `domain` or one of its subdomains (not a substring test: CodeQL py/incomplete-url-substring-sanitization)."""
+    host = urllib.parse.urlparse(url).hostname or ""
+    return host == domain or host.endswith("." + domain)
+
+
 def http(url, binary=False):
-    ua = "SingularityListeningPack/1.0 (personal game project; ffmpeg pack builder)" if "wikimedia.org" in url else "curl/8.0"
+    ua = "SingularityListeningPack/1.0 (personal game project; ffmpeg pack builder)" if on_host(url, "wikimedia.org") else "curl/8.0"
     for attempt in range(3):
         try:
             data = safe_download.fetch_bytes(url, {"User-Agent": ua})
@@ -219,7 +225,7 @@ def http(url, binary=False):
             if e.code != 429 or attempt == 2:
                 raise
             time.sleep(40 * (attempt + 1))
-    if "wikimedia.org" in url:
+    if on_host(url, "wikimedia.org"):
         time.sleep(5)
     return data if binary else data.decode("utf-8", "replace")
 
@@ -246,7 +252,7 @@ def parse_page(key, url, page):
         for frag, val in LICENCES.items():
             if frag in u:
                 lic = (val, u)
-    if "bigsoundbank.com" in url:
+    if on_host(url, "bigsoundbank.com"):
         if "CC0" not in page:
             raise ValueError("BigSoundBank page does not state CC0")
         m = re.search(r'"contentUrl":"(https://bigsoundbank\.com/UPLOAD/bwf-en/[^"]+\.wav)"', page)
@@ -291,9 +297,9 @@ def fetch_all(work, repin=False):
     got, missing, wiki_limited = {}, [], False
     for key, url in SOURCES.items():
         try:
-            if wiki_limited and "wikimedia.org" in url:
+            if wiki_limited and on_host(url, "wikimedia.org"):
                 raise ValueError("Wikimedia rate limit (HTTP 429) persisted; not retried")
-            info = parse_commons(url) if "commons.wikimedia.org" in url else parse_page(key, url, http(url))
+            info = parse_commons(url) if on_host(url, "commons.wikimedia.org") else parse_page(key, url, http(url))
             ext = os.path.splitext(info["audio_url"])[1]
             raw = os.path.join(work, "raw", key + ext)
             os.makedirs(os.path.dirname(raw), exist_ok=True)
@@ -314,7 +320,7 @@ def fetch_all(work, repin=False):
         except safe_download.DownloadRefused:
             raise  # a refused URL (scheme, host, port, redirect) stops the run; it is never "not obtained"
         except (urllib.error.URLError, ValueError, AttributeError) as e:
-            wiki_limited = wiki_limited or ("wikimedia.org" in url and "429" in str(e))
+            wiki_limited = wiki_limited or (on_host(url, "wikimedia.org") and "429" in str(e))
             missing.append({"key": key, "page": url, "reason": str(e)})
             print("not obtained: %s (%s)" % (key, e), file=sys.stderr)
     return got, missing

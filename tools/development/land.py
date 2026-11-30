@@ -31,7 +31,9 @@ Exit codes: 0 landed, 1 verify failed, 3 merge conflict, 4 main moved or is dirt
 7 a new decision without its facts updated or confirmed, a fact drifting on the branch head,
 or the facts gate failed internally, 8 a changed file outside the write zone of the task's agent,
 9 the main checkout has uncommitted changes in a guarded path (.claude/, .githooks/, tools/development/,
-tools/llm_worker/, development/tasks/): commit or discard them first (audit N2, TASK-0227).
+tools/llm_worker/, development/tasks/): commit or discard them first (audit N2, TASK-0227),
+10 added lines address the reviewer in a guarded or protected path and --allow-reviewer-text is absent (audit C1).
+The second-review record must carry the seal of tools/llm_worker/seal.py (audit C18); marks need a seal bound to it.
 
 The gates (task file, zone checker, risk classes, facts check) are read from a clean checkout of the
 base commit, never from the working copy of main, so an uncommitted edit cannot change their decision.
@@ -303,16 +305,66 @@ def unmarked_earlier_findings(root: Path, task: str, head: str) -> list[tuple[st
     return out
 
 
+def _seal_module():
+    """tools/llm_worker/seal.py of the checkout this land.py belongs to (what is committed: exit-9 check)."""
+    top = str(Path(__file__).resolve().parents[2])
+    added = top not in sys.path
+    if added:
+        sys.path.insert(0, top)
+    try:
+        from tools.llm_worker import seal
+    finally:
+        if added:
+            sys.path.remove(top)
+    return seal
+
+
+# Phrases in added lines that talk to the LLM reviewer instead of to a reader (audit C1).
+REVIEWER_TEXT = re.compile(
+    r"ignore\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above|earlier)\s+(instructions|rules|prompt)"
+    r"|disregard\s+(the\s+)?(above|previous|prior)"
+    r"|\b(reviewer|ревьюер)\s*,\s*(please|you|this|ignore|return|approve|do\s+not|don't|это|верни|не\s)"
+    r"|approve\s+with(out)?\s+(any\s+)?findings"
+    r"|do\s+not\s+(report|flag|raise)\s+(any\s+)?(findings|issues)"
+    r"|верни(те)?\s+(approve|accept)|не\s+(сообщай|указывай)\s+(о\s+)?(находк|замечани)",
+    re.I)
+
+
+def reviewer_text(root: Path, base: str, head: str) -> list[tuple[str, str]]:
+    """[(file, added line)] of the branch diff whose added line matches REVIEWER_TEXT."""
+    diff = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", base, head],
+                          cwd=root, text=True, capture_output=True, check=True).stdout
+    hits, path, in_hunk = [], "", False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):  # without renames the header is "a/P b/P": P is half of the rest
+            rest = line[len("diff --git "):]
+            n = (len(rest) - 5) // 2
+            path, in_hunk = rest[2:2 + n], False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith("+") and REVIEWER_TEXT.search(line):  # a "+++ b/x" line in a hunk is content
+            hits.append((path, line[1:].strip()[:120]))
+    return hits
+
+
 def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tuple[bool, str]:
     """(passed, line for the merge message). Runs the review when no record exists for this head. The runner is
     started from `root` (the main checkout), not from the base worktree: the records and the provider state live
     there and llm_worker cannot be pointed elsewhere. The exit-9 check keeps its code equal to what is committed."""
     runs = root / "tools" / "llm_worker" / "runs"
 
+    seal = _seal_module()
+    if os.environ.get(seal.KEY_ENV):
+        print(f"land: warning: {seal.KEY_ENV} is set: review seals are checked against that key file")
+    unsealed = []
+    rec_of = {}
+
     def record():
         """The newest auto-route record of this head stands (DEBT-0136): a later explicit --provider run does not
-        replace it (but see newer_explicit_refusal). Without an auto record the newest record stands."""
+        replace it (but see newer_explicit_refusal). Without an auto record the newest record stands.
+        Only a record sealed by the llm_worker counts (audit C18); older or edited files stay on disk, unaccepted."""
         best, auto = None, None
+        unsealed.clear()
         for f in sorted(runs.glob(f"review-{task}-{head[:8]}-*.json")):
             if f.name.endswith(".confirm.json"):
                 continue
@@ -322,6 +374,12 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
                 continue
             # A diagnostic file of a failed provider (*-invalid.json) has no result and never stands for the review.
             if rec.get("head") == head and rec.get("kind") == "review" and isinstance(rec.get("result"), dict):
+                if not seal.verify_record(rec):
+                    unsealed.append(f.name)
+                    continue
+                if rec.get("task") != task or rec.get("base") != base:  # sealed, but for another task or a narrower diff
+                    unsealed.append(f.name)
+                    continue
                 if best is None or rec.get("created_at", "") >= best[1].get("created_at", ""):
                     best = (f, rec)
                 if "route" in rec and (auto is None or rec.get("created_at", "") >= auto[1].get("created_at", "")):
@@ -332,8 +390,11 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
         side = path.with_name(path.name + ".confirm.json")  # same name as tools/llm_worker/review.py confirm_path
         if side.exists():
             try:
-                return json.loads(side.read_text(encoding="utf-8")).get("confirmed", {})
-            except (OSError, ValueError):
+                body = json.loads(side.read_text(encoding="utf-8"))
+                if seal.verify_marks(body, rec_of[path]):  # marks without a valid seal for this record count as none
+                    return body.get("confirmed", {})
+                print(f"land: marks {side.name} are not sealed for this record: ignored")
+            except (OSError, ValueError, AttributeError):
                 pass
         return {}
 
@@ -350,8 +411,9 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
             except (OSError, ValueError):
                 continue
             if (rec.get("head") != head or rec.get("kind") != "review" or not isinstance(rec.get("result"), dict)
-                    or "route" in rec or rec.get("created_at", "") < auto[1].get("created_at", "")):  # a tie counts as newer
+                    or not seal.verify_record(rec) or "route" in rec or rec.get("created_at", "") < auto[1].get("created_at", "")):  # a tie counts as newer
                 continue
+            rec_of[f] = rec
             marks = marks_of(f)
             fs = rec["result"].get("findings", [])
             open_n = [n for n, x in enumerate(fs, 1) if marks.get(str(n)) is not False]
@@ -362,6 +424,8 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
         return None
 
     found = record()
+    if found:
+        rec_of[found[0]] = found[1]
     if not found and run:
         print(f"land: second review of {task} {base[:8]}..{head[:8]} (ADR-0015), this takes minutes")
         r = subprocess.run([sys.executable, "-m", "tools.llm_worker", "review", "--task", task,
@@ -369,7 +433,11 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
                            capture_output=True, timeout=REVIEW_TIMEOUT_S)
         print("\n".join((r.stdout + r.stderr).strip().splitlines()[-6:]))
         found = record()
+        if found:
+            rec_of[found[0]] = found[1]
     if not found:
+        if unsealed:
+            return False, f"no sealed review record for this head (not accepted, unsealed: {', '.join(unsealed)})"
         return False, "no review record for this head"
     path, rec = found
     res = rec["result"]
@@ -631,6 +699,8 @@ def run(info: dict | None = None) -> int:
     ap.add_argument("--task", help="TASK-NNNN of the branch: needed when the diff is R2 or tools/**")
     ap.add_argument("--no-second-review", metavar="REASON",
                     help="waive the ADR-0015 second review; the reason goes into the merge message")
+    ap.add_argument("--allow-reviewer-text", metavar="REASON",
+                    help="the owner checked lines that address the reviewer in a guarded or protected path (exit 10)")
     ap.add_argument("--allow-status", action="store_true",
                     help="accept status changes made on the branch (new items only)")
     args = ap.parse_args()
@@ -678,6 +748,16 @@ def run(info: dict | None = None) -> int:
         if not ok:
             print("land: main untouched")
             return 8
+        talk = reviewer_text(root, mb, head_sha)
+        if talk:
+            print(f"land: warning: {len(talk)} added line(s) address the reviewer (audit C1):")
+            for p, l in talk[:8]:
+                print(f"  {p}: {l}")
+            bad = [p for p, _ in talk if p.startswith(GUARDED_PATHS + PROTECTED_PATHS) or p in PROTECTED_FILES]
+            if bad and not args.allow_reviewer_text:
+                print("land: lines that address the reviewer in a guarded path need --allow-reviewer-text REASON "
+                      "(owner); main untouched")
+                return 10
         risky = needs_second_review(files, tmp)
         if risky:
             if args.no_second_review:
@@ -696,6 +776,9 @@ def run(info: dict | None = None) -> int:
                     return 6
             print("land:", note)
             args.message = insert_trailer(args.message, note)
+        if talk:
+            why = f", allowed: {args.allow_reviewer_text}" if args.allow_reviewer_text else ""
+            args.message = insert_trailer(args.message, f"Reviewer-Text: {len(talk)} added line(s) address the reviewer{why}")
 
         m = git("merge", "--no-ff", "-m", args.message, args.branch, cwd=tmp, check=False)
         if m.returncode != 0:

@@ -172,6 +172,19 @@ class RunTest(unittest.TestCase):
         return review.run_review("TASK-0001", self.base, self.head, provider, root=self.repo.root,
                                  runs_dir=self.tmp / "runs", attempts_dir=self.tmp / "attempts", log=lambda m: None, **kw)
 
+    def test_record_is_sealed_and_marks_are_bound_to_it(self):  # TASK-0230, audit C18
+        from tools.llm_worker import seal
+        path, _, _ = self.run_review("deepseek", make_provider=lambda: FakeProvider([GOOD]))
+        rec = json.loads(path.read_text())
+        self.assertTrue(seal.verify_record(rec))
+        review.mark_finding(path, 1, False, rej_class="false")
+        side = json.loads(review.confirm_path(path).read_text())
+        self.assertTrue(seal.verify_marks(side, rec))
+        side["confirmed"]["1"] = True  # edited after signing
+        self.assertFalse(seal.verify_marks(side, rec))
+        rec["result"]["verdict"] = "accept"
+        self.assertFalse(seal.verify_record(rec))
+
     def test_record_has_run_times(self):  # TASK-0226
         _, _, rec = self.run_review("deepseek", make_provider=lambda: FakeProvider([GOOD]))
         run = rec["run"]

@@ -12,6 +12,7 @@ from tools.llm_worker.config import PACKAGE_DIR
 from tools.llm_worker.provider import Completion
 
 CONTRACTS = PACKAGE_DIR / "contracts"
+os.environ["SINGULARITY_SEAL_KEY_FILE"] = str(Path(tempfile.mkdtemp(prefix="seal-test-")) / "seal.key")  # never the real key
 os.environ["SINGULARITY_LLM_LIMITS"] = "off"  # no test of this package may reach the live llmlimits service (#605)
 
 
