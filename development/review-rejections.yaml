@@ -295,3 +295,24 @@ rejections:
   ref: ''
   date: '2026-11-30'
   source: review-TASK-0229-adca099d-deepseek.json#2
+- id: deepseek|tools/development/land.py|auto base block considers different explicit falsely head matches narrower
+    newer older record records refusal requested review same signed task their treated valid verifying without
+  provider: deepseek
+  area: tools/development/land.py
+  summary: newer_explicit_refusal considers explicit records for the same task/head without verifying that their
+    base matches the requested base. A signed explicit record for a different (older/narrower) base can be treated
+    as a newer explicit refusal and falsely block a valid auto review.
+  reason: newer_explicit_refusal can only block, never pass a landing; base filter added to DEBT-0150
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0230-4bdad2e5-deepseek.json#1
+- id: deepseek|tools/development/test_land_protection.py|after block defined directly discover executing file main
+    name new reviewer reviewertexttest run tests text unittest will
+  provider: deepseek
+  area: tools/development/test_land_protection.py
+  summary: 'ReviewerTextTest is defined after the `if __name__ == "__main__": unittest.main()` block, so executing
+    this file directly will not discover or run the new reviewer-text tests.'
+  reason: tests run via discover in verify and CI; move __main__ block - DEBT-0150
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0230-4bdad2e5-deepseek.json#2

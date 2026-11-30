@@ -2,7 +2,7 @@
 id: TASK-0230
 title: "Security wave 2d: second-review record integrity at landing and diff text aimed at the reviewer (code audit C18, C1)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «делай вторую волну безопасности, нужно учитывать безопасность кода»; основа — docs/security/audit-2026-11-30.md §3"
+review_ref: "reviewer: APPROVE 4bdad2e5 (after round 8eac064d); deepseek accept 4bdad2e5, #1/#2 deferred to DEBT-0150; landed 4d59aa5"
 created: 2026-11-30
 ---
 

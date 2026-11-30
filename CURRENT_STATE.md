@@ -19,7 +19,6 @@
 - TASK-0196 [IN_PROGRESS] Tech map stage 2 design: immersive volumetric map, free mouse travel, compact institute cards with emblems and icons (#582) (ui-art-director)
 - TASK-0222 [IN_PROGRESS] Security system analysis and design: threats, current guards, gaps, security agent role with skills, hooks and tests (systems-architect)
 - TASK-0225 [IN_PROGRESS] Model router by task kind and model strengths: capability profiles from measured review history (systems-architect)
-- TASK-0230 [IN_PROGRESS] Security wave 2d: second-review record integrity at landing and diff text aimed at the reviewer (code audit C18, C1) (developer)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
 <!-- registry:active:end -->
