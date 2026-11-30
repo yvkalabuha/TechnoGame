@@ -63,7 +63,7 @@ The owner runs `/handoff`; if a session ends without it and files changed, remin
 
 ## Git
 - Conventional Commits; end each message with the attribution trailer.
-- Pre-commit runs `registry.py check --staged` (`git config core.hooksPath .githooks` once per clone).
+- Pre-commit runs `registry.py check --staged` and gitleaks; pre-push runs gitleaks (`git config core.hooksPath .githooks` once per clone, run by the owner in a terminal).
 - Branches land through `python3 tools/development/land.py`; `python3 tools/development/verify.py` is the local CI.
 - Push at the end of each phase or milestone, then read CI (`gh run list --branch main --limit 1`); never force, never rewrite history.
 - Never commit secrets, `lab/results/`, build outputs.
