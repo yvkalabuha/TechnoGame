@@ -52,32 +52,33 @@ class ZoneGateTest(unittest.TestCase):
             "---\nid: TASK-0004\nagent: developer\nwrite_paths: [.claude/hooks/**, \"CLAUDE.md\"]   # O-120\n---\n")
 
     def test_inside_zone_passes(self):
-        ok, msg = land.zone_gate(self.root, "agent-x", "TASK-0001", ["tools/a.py", "tests/b.cs"])
+        ok, msg = land.zone_gate(self.root, "TASK-0001", ["tools/a.py", "tests/b.cs"])
         self.assertTrue(ok, msg)
 
     def test_write_outside_zone_refused(self):
-        ok, msg = land.zone_gate(self.root, "agent-x", "TASK-0001", ["tools/a.py", ".claude/hooks/guard_zone.py", "docs/x.md"])
+        ok, msg = land.zone_gate(self.root, "TASK-0001", ["tools/a.py", ".claude/hooks/guard_zone.py", "docs/x.md"])
         self.assertFalse(ok)
         self.assertIn(".claude/hooks/guard_zone.py", msg)
 
     def test_unknown_task_and_unreadable_zone_refused(self):
-        self.assertFalse(land.zone_gate(self.root, "b", "TASK-0099", ["tools/a.py"])[0])
-        self.assertFalse(land.zone_gate(self.root, "b", "TASK-0003", ["tools/a.py"])[0])
+        self.assertFalse(land.zone_gate(self.root, "TASK-0099", ["tools/a.py"])[0])
+        self.assertFalse(land.zone_gate(self.root, "TASK-0003", ["tools/a.py"])[0])
 
     def test_write_paths_widen_the_zone_of_that_task_only(self):
         hook = [".claude/hooks/guard_zone.py", "tools/a.py"]
-        self.assertTrue(land.zone_gate(self.root, "b", "TASK-0004", hook)[0])
-        self.assertFalse(land.zone_gate(self.root, "b", "TASK-0001", hook)[0])  # same agent, no write_paths
-        ok, msg = land.zone_gate(self.root, "b", "TASK-0004", [".claude/settings.json"])
+        self.assertTrue(land.zone_gate(self.root, "TASK-0004", hook)[0])
+        self.assertFalse(land.zone_gate(self.root, "TASK-0001", hook)[0])  # same agent, no write_paths
+        ok, msg = land.zone_gate(self.root, "TASK-0004", [".claude/settings.json"])
         self.assertFalse(ok, msg)  # outside the listed globs too
 
     def test_orch_branch_and_orchestrator_task_are_not_checked(self):
-        self.assertTrue(land.zone_gate(self.root, "orch/x", "TASK-0001", ["src/x.cs"])[0])
-        self.assertTrue(land.zone_gate(self.root, "b", "TASK-0002", ["docs/x.md"])[0])
+        # the branch name proves nothing (N6): only a task of the Orchestrator skips the check
+        self.assertTrue(land.zone_gate(self.root, "TASK-0002", ["docs/x.md", "src/x.cs"])[0])
+        self.assertFalse(land.zone_gate(self.root, "TASK-0001", [".claude/hooks/guard_zone.py"])[0])
 
     def test_no_task_is_refused_unless_the_diff_is_docs_or_development(self):
-        self.assertTrue(land.zone_gate(self.root, "b", "", ["docs/x.md", "development/PLAN.md"])[0])
-        ok, msg = land.zone_gate(self.root, "b", "", ["docs/x.md", "tools/a.py"])
+        self.assertTrue(land.zone_gate(self.root, "", ["docs/x.md", "development/PLAN.md"])[0])
+        ok, msg = land.zone_gate(self.root, "", ["docs/x.md", "tools/a.py"])
         self.assertFalse(ok)
         self.assertIn("tools/a.py", msg)
 
@@ -85,11 +86,11 @@ class ZoneGateTest(unittest.TestCase):
         # the checker reads agents/*.md under root (main); a branch copy is never consulted
         agent = self.root / ".claude" / "agents" / "developer.md"
         agent.write_text(agent.read_text(encoding="utf-8").replace('--allow "tools/**"', ""), encoding="utf-8")
-        self.assertFalse(land.zone_gate(self.root, "b", "TASK-0001", ["tools/a.py"])[0])
+        self.assertFalse(land.zone_gate(self.root, "TASK-0001", ["tools/a.py"])[0])
 
     def test_sys_path_is_restored(self):
         before = list(sys.path)
-        land.zone_gate(self.root, "b", "TASK-0001", ["tools/a.py"])
+        land.zone_gate(self.root, "TASK-0001", ["tools/a.py"])
         self.assertEqual(sys.path, before)
 
 
@@ -181,19 +182,19 @@ class RunRefusalTest(unittest.TestCase):
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "base")
 
-    def branch_with(self, rel):
-        git(self.repo, "checkout", "-q", "-b", "feature")
+    def branch_with(self, rel, name="feature"):
+        git(self.repo, "checkout", "-q", "-b", name)
         put(self.repo, rel, "changed\n")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "change")
         git(self.repo, "checkout", "-q", "main")
 
-    def land(self, *extra):
+    def land(self, *extra, branch="feature", verify=1):
         old = os.getcwd()
         os.chdir(self.repo)
         try:
-            with mock.patch.object(sys, "argv", ["land.py", "feature", "-m", "m", *extra]), \
-                 mock.patch.object(land, "run_verify", return_value=1):
+            with mock.patch.object(sys, "argv", ["land.py", branch, "-m", "m", *extra]), \
+                 mock.patch.object(land, "run_verify", **({"side_effect": verify} if callable(verify) else {"return_value": verify})):
                 return land.run({"steps": {}})
         finally:
             os.chdir(old)
@@ -231,6 +232,57 @@ class RunRefusalTest(unittest.TestCase):
     def test_code_change_without_task_is_refused_with_code_8(self):
         self.branch_with("src/a.cs")
         self.assertEqual(self.land(), 8)
+
+    def commit_zone_files(self):
+        for rel in (".claude/hooks/_common.py", ".claude/agents/developer.md", "tools/development/zone_check.py"):
+            put(self.repo, rel, (REPO / rel).read_text(encoding="utf-8"))
+        put(self.repo, "development/tasks/TASK-0005-x.md", "---\nid: TASK-0005\nagent: developer\n---\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "zone files")
+
+    def test_orch_branch_name_does_not_skip_the_zone_gate(self):
+        self.commit_zone_files()
+        self.branch_with(".claude/hooks/guard_zone.py", name="orch/x")
+        self.assertEqual(self.land("--task", "TASK-0005", branch="orch/x"), 8)  # developer task: its zone applies
+        self.assertEqual(self.land(branch="orch/x"), 8)  # no task: a hook file is outside docs/development
+
+    def test_orch_branch_with_a_developer_task_inside_the_zone_goes_on(self):
+        self.commit_zone_files()
+        self.branch_with("tests/a.cs", name="orch/x")
+        self.assertEqual(self.land("--task", "TASK-0005", branch="orch/x"), 1)  # zone passed, verify (mocked) failed
+
+    def test_uncommitted_change_in_a_guarded_path_is_refused(self):
+        self.branch_with("docs/a.md")
+        put(self.repo, "tools/development/verify.py", "print('edited')\n")  # tracked file, not committed
+        self.assertEqual(self.land(), 9)
+        git(self.repo, "checkout", "--", "tools/development/verify.py")
+        put(self.repo, ".githooks/pre-commit", "evil\n")  # untracked file in a guarded path
+        self.assertEqual(self.land(), 9)
+        (self.repo / ".githooks" / "pre-commit").unlink()
+        put(self.repo, "notes.txt", "outside the guarded paths\n")
+        self.assertEqual(self.land(), 1)  # not refused: goes on to the (mocked) verify
+
+    def test_gates_read_the_base_commit_not_the_working_copy(self):
+        self.commit_zone_files()
+        self.branch_with(".claude/hooks/guard_zone.py")
+        # edits left in main's working copy (the dirty check is bypassed to look at the gates alone)
+        put(self.repo, "development/tasks/TASK-0005-x.md", "---\nid: TASK-0005\nagent: orchestrator\n---\n")
+        zc = self.repo / "tools" / "development" / "zone_check.py"
+        zc.write_text(zc.read_text(encoding="utf-8") + "\n\ndef outside_zone(*a, **k):\n    return []\n", encoding="utf-8")
+        with mock.patch.object(land, "dirty_guarded", return_value=[], create=True):
+            self.assertEqual(self.land("--task", "TASK-0005"), 8)  # the committed task and checker decide
+
+    def test_main_moving_in_claude_during_verify_stops_the_landing(self):
+        self.branch_with("docs/a.md")
+
+        def verify_while_main_moves(*a, **k):
+            put(self.repo, ".claude/rules/new.md", "rule\n")
+            git(self.repo, "add", ".claude/rules/new.md")
+            git(self.repo, "commit", "-q", "-m", "rule on main")
+            return 0
+
+        self.assertEqual(self.land(verify=verify_while_main_moves), 4)
+        self.assertNotIn("a.md", git(self.repo, "ls-files"))  # nothing landed
 
     def test_docs_change_goes_on_to_verify(self):
         self.branch_with("docs/a.md")

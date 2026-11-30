@@ -5,6 +5,7 @@
   python3 tools/development/verify.py --full     + lab/analysis tests, llm_worker tests, mcp_server tests (uv)
   python3 tools/development/verify.py --map      + MapBuilder tests, package graph, determinism
   python3 tools/development/verify.py --only build,test
+  python3 tools/development/verify.py --sandbox-test   dotnet restore, build, test and selftest in bwrap (land.py)
 
 Run it in a clean worktree of the commit you want to check (land.py does that).
 Exit code 0 only if every step passed. Each step prints one line; a failed
@@ -60,18 +61,25 @@ def make_sandbox(dotnet_path: str):
     return sb
 
 
+# Steps that run code of the tree (MSBuild targets of the project files, test and Lab binaries): TASK-0224 sandboxed
+# `test`, TASK-0227 adds the rest (audit N1). `restore` is the only one with network (it must fetch packages).
+SANDBOXED_STEPS = frozenset({"restore", "build", "test", "selftest"})
+
+
 def execute(name: str, cmd: list[str], env: dict, sandbox_test: bool) -> tuple[int, str]:
-    """(returncode, output) of one step. The restore-free `test` step goes through the sandbox when asked."""
-    if sandbox_test and name == "test":
+    """(returncode, output) of one step. The dotnet steps in SANDBOXED_STEPS go through the sandbox when asked."""
+    if sandbox_test and name in SANDBOXED_STEPS:
         try:
-            return make_sandbox(cmd[0]).run(cmd, timeout=3600)
+            return make_sandbox(cmd[0]).run(cmd, timeout=3600, network=name == "restore")
         except Exception as ex:  # no bwrap, no namespaces: fail, never fall back to an unsandboxed run
-            return 1, f"sandboxed test step unavailable: {type(ex).__name__}: {ex}"
+            return 1, f"sandboxed {name} step unavailable: {type(ex).__name__}: {ex}"
     r = subprocess.run(cmd, cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     return r.returncode, r.stdout
 
 
-def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> list[tuple[str, list[str]]]:
+def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
+          sandbox: bool = False) -> list[tuple[str, list[str]]]:
+    """The plan. With `sandbox` the package restore is its own step and `build` runs with --no-restore."""
     py = sys.executable
 
     def want(*names: str) -> bool:
@@ -89,8 +97,11 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> lis
     ]
     if want("build", "test", "selftest"):  # .NET is resolved only when a step needs it
         dn = dotnet()
+        if sandbox and want("build", "restore"):
+            out.append(("restore", [dn, "restore", "Singularity.sln", "-v", "q", "-nologo"]))
         out += [
-            ("build", [dn, "build", "Singularity.sln", "-c", "Release", "-v", "q", "-nologo"]),
+            ("build", [dn, "build", "Singularity.sln", "-c", "Release", "-v", "q", "-nologo",
+                       *(["--no-restore"] if sandbox else [])]),
             ("test", [dn, "test", "Singularity.sln", "-c", "Release", "--no-build", "-v", "q", "-nologo"]),
             ("selftest", [dn, "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll", "selftest"]),
         ]
@@ -125,7 +136,8 @@ def main() -> int:
     ap.add_argument("--map", action="store_true", help="also the map tooling job")
     ap.add_argument("--only", help="comma-separated step names")
     ap.add_argument("--sandbox-test", action="store_true",
-                    help="run the dotnet test step in bwrap: no network, no $HOME (land.py passes it)")
+                    help="run the dotnet restore/build/test/selftest steps in bwrap: no network (restore only), "
+                         "empty $HOME (land.py passes it)")
     args = ap.parse_args()
 
     env = dict(os.environ)
@@ -134,7 +146,9 @@ def main() -> int:
         env["SINGULARITY_MAP_CACHE"] = str(SHARED_MAP_CACHE)
 
     wanted = set(args.only.split(",")) if args.only else set()
-    plan = steps(args.full, args.map, frozenset(wanted))
+    if args.sandbox_test and "build" in wanted:
+        wanted.add("restore")  # the sandboxed build has --no-restore
+    plan = steps(args.full, args.map, frozenset(wanted), args.sandbox_test)
     if args.only:
         plan = [s for s in plan if s[0] in wanted]
     failed: list[str] = []
@@ -154,7 +168,7 @@ def main() -> int:
             failed.append(name)
             tail = [l for l in output.splitlines() if l.strip()][-25:]
             print("\n".join("       " + l for l in tail))
-            if name == "build":
+            if name in ("restore", "build"):
                 break  # nothing after a failed build is meaningful
     if failed:
         print(f"verify: FAILED ({', '.join(failed)})")

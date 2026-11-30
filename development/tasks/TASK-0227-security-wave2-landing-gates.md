@@ -43,3 +43,24 @@ docs/security/audit-2026-11-30.md; docs/architecture/notes/security-system-2026-
 - [ ] Второе ревью (защитные пути) и «влей» владельца (#630)
 
 ## Результат
+
+**Сделано** [Факт: код и тесты ниже]
+- S1 (N2): `land.py` создаёт чистый worktree коммита `base` до ворот и читает из него файл задачи (`agent:`, `write_paths`), `zone_check.py`, `tools.llm_worker.risk`, `kb_check.py`; рабочая копия main для ворот не читается. Новая функция `dirty_guarded`: `git status --porcelain -uall` по `.claude/ .githooks/ tools/development/ tools/llm_worker/ development/tasks/` (неотслеживаемые файлы тоже), при изменениях отказ с **кодом 9** до любых ворот (описан в docstring `land.py`). Ключ `kb_check landing` из worktree и из корня дал одинаковый вывод.
+- S7 (N5, N6): `CODE_PATHS` дополнен `.claude/`, `.githooks/` (сдвиг main там во время verify даёт код 4 «запустите снова»). `zone_gate` больше не принимает имя ветки: пропуск только для задачи agent: orchestrator; `orch/*` без `--task` и с правками вне docs/development получает 8, с задачей developer проверяется зона этого агента.
+- S2 (N1): `verify.py --sandbox-test` гонит `restore`, `build`, `test`, `selftest` через `Sandbox` (без сети, пустой HOME, NuGet только чтение). `restore` — отдельный шаг, единственный с сетью (`network=True`, тоже в bwrap, а не на хосте: MSBuild-цели ветки исполняются и при restore); `build` идёт с `--no-restore`; `--only build` добавляет restore. Без bwrap шаг падает, обратного пути без песочницы нет. Selftest без сети проходит.
+
+**Замеры verify** (шаги dotnet, нагрузка машины 13–30, один прогон, шум большой): build без песочницы 16.2 с, selftest 72.7 с; в песочнице restore 3.5 + build 39.6 = 43 с (+27 с, вероятно из-за `UseSharedCompilation=false` и отключённых build-серверов в `ENV_SET`), selftest 66.3 с. До изменения (только test в песочнице): build 19.9, test 277.6, selftest 76.7. Полный `verify.py`: hooks 126 с, test 376 с, selftest 79.5 с.
+
+**Файлы**: tools/development/land.py, verify.py, test_land_protection.py, test_verify.py, эта запись. README в tools/development нет; код 9 описан в docstring, навык `.claude/skills/land/SKILL.md` (вне моей зоны) стоит дополнить строкой про код 9.
+
+**Проверка**
+- `python3 -m unittest tools/development/test_land_protection.py tools/development/test_verify.py`: 41 тест, OK (в т.ч. `SelftestInSandbox`, реальный Lab selftest в bwrap).
+- Новые тесты на старом коде (land.py, verify.py из c111b33a при новых тестах): 16 падений/ошибок, из них 6 поведенческих (грязная копия, ворота из коммита, main сдвинулся в .claude/, orch/* ветка, restore/--no-restore, --only build). Проверено.
+- Полный `python3 tools/development/verify.py` на ветке: OK (geo, registry, hooks, errors, kb_db, land_guards, verify_unit, kb_structure, build, test, selftest).
+- Один промежуточный прогон `--sandbox-test` при нагрузке 20–30: упал `ViewSubscriptionTests.SnapshotBytes_GrowWithTheSubscribedActorsOnly` (замер аллокаций, чувствителен к нагрузке); отдельно в той же песочнице и в полном verify проходит. Код Session не менялся.
+
+**Не проверено**
+- Реальная посадка через `land.py` с настоящим main: только тесты на временном репозитории и ручной сравнительный запуск kb_check.
+- Шаги `--map` (`map-tests`, `map-determinism`) по-прежнему идут вне песочницы (нужен кэш карты вне HOME) — вне этой задачи, предложение отдельной задачей.
+- Грязный main при ежедневной работе: оркестратору придётся коммитить файлы задач перед посадкой (отказ 9 по `development/tasks/`).
+- Второе ревью (#630) и просмотр владельца не проводились.
