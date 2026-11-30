@@ -6,6 +6,7 @@ import os
 import subprocess
 import time
 import tempfile
+import types
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -115,15 +116,36 @@ class BoxTest(unittest.TestCase):
             fake.chmod(0o755)
             host = Path(d) / "hostbus"
             host.touch()
-            with sketch.dbus_filter(Path(d) / "bus", which=lambda n: str(fake), host=str(host)) as bus:
+            with sketch.dbus_filter(Path(d) / "bus", which=lambda n: str(fake), host=str(host),
+                                    find_items=lambda h: ["/org/freedesktop/secrets/collection/login/9"]) as bus:
                 self.assertEqual(bus, Path(d) / "bus")
                 for _ in range(50):
                     if (Path(d) / "bus.args").exists():
                         break
                     time.sleep(0.1)
                 args = (Path(d) / "bus.args").read_text()
-            self.assertIn("--filter --talk=org.freedesktop.secrets", args)
+            self.assertIn("--filter", args)
+            self.assertIn("--call=org.freedesktop.secrets=org.freedesktop.Secret.Item.GetSecret@/org/freedesktop/secrets/collection/login/9", args)
+            self.assertNotIn("--talk", args)  # no blanket access to the secret service
             self.assertNotIn("--own", args)
+
+    def test_secrets_rules_allow_one_item_secret_only(self):
+        rules = sketch.secrets_rules(["/org/freedesktop/secrets/collection/login/9"])
+        gets = [r for r in rules if "GetSecret" in r]
+        self.assertEqual(gets, ["--call=org.freedesktop.secrets=org.freedesktop.Secret.Item.GetSecret@/org/freedesktop/secrets/collection/login/9"])
+        self.assertFalse([r for r in rules if r.startswith(("--talk", "--own", "--broadcast"))])
+        self.assertFalse([r for r in rules if r.endswith("@/*") or "GetSecrets" in r])
+        self.assertFalse([r for r in sketch.secrets_rules([]) if "GetSecret" in r])  # no item found: no secret is readable
+
+    def test_find_agy_items_takes_paths_of_the_login_collection_only(self):
+        def fake(out, rc=0):
+            return lambda cmd, **kw: types.SimpleNamespace(returncode=rc, stdout=out)
+        ok = '{"type":"ao","data":[["/org/freedesktop/secrets/collection/login/9","/org/freedesktop/secrets/collection/other/3","/x/../y"]]}'
+        w = lambda n: "/usr/bin/busctl"
+        self.assertEqual(sketch.find_agy_items("/h", fake(ok), w), ["/org/freedesktop/secrets/collection/login/9"])
+        self.assertEqual(sketch.find_agy_items("/h", fake("not json"), w), [])
+        self.assertEqual(sketch.find_agy_items("/h", fake(ok, 1), w), [])
+        self.assertEqual(sketch.find_agy_items("/h", fake(ok), lambda n: None), [])
 
     def test_no_proxy_means_no_run_when_a_host_bus_exists(self):
         with tempfile.TemporaryDirectory() as d:
