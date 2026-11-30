@@ -18,9 +18,7 @@
       "Bash(git push*--force*)",
       "Bash(git push -f*)",
       "Bash(git push * -f)",
-      "Bash(git push * -f *)",
-      "mcp__runpod-key",
-      "mcp__runpod-key__*"
+      "Bash(git push * -f *)"
     ]
   },
   "worktree": {

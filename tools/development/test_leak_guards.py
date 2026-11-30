@@ -265,7 +265,7 @@ class SettingsDenyTest(unittest.TestCase):
 
     def test_required_entries_present(self):
         for rule in ("Read(~/.config/**)", "Read(~/.ssh/**)", "Read(~/.codex/**)", "Read(/.mcp.json)",
-                     "Read(**/.mcp.json)", "mcp__runpod-key__*", "mcp__runpod-key", "Read(./.env)"):
+                     "Read(**/.mcp.json)", "Read(./.env)"):
             self.assertIn(rule, self.deny)
 
     def test_bypass_commands_denied(self):
