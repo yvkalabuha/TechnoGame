@@ -39,9 +39,12 @@ def zone_of(agent: str, root: Path = ROOT) -> tuple[list[str], list[str]]:
     return allow, deny
 
 
-def outside_zone(agents: list[str], files: list[str], root: Path = ROOT) -> list[str]:
-    """Files not inside the union of the zones of `agents`; zones are read under `root` (land.py passes main)."""
+def outside_zone(agents: list[str], files: list[str], root: Path = ROOT, extra_allow: list[str] = ()) -> list[str]:
+    """Files not inside the union of the zones of `agents` and the `extra_allow` globs (a task's write_paths).
+    Zones are read under `root` (land.py passes main)."""
     zones = [zone_of(a, root) for a in agents]
+    if extra_allow:
+        zones.append((list(extra_allow), []))
     return [f for f in files if not any(matches(f, allow) and not matches(f, deny) for allow, deny in zones)]
 
 

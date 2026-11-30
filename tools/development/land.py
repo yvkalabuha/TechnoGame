@@ -40,6 +40,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -103,12 +104,16 @@ def needs_second_review(files: list[str], root: Path) -> list[str]:
             or risk.classify_path(f, classes) == "R2"]
 
 
-def task_agent(root: Path, task: str) -> str | None:
-    """The agent: field of the task file on main (never the branch's copy); None if there is no such task."""
+def task_zone(root: Path, task: str) -> tuple[str, list[str]] | None:
+    """(agent, write_paths) from the front matter of the task file on main (never the branch's copy; O-120:
+    write_paths: [glob, ...] widens the agent's zone for that task); None if there is no such task."""
     for f in sorted((root / "development" / "tasks").glob(f"{task}-*.md")):
-        m = re.search(r"^agent:\s*([\w-]+)", f.read_text(encoding="utf-8"), re.M)
+        text = f.read_text(encoding="utf-8")
+        m = re.search(r"^agent:\s*([\w-]+)", text, re.M)
         if m:
-            return m.group(1)
+            wp = re.search(r"^write_paths:\s*\[([^\]]*)\]", text, re.M)
+            paths = [p.strip().strip("'\"") for p in wp.group(1).split(",") if p.strip()] if wp else []
+            return m.group(1), paths
     return None
 
 
@@ -116,14 +121,19 @@ def zone_gate(root: Path, branch: str, task: str, files: list[str]) -> tuple[boo
     """(passed, message): every changed file must lie in the write zone of the task's agent. Zones and the
     checker come from main (root), so a branch cannot widen its own zone. Bash writes bypass the agent hooks;
     this is the check that sees them. orch/* branches (the Orchestrator has no zone) and a landing without
-    --task are not checked: protection paths still need the second review."""
+    --task is refused when the diff leaves docs/ and development/ (nothing to check the zone against)."""
     if branch.startswith("orch/"):
         return True, "zone check skipped: orch/* branch (the Orchestrator has no write zone)"
     if not task:
-        return True, "zone check skipped: no --task"
-    agent = task_agent(root, task)
-    if agent is None:
+        outside = [f for f in files if not f.startswith(("docs/", "development/"))]
+        if outside:
+            return False, ("no --task, but the diff has files outside docs/ and development/ (zone cannot be checked): "
+                           + ", ".join(outside[:10]))
+        return True, "zone check skipped: no --task, docs/development only"
+    found = task_zone(root, task)
+    if found is None:
         return False, f"{task} has no task file with an agent: field on main"
+    agent, write_paths = found
     if agent == "orchestrator":
         return True, "zone check skipped: the task belongs to the Orchestrator"
     spec = importlib.util.spec_from_file_location("zone_check_main", root / "tools" / "development" / "zone_check.py")
@@ -131,7 +141,7 @@ def zone_gate(root: Path, branch: str, task: str, files: list[str]) -> tuple[boo
     saved = list(sys.path)
     try:
         spec.loader.exec_module(mod)
-        outside = mod.outside_zone([agent], files, root)
+        outside = mod.outside_zone([agent], files, root, write_paths)
     except (SystemExit, OSError, ImportError) as ex:  # an agent without a zone hook or file cannot be judged
         return False, f"zone of agent '{agent}' cannot be read: {ex}"
     finally:
@@ -141,12 +151,12 @@ def zone_gate(root: Path, branch: str, task: str, files: list[str]) -> tuple[boo
     return True, f"zone check: all files inside the zone of {agent}"
 
 
-def verify_command(root: Path, base: str, tree: Path, extra: list[str]) -> list[str]:
+def verify_command(root: Path, base: str, tree: Path, extra: list[str], holder: Path) -> list[str]:
     """Command that runs verify.py as it is on `base` (main) against `tree`, not the branch's copy: a branch
-    cannot change which steps check it. The source is read with git, written outside the tree and run with
+    cannot change which steps check it. The source is read with git, written into `holder` (outside the tree; the
+    caller removes it) and run with
     __file__ set to the tree's path so its ROOT is the tree."""
     src = git("show", f"{base}:tools/development/verify.py", cwd=root).stdout
-    holder = Path(tempfile.mkdtemp(prefix="land-verify-"))
     path = holder / "verify_main.py"
     path.write_text(src, encoding="utf-8")
     if "--sandbox-test" in src:  # main's verify.py before TASK-0224 does not know the flag
@@ -559,6 +569,7 @@ def run(info: dict | None = None) -> int:
 
     tmp = root / ".claude" / "worktrees" / f"_land-{int(time.time())}"
     git("worktree", "add", "--detach", str(tmp), base, cwd=root)
+    verify_holder = Path(tempfile.mkdtemp(prefix="land-verify-"))
     try:
         m = git("merge", "--no-ff", "-m", args.message, args.branch, cwd=tmp, check=False)
         if m.returncode != 0:
@@ -580,7 +591,7 @@ def run(info: dict | None = None) -> int:
                 print("  ", l)
             return 5
         extra = (["--full"] if args.full else []) + (["--map"] if args.map else [])
-        cmd = verify_command(root, base, tmp, extra)
+        cmd = verify_command(root, base, tmp, extra, verify_holder)
         verify_rc = run_verify(cmd, tmp, info["steps"] if info is not None else {})
         if verify_rc != 0:
             print("land: verify failed on the merged tree, main untouched")
@@ -614,6 +625,7 @@ def run(info: dict | None = None) -> int:
         print("land:", rollover_after_landing(root, args.message))
         return 0
     finally:
+        shutil.rmtree(verify_holder, ignore_errors=True)
         git("worktree", "remove", "--force", str(tmp), cwd=root, check=False)
 
 

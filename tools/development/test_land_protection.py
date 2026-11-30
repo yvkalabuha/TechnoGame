@@ -48,6 +48,8 @@ class ZoneGateTest(unittest.TestCase):
         put(self.root, "development/tasks/TASK-0001-x.md", "---\nid: TASK-0001\nagent: developer\n---\n")
         put(self.root, "development/tasks/TASK-0002-x.md", "---\nid: TASK-0002\nagent: orchestrator\n---\n")
         put(self.root, "development/tasks/TASK-0003-x.md", "---\nid: TASK-0003\nagent: ghost\n---\n")
+        put(self.root, "development/tasks/TASK-0004-x.md",
+            "---\nid: TASK-0004\nagent: developer\nwrite_paths: [.claude/hooks/**, \"CLAUDE.md\"]   # O-120\n---\n")
 
     def test_inside_zone_passes(self):
         ok, msg = land.zone_gate(self.root, "agent-x", "TASK-0001", ["tools/a.py", "tests/b.cs"])
@@ -62,10 +64,22 @@ class ZoneGateTest(unittest.TestCase):
         self.assertFalse(land.zone_gate(self.root, "b", "TASK-0099", ["tools/a.py"])[0])
         self.assertFalse(land.zone_gate(self.root, "b", "TASK-0003", ["tools/a.py"])[0])
 
-    def test_orch_branch_orchestrator_task_and_no_task_are_not_checked(self):
-        self.assertTrue(land.zone_gate(self.root, "orch/x", "TASK-0001", ["docs/x.md"])[0])
+    def test_write_paths_widen_the_zone_of_that_task_only(self):
+        hook = [".claude/hooks/guard_zone.py", "tools/a.py"]
+        self.assertTrue(land.zone_gate(self.root, "b", "TASK-0004", hook)[0])
+        self.assertFalse(land.zone_gate(self.root, "b", "TASK-0001", hook)[0])  # same agent, no write_paths
+        ok, msg = land.zone_gate(self.root, "b", "TASK-0004", [".claude/settings.json"])
+        self.assertFalse(ok, msg)  # outside the listed globs too
+
+    def test_orch_branch_and_orchestrator_task_are_not_checked(self):
+        self.assertTrue(land.zone_gate(self.root, "orch/x", "TASK-0001", ["src/x.cs"])[0])
         self.assertTrue(land.zone_gate(self.root, "b", "TASK-0002", ["docs/x.md"])[0])
-        self.assertTrue(land.zone_gate(self.root, "b", "", ["docs/x.md"])[0])
+
+    def test_no_task_is_refused_unless_the_diff_is_docs_or_development(self):
+        self.assertTrue(land.zone_gate(self.root, "b", "", ["docs/x.md", "development/PLAN.md"])[0])
+        ok, msg = land.zone_gate(self.root, "b", "", ["docs/x.md", "tools/a.py"])
+        self.assertFalse(ok)
+        self.assertIn("tools/a.py", msg)
 
     def test_zone_comes_from_main_not_from_the_branch(self):
         # the checker reads agents/*.md under root (main); a branch copy is never consulted
@@ -94,7 +108,9 @@ class VerifyFromMainTest(unittest.TestCase):
         base = git(repo, "rev-parse", "HEAD")
         tree = Path(tmp.name) / "tree"  # the merged tree carries the branch's own (hostile) verify.py
         put(tree, "tools/development/verify.py", "print('VERIFY=branch')\n")
-        cmd = land.verify_command(repo, base, tree, ["--full"])
+        holder = Path(tempfile.mkdtemp(prefix="land-verify-test-"))
+        self.addCleanup(shutil.rmtree, holder, True)
+        cmd = land.verify_command(repo, base, tree, ["--full"], holder)
         out = subprocess.run(cmd, cwd=tree, capture_output=True, text=True).stdout
         self.assertIn("VERIFY=main", out)
         self.assertNotIn("VERIFY=branch", out)
@@ -110,7 +126,9 @@ class VerifyFromMainTest(unittest.TestCase):
         put(repo, "tools/development/verify.py", "# knows '--sandbox-test'\n")
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "main")
-        cmd = land.verify_command(repo, git(repo, "rev-parse", "HEAD"), repo, [])
+        holder = Path(tempfile.mkdtemp(prefix="land-verify-test-"))
+        self.addCleanup(shutil.rmtree, holder, True)
+        cmd = land.verify_command(repo, git(repo, "rev-parse", "HEAD"), repo, [], holder)
         self.assertEqual(cmd[-1], "--sandbox-test")
 
 
@@ -151,7 +169,26 @@ class RunRefusalTest(unittest.TestCase):
 
     def test_hook_change_without_task_is_refused_before_any_merge(self):
         self.branch_with(".claude/hooks/guard_zone.py")
-        self.assertEqual(self.land(), 6)
+        self.assertEqual(self.land(), 8)  # no --task and files outside docs/development: stopped by the zone gate
+        self.assertEqual(self.land("--task", "TASK-0099"), 8)  # unknown task
+
+    def test_hook_change_with_write_paths_task_passes_the_zone_gate(self):
+        for rel in (".claude/hooks/_common.py", ".claude/agents/developer.md", "tools/development/zone_check.py"):
+            put(self.repo, rel, (REPO / rel).read_text(encoding="utf-8"))
+        put(self.repo, "development/tasks/TASK-0004-x.md",
+            "---\nid: TASK-0004\nagent: developer\nwrite_paths: [.claude/hooks/**]\n---\n")
+        put(self.repo, "development/tasks/TASK-0005-x.md", "---\nid: TASK-0005\nagent: developer\n---\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "tasks")
+        self.branch_with(".claude/hooks/guard_zone.py")
+        self.assertEqual(self.land("--task", "TASK-0005"), 8)  # developer zone alone: refused
+        # with write_paths the zone gate passes; the protection path then needs the review (6 without a record)
+        with mock.patch.object(land, "second_review", return_value=(False, "no review record")):
+            self.assertEqual(self.land("--task", "TASK-0004"), 6)
+
+    def test_code_change_without_task_is_refused_with_code_8(self):
+        self.branch_with("src/a.cs")
+        self.assertEqual(self.land(), 8)
 
     def test_docs_change_goes_on_to_verify(self):
         self.branch_with("docs/a.md")
