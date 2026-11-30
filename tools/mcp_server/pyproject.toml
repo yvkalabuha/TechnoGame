@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Read-only MCP server of the PROJECT SINGULARITY platform (registry, facts, decisions, limits, capacity)"
 requires-python = ">=3.12"
 # pyyaml: the tools/development scripts the server calls as subprocesses import it.
-dependencies = ["mcp==2.2.0", "pydantic>=2", "pyyaml"]
+dependencies = ["mcp==2.3.0", "pydantic>=2", "pyyaml"]
 
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio", "jsonschema>=4.20"]
