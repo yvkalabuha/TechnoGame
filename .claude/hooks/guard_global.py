@@ -14,7 +14,8 @@ from pathlib import Path
 
 from _common import block, matches, project_dir, read_input, rel_path
 
-SECRET_PATTERNS = ["**/.env", "**/.env.*", "**/*.key", "**/*secret*", "**/*.pem"]
+SECRET_PATTERNS = ["**/.env", "**/.env.*", "**/*.key", "**/*secret*", "**/*.pem",
+                   "**/.mcp.json", "**/auth.json", "**/credentials*", "**/*.pass"]
 ADR_PATTERN = "docs/decisions/ADR-*.md"
 MUTABLE_LINE = re.compile(r"^\s*(status|superseded_by):.*$")
 
