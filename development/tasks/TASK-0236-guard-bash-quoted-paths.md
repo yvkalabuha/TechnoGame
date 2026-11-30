@@ -2,7 +2,7 @@
 id: TASK-0236
 title: "Security debt: guard_bash accepts quoted paths after cd and git -C (DEBT-0144)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: general-purpose         # ответственный агент
@@ -15,6 +15,7 @@ approved_by: owner       # owner | orchestrator (orchestrator — только l
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «продолжай с долгами безопасности»"
 write_paths: [".claude/hooks/**", "tools/development/test_hooks.py", "development/tasks/TASK-0236-*.md"]
+review_ref: "reviewer: APPROVE 7170e70d (+orchestrator fullmatch ac0b3b4e); deepseek accept ac0b3b4e; landed b1b3724"
 created: 2026-11-30
 ---
 

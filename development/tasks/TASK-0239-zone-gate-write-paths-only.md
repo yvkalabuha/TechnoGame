@@ -2,7 +2,7 @@
 id: TASK-0239
 title: "Security debt: zone gate for tasks of agents without an agent file uses write_paths only (DEBT-0153)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «продолжай с долгами безопасности»"
+review_ref: "reviewer: APPROVE 26e0a902 (tests run by orchestrator: 45 OK); deepseek accept; landed 9d3dc09"
 created: 2026-11-30
 ---
 
