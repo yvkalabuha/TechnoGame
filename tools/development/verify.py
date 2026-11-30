@@ -133,6 +133,7 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
         ("errors", [py, "tools/development/test_errors.py"]),
         ("kb_db", [py, "-m", "unittest", "tools/development/test_kb_db.py"]),  # database tests skip without PostgreSQL
         ("land_guards", [py, "-m", "unittest", "tools/development/test_land_protection.py"]),  # TASK-0224
+        ("py_security", [py, "tools/development/py_security_check.py"]),  # TASK-0228
         ("verify_unit", [py, "tools/development/test_verify.py"]),
         ("kb_structure", [py, "-m", "unittest", "tools/development/test_kb_structure.py"]),  # TASK-0209; database part skips too
     ]
