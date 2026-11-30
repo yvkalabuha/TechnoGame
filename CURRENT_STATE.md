@@ -24,6 +24,7 @@
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
 - TASK-0237 [APPROVED] Security debt: agy sandbox reaches only its own keyring item through a method and path filtered D-Bus proxy (DEBT-0145) (developer)
+- TASK-0238 [APPROVED] Security debt: low code audit items in tools - map download size limit, provider answer size limit, command line kept out of Redis locks (DEBT-0147 part) (developer)
 <!-- registry:active:end -->
 
 ## Блокеры
