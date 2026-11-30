@@ -389,7 +389,7 @@ public class SlotScienceTests
         SliceSession s = Make(2, player: Make().World.Scenario.ActorIndex("SUN"));
         int sun = s.World.Config.PlayerActor!.Value;
         InstituteSystem inst = s.World.Institutes!;
-        int slot = Enumerable.Range(0, inst.Layout.SlotCount(sun)).First(k => !inst.Standing(new InstituteHandle(sun, k)));
+        int slot = Enumerable.Range(0, inst.Layout.SlotCount(sun)).First(k => inst.CanBuild(new InstituteHandle(sun, k), 0) == BuildCheck.Ok);
         Assert.True(s.Submit(SourceClass.Player, 0, 0, new BuildInstitute(sun, slot)).Accepted);
         s.StepThroughMonth(0);
         s.StepThroughMonth(1);

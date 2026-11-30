@@ -72,6 +72,12 @@ public interface IInstituteInputs
     /// <summary>Share of the research money (the money the slots were given) they left unused in the last step (returned to the budget).</summary>
     Fx6 SurplusShare(int actorRow, long month) => Fx6.Zero;
 
+    /// <summary>
+    /// The same share against the research money of the step the returned money came from (not the budget of the current month, which may have moved); the surplus average reads it.
+    /// By default the share above.
+    /// </summary>
+    Fx6 StepSurplusShare(int actorRow, long month) => SurplusShare(actorRow, month);
+
     /// <summary><c>T_n</c> of the node in months.</summary>
     Fx6 NodeMonths(int nodeRow) => Fx6.One;
 }
@@ -225,7 +231,7 @@ public sealed partial class InstituteSystem : ITickSystem
             return BuildCheck.AlreadyStanding;
         if (BuildStart(h) >= 0)
             return BuildCheck.AlreadyBuilding;
-        if (_l.YearOf(month) < _l.RefYear(h) - _p.WindowYears)
+        if (_l.YearOf(month) < _l.EarliestBuildYear(h, _p.WindowYears))
             return BuildCheck.TooEarly;
         if (_l.IsSmallCountry(h.Actor) && _l.TotalLevels(h) > _p.SmallCountryLevelCap)
             return BuildCheck.SmallCountryCap;
@@ -407,13 +413,55 @@ public sealed partial class InstituteSystem : ITickSystem
             return;
         }
         // The project is seen (and pays) from the next month, so that month is its start: the stamp is start + 1.
-        if (!player && AiWouldStart(h, t))
+        if (!player && AiWouldStart(h, t, out bool bySurplus))
+        {
             _abuild[h.Slot].Next[h.Actor] = checked((int)t) + 2;
+            if (bySurplus)
+                _surplusBuilt!.Next[h.Actor] = checked((int)t) + 1;
+        }
     }
 
     // The AI rule (§7): the project of a historical candidate starts so that the institute opens about its historical year.
-    private bool AiWouldStart(InstituteHandle h, long t) =>
-        CanBuild(h, t) == BuildCheck.Ok && (t + 1 >= _l.FirstMonthOf(_l.RefYear(h)) - BuildMonths(h) || (_slots is not null && AiGeneralBuild(h, t)));
+    private bool AiWouldStart(InstituteHandle h, long t, out bool bySurplus)
+    {
+        bySurplus = false;
+        if (CanBuild(h, t) != BuildCheck.Ok)
+            return false;
+        if (_slots is not null && SurplusActive(t))
+        {
+            // From the first year of the surplus rule at most one AI project per country starts and runs, whichever rule asks for it (historical, general, surplus):
+            // each passes the upkeep ceiling alone, together they would not (#574). The first slot in order that wants a start gets it; a later wanting slot waits.
+            if (!AiWants(h, t, out bySurplus))
+                return false;
+            for (int k = 0; k < _l.SlotCount(h.Actor); k++)
+            {
+                var o = new InstituteHandle(h.Actor, k);
+                if (Building(o) || (k < h.Slot && CanBuild(o, t) == BuildCheck.Ok && AiWants(o, t, out _)))
+                    return bySurplus = false;
+            }
+            return true;
+        }
+        bool historical = t + 1 >= _l.FirstMonthOf(_l.RefYear(h)) - BuildMonths(h);
+        if (historical)
+        {
+            // A window clipped by not_before opens for many candidates in one month: they start one by one, like the general and the surplus rules, so that
+            // the upkeep ceiling (#574) holds (each of them passes it alone). Without a clip the historical rule is as it was.
+            if (_slots is null || _l.EarliestBuildYear(h, _p.WindowYears) <= _l.RefYear(h) - _p.WindowYears || FirstBuildableAndNoneRunning(h, t))
+                return true;
+        }
+        if (_slots is not null && AiGeneralBuild(h, t))
+            return true;
+        return bySurplus = _slots is not null && AiSurplusBuild(h, t);
+    }
+
+    // Whether any AI rule asks for a start of the slot, before the choice among slots.
+    private bool AiWants(InstituteHandle h, long t, out bool bySurplus)
+    {
+        bySurplus = false;
+        if (t + 1 >= _l.FirstMonthOf(_l.RefYear(h)) - BuildMonths(h) || AiGeneralWants(h, t))
+            return true;
+        return bySurplus = AiSurplusWants(h, t);
+    }
 
     /// <summary>
     /// What the AI would do for the actor in the month, as a proposal for the player (the adviser, #479): the goal for each free standing slot (0 = none) in
@@ -433,7 +481,7 @@ public sealed partial class InstituteSystem : ITickSystem
             PickForFree(actor, month, pick);
             for (int k = 0; k < slots; k++)
             {
-                startsProject[k] = !Standing(new InstituteHandle(actor, k)) && AiWouldStart(new InstituteHandle(actor, k), month);
+                startsProject[k] = !Standing(new InstituteHandle(actor, k)) && AiWouldStart(new InstituteHandle(actor, k), month, out _);
                 goals[k] = work[k] == 0 && pick[k] > 0 ? pick[k] : 0;
             }
             return;
@@ -442,7 +490,7 @@ public sealed partial class InstituteSystem : ITickSystem
         {
             var h = new InstituteHandle(actor, k);
             work[k] = Standing(h) ? GoalNode(h) : -1;
-            startsProject[k] = !Standing(h) && AiWouldStart(h, month);
+            startsProject[k] = !Standing(h) && AiWouldStart(h, month, out _);
         }
         PickForFreeSlots(actor, month, slots, work);
         for (int k = 0; k < slots; k++)

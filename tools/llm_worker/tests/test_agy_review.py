@@ -1,4 +1,5 @@
-"""Second review fallback to Sonnet 5.5 through agy (#456, TASK-0146). No network, no real agy."""
+"""agy review adapter (TASK-0146) and the second-review chain: router order DeepSeek, Gemini and Sonnet via agy, Codex (#626).
+No network, no real agy."""
 
 import json
 import os
@@ -11,8 +12,10 @@ from pathlib import Path
 from unittest import mock
 
 from helpers import FakeProvider
+from test_llm_limits import payload, win
 from test_review import GOOD, make_repo
 
+from tools.development import route
 from tools.llm_worker import agyreview, codex, config, limitstate, review, sketch
 from tools.llm_worker.review import ReviewError
 
@@ -346,48 +349,226 @@ class ChainTest(unittest.TestCase):
         self.addCleanup(m.stop)
         self.repo, self.base, self.head = make_repo()
         self.state = self.tmp / "state"
+        real = route.load_profiles()
+        self.prof = json.loads(json.dumps(real))
+        self.real_chain = real["kinds"]["review-diff"]["chain"]
+        self.prof["kinds"]["review-diff"]["chain"] = ["deepseek", "codex"]  # agy tests call use_agy_chain()
+        p = mock.patch.object(route, "load_profiles", lambda *a: self.prof)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def use_agy_chain(self):
+        self.prof["kinds"]["review-diff"]["chain"] = self.real_chain
 
     def run_review(self, provider, **kw):
+        kw.setdefault("state_dir", self.state)
         return review.run_review("TASK-0001", self.base, self.head, provider, root=self.repo.root,
                                  runs_dir=self.tmp / "runs", attempts_dir=self.tmp / "attempts", log=lambda m: None,
-                                 state_dir=self.state, now=NOW, **kw)
+                                 now=NOW, **kw)
 
     @staticmethod
-    def agy_ok(prompts=None):
+    def agy_ok(prompts=None, model="gemini-4-neon-high"):
         def run(prompt, wt):
             if prompts is not None:
                 prompts.append(prompt)
-            return json.dumps(GOOD), {"input_tokens": 5}, "claude-sonnet-5-5-medium"
+            return json.dumps(GOOD), {"input_tokens": 5}, model
         return run
 
-    def test_auto_codex_limit_goes_to_agy_and_remembers_reset(self):
-        def limited(prompt, wt):
-            raise codex.CodexLimit("limit", NOW + timedelta(hours=2))
+    @staticmethod
+    def codex_never(prompt, wt):
+        raise AssertionError("codex must not be called")
 
-        prompts = []
-        path, line, rec = self.run_review("auto", codex_runner=limited, agy_runner=self.agy_ok(prompts))
-        self.assertEqual((rec["provider"], rec["model"], rec["fallback"]), ("agy-sonnet", "claude-sonnet-5-5-medium", "codex_limit"))
-        self.assertEqual(rec["codex_reset_at"], (NOW + timedelta(hours=2)).isoformat(timespec="seconds"))
-        self.assertIn("(agy-sonnet, head", line)
-        self.assertNotIn("/work", prompts[0])
+    @staticmethod
+    def codex_limited(prompt, wt):
+        raise codex.CodexLimit("limit", NOW + timedelta(hours=2))
+
+    @staticmethod
+    def codex_failing(prompt, wt):
+        raise codex.CodexFailed("timeout")
+
+    @staticmethod
+    def codex_ok(prompt, wt):
+        return json.dumps(GOOD), {"input_tokens": 5}
+
+    def test_auto_deepseek_answers_first_and_codex_is_not_called(self):
+        fake = FakeProvider([GOOD])
+        _, _, rec = self.run_review("auto", codex_runner=self.codex_never, make_provider=lambda: fake)
+        self.assertEqual((rec["provider"], rec["fallback"], len(fake.calls)), ("deepseek", None, 1))
+        self.assertNotIn("fallbacks", rec)
+
+    def test_auto_deepseek_failure_goes_to_codex(self):
+        fake = FakeProvider([RuntimeError("balance exhausted")])
+        _, _, rec = self.run_review("auto", codex_runner=self.codex_ok, make_provider=lambda: fake)
+        self.assertEqual((rec["provider"], rec["fallback"]), ("codex", "deepseek_failed"))
+        self.assertEqual(rec["fallbacks"], [{"from": "deepseek", "reason": "deepseek_failed"}])
+        self.assertIsNone(limitstate.limited_until(NOW, self.state))  # Codex answered: nothing to remember
+
+    def test_auto_both_fail_refuses_with_the_last_reason_and_remembers_the_limit(self):
+        fake = FakeProvider([RuntimeError("balance exhausted")])
+        with self.assertRaises(ReviewError) as cm:
+            self.run_review("auto", codex_runner=self.codex_limited, make_provider=lambda: fake)
+        self.assertEqual(cm.exception.code, "codex_limit")
         self.assertEqual(limitstate.limited_until(NOW, self.state), NOW + timedelta(hours=2))
-        att = [json.loads(x) for x in (self.tmp / "attempts" / codex.ATTEMPTS).read_text().splitlines()]
-        self.assertEqual([(a["outcome"], a.get("provider")) for a in att], [("codex_limit", None), ("ok", "agy-sonnet")])
 
-    def test_agy_prompt_names_worktree_without_touching_data(self):
+        def failing(prompt, wt):
+            raise codex.CodexFailed("timeout")
+
+        with self.assertRaises(ReviewError) as cm:
+            self.run_review("auto", codex_runner=failing, make_provider=lambda: FakeProvider([RuntimeError("down")]),
+                            state_dir=self.tmp / "other-state")  # the first call remembered the Codex limit here
+        self.assertEqual(cm.exception.code, "codex_failed")
+
+    def test_auto_order_is_deepseek_codex_sonnet_gemini_and_sonnet_is_flagged_for_claude_code(self):
+        self.use_agy_chain()
+        ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
         prompts = []
-        _, _, rec = self.run_review("agy-sonnet", agy_runner=self.agy_ok(prompts))
+        _, _, rec = self.run_review("auto", payload=ok, make_provider=lambda: FakeProvider([RuntimeError("down")]),
+                                    codex_runner=self.codex_failing, agy_runner=self.agy_ok(prompts, "gemini-4-neon-high"))
+        self.assertEqual((rec["provider"], rec["fallback"], rec["same_family"]), ("agy-sonnet", "codex_failed", True))  # owner #627
+        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
+        self.assertNotIn("/work", prompts[0])
+
+    def test_same_family_reviewer_is_last_and_flagged(self):
+        self.use_agy_chain()
+        gem_out = {"gemini": [win("gemini-models:7d", 0, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")]}
+        _, _, rec = self.run_review("auto", payload=payload(**gem_out), codex_runner=self.codex_limited,
+                                    make_provider=lambda: FakeProvider([RuntimeError("down")]),
+                                    agy_runner=self.agy_ok(None, "claude-sonnet-5-5-medium"))
+        self.assertEqual((rec["provider"], rec["same_family"], rec["route"]["same_family"]), ("agy-sonnet", True, ["agy-sonnet"]))
+        self.assertEqual([f["from"] for f in rec["fallbacks"]], ["agy-gemini", "deepseek", "codex"])
+
+    def test_agy_prompt_names_worktree_without_touching_data(self):  # DEBT-0137
+        self.use_agy_chain()
+        prompts = []
+        self.run_review("agy-sonnet", agy_runner=self.agy_ok(prompts, "claude-sonnet-5-5-medium"))
         p = prompts[0]
         self.assertIn("read them in the current directory", p)
         self.assertNotIn("/work", p)
         self.assertIn("x = 2", p)  # the diff body is the same bytes the markers were hashed over
 
-    def test_agy_data_containing_adapter_phrase_is_unchanged(self):
+    def test_agy_data_containing_adapter_phrase_is_unchanged(self):  # DEBT-0137
+        self.use_agy_chain()
         repo, base, head = make_repo(changed={"tools/a.py": "# read them in /work\nx = 2\n"})
         prompts = []
-        review.run_review("TASK-0001", base, head, "agy-sonnet", root=repo.root, runs_dir=self.tmp / "r", attempts_dir=self.tmp / "a",
-                          log=lambda m: None, state_dir=self.state, now=NOW, agy_runner=self.agy_ok(prompts))
+        review.run_review("TASK-0001", base, head, "agy-sonnet", root=repo.root, runs_dir=self.tmp / "r",
+                          attempts_dir=self.tmp / "a", log=lambda m: None, state_dir=self.state, now=NOW,
+                          agy_runner=self.agy_ok(prompts, "claude-sonnet-5-5-medium"))
         self.assertIn("+# read them in /work", prompts[0])  # data is never rewritten after its hash was taken
+
+    def test_agy_model_is_passed_through_to_agy(self):
+        self.use_agy_chain()
+        ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 0, "2026-12-01T00:00:00Z")])
+        with mock.patch.object(agyreview, "run_agy", return_value=(json.dumps(GOOD), {}, "gemini-4-neon-high")) as m:
+            _, _, rec = self.run_review("auto", payload=ok, make_provider=lambda: FakeProvider([RuntimeError("down")]),
+                                        codex_runner=self.codex_failing)
+        self.assertEqual(m.call_args.kwargs["model"], "gemini-4-neon-high")
+        self.assertEqual(rec["provider"], "agy-gemini")
+
+    def test_agy_failure_falls_to_next_and_timeout_and_violation_do_not(self):
+        self.use_agy_chain()
+        ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
+
+        # Gemini wrote the code: Sonnet is independent and goes first, Gemini (the author's family) last and flagged
+        calls = []
+
+        def runner(prompt, wt):
+            calls.append(1)
+            if len(calls) == 1:
+                raise agyreview.AgyLimit("quota")
+            return json.dumps(GOOD), {}, "gemini-4-neon-high"
+
+        _, _, rec = self.run_review("auto", payload=ok, author="gemini", codex_runner=self.codex_failing,
+                                    make_provider=lambda: FakeProvider([RuntimeError("down")]), agy_runner=runner,
+                                    state_dir=self.tmp / "s2")
+        self.assertEqual((rec["provider"], rec["same_family"], [f["reason"] for f in rec["fallbacks"]]),
+                         ("agy-gemini", True, ["deepseek_failed", "codex_failed", "agy_limit"]))
+        for exc, code in ((agyreview.AgyTimeout("slow"), "agy_timeout"), (agyreview.AgyViolation("run_command"), "agent_tool_violation")):
+            def raising(prompt, wt, exc=exc):
+                raise exc
+
+            with self.assertRaises(ReviewError) as cm:
+                self.run_review("auto", payload=ok, author="gemini", codex_runner=self.codex_failing, agy_runner=raising,
+                                make_provider=lambda: FakeProvider([RuntimeError("down")]), state_dir=self.tmp / "s3")
+            self.assertEqual(cm.exception.code, code)
+
+    def test_the_real_chain_is_walked_to_the_last_link(self):
+        self.use_agy_chain()
+        self.assertEqual(self.real_chain, ["deepseek", "codex", "agy-sonnet", "agy-gemini"])  # owner #627
+        ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
+        calls = []
+
+        def agy(prompt, wt):
+            calls.append(1)
+            if len(calls) == 1:
+                raise agyreview.AgyFailed("boom")  # Sonnet (the author's family, flagged) is tried first and fails
+            return json.dumps(GOOD), {}, "gemini-4-neon-high"
+
+        _, _, rec = self.run_review("auto", payload=ok, codex_runner=self.codex_failing, agy_runner=agy,
+                                    make_provider=lambda: FakeProvider([RuntimeError("down")]))
+        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
+        self.assertEqual((rec["provider"], "same_family" in rec, [f["reason"] for f in rec["fallbacks"]]),
+                         ("agy-gemini", False, ["deepseek_failed", "codex_failed", "agy_failed"]))
+
+    def test_deepseek_input_too_large_falls_through_to_codex(self):
+        repo, base, head = make_repo(changed={"tools/a.py": "x = 2\n" + "# padding line\n" * 200})
+        codex_text, _ = review.build_review_input("TASK-0001", base, head, repo.root, codex_mode=True)
+        deepseek_text, _ = review.build_review_input("TASK-0001", base, head, repo.root)
+        limit = len(codex_text.encode()) + 100  # Codex reads the files from its worktree, DeepSeek would get them in the prompt
+        self.assertGreater(len(deepseek_text.encode()), limit)
+        fake = FakeProvider([])
+        _, _, rec = review.run_review("TASK-0001", base, head, "auto", root=repo.root, runs_dir=self.tmp / "r",
+                                      attempts_dir=self.tmp / "a", log=lambda m: None, state_dir=self.state, now=NOW,
+                                      max_bytes=limit, codex_runner=self.codex_ok, make_provider=lambda: fake)
+        self.assertEqual((rec["provider"], rec["fallback"], fake.calls), ("codex", "deepseek_input_too_large", []))
+        with self.assertRaises(ReviewError) as cm:  # explicit deepseek has nothing to fall back to
+            review.run_review("TASK-0001", base, head, "deepseek", root=repo.root, runs_dir=self.tmp / "r2",
+                              attempts_dir=self.tmp / "a", log=lambda m: None, state_dir=self.state, now=NOW, max_bytes=limit,
+                              make_provider=lambda: fake)
+        self.assertEqual(cm.exception.code, "input_too_large")
+
+    def test_explicit_agy_fails_closed_without_the_paid_provider(self):
+        for name in ("agy-sonnet", "agy-gemini"):
+            fake = FakeProvider([GOOD])
+
+            def raising(prompt, wt):
+                raise agyreview.AgyFailed("boom")
+
+            with self.assertRaises(ReviewError) as cm:
+                self.run_review(name, agy_runner=raising, make_provider=lambda: fake)
+            self.assertEqual((cm.exception.code, fake.calls), ("agy_failed", []))
+        _, _, rec = self.run_review("agy-sonnet", agy_runner=self.agy_ok(None, "claude-sonnet-5-5-medium"))
+        self.assertEqual((rec["provider"], rec["same_family"]), ("agy-sonnet", True))
+
+    def test_auto_service_says_codex_out_leaves_deepseek_without_calling_codex(self):
+        until = "2026-11-28T08:04:03+00:00"
+        _, _, rec = self.run_review("auto", codex_runner=self.codex_never, make_provider=lambda: FakeProvider([GOOD]),
+                                    payload=payload(codex=[win("7d", 0, until)]))
+        stored = (NOW + timedelta(hours=24)).isoformat(timespec="seconds")  # limitstate clamps to 24 h; the record shows what it stored
+        self.assertEqual((rec["provider"], rec["fallback"], rec["codex_reset_at"]), ("deepseek", "codex_limit_out", stored))
+        self.assertEqual(rec["fallbacks"][0]["codex_reset_at"], until)
+        self.assertEqual(rec["route"]["skipped"][0]["reason"], "limit_out")
+        self.assertIsNotNone(limitstate.limited_until(NOW, self.state))
+
+    def test_auto_service_says_deepseek_out_goes_to_codex_without_calling_deepseek(self):
+        fake = FakeProvider([])
+        _, _, rec = self.run_review("auto", codex_runner=self.codex_ok, make_provider=lambda: fake,
+                                    payload=payload(deepseek=[win("balance", None, value=0)]))
+        self.assertEqual((rec["provider"], rec["fallback"], fake.calls), ("codex", "deepseek_limit_out", []))
+        self.assertEqual(rec["route"]["order"], ["codex"])
+
+    def test_auto_both_out_per_llmlimits_refuses_with_both_reasons(self):
+        fake = FakeProvider([])
+        with self.assertRaises(ReviewError) as cm:
+            self.run_review("auto", codex_runner=self.codex_never, make_provider=lambda: fake,
+                            payload=payload(deepseek=[win("balance", None, value=0)], codex=[win("7d", 0, "2026-11-28T08:04:03+00:00")]))
+        self.assertEqual((cm.exception.code, fake.calls), ("no_reviewer", []))
+        self.assertIn("deepseek: limit_out", str(cm.exception))
+        self.assertIn("codex: limit_out", str(cm.exception))
+
+    def test_auto_record_carries_the_router_inputs_hash(self):
+        _, _, rec = self.run_review("auto", make_provider=lambda: FakeProvider([GOOD]))
+        self.assertEqual(rec["route"]["order"], ["deepseek", "codex"])
+        self.assertRegex(rec["route"]["inputs_sha256"], r"^[0-9a-f]{64}$")
 
     def test_success_does_not_erase_a_newer_limit(self):
         limitstate.record_limit(NOW + timedelta(hours=1), NOW + timedelta(seconds=5), self.state)  # recorded after this run began
@@ -397,46 +578,33 @@ class ChainTest(unittest.TestCase):
         self.assertIsNone(limitstate.limited_until(NOW, self.state))
 
     def test_cache_write_failure_does_not_stop_the_review(self):
-        def limited(prompt, wt):
-            raise codex.CodexLimit("limit", NOW + timedelta(hours=2))
-
         with mock.patch.object(limitstate, "record_limit", side_effect=OSError("disk full")):
-            _, _, rec = self.run_review("auto", codex_runner=limited, agy_runner=self.agy_ok())
-        self.assertEqual(rec["provider"], "agy-sonnet")
+            with self.assertRaises(ReviewError) as cm:  # DeepSeek down, Codex limited: refused with the reason, not an OSError
+                self.run_review("auto", codex_runner=self.codex_limited, make_provider=lambda: FakeProvider([RuntimeError("down")]))
+        self.assertEqual(cm.exception.code, "codex_limit")
 
-    def test_auto_skips_codex_until_reset_then_returns(self):
+    def test_cached_limit_with_failing_deepseek_refuses_instead_of_using_codex(self):
         limitstate.record_limit(NOW + timedelta(hours=1), NOW, self.state)
-        boom = lambda p, w: self.fail("codex must not run before the reset")
-        _, _, rec = self.run_review("auto", codex_runner=boom, agy_runner=self.agy_ok())
-        self.assertEqual((rec["provider"], rec["fallbacks"][0]["reason"]), ("agy-sonnet", "codex_limit_cached"))
+        with self.assertRaises(RuntimeError):
+            self.run_review("auto", codex_runner=self.codex_never, make_provider=lambda: FakeProvider([RuntimeError("down")]))
+
+    def test_cached_limit_skips_codex_until_reset_then_codex_is_a_fallback_again(self):
+        limitstate.record_limit(NOW + timedelta(hours=1), NOW, self.state)
+        _, _, rec = self.run_review("auto", codex_runner=self.codex_never, make_provider=lambda: FakeProvider([GOOD]))
+        self.assertEqual((rec["provider"], rec["fallbacks"][0]["reason"]), ("deepseek", "codex_limit_cached"))
         later = NOW + timedelta(hours=1, minutes=1)
         _, _, rec = review.run_review("TASK-0001", self.base, self.head, "auto", root=self.repo.root, runs_dir=self.tmp / "runs2",
                                       attempts_dir=self.tmp / "attempts", log=lambda m: None, state_dir=self.state, now=later,
-                                      codex_runner=lambda p, w: (json.dumps(GOOD), {}),
-                                      agy_runner=lambda p, w: self.fail("agy must not run after the reset"))
+                                      codex_runner=self.codex_ok, make_provider=lambda: FakeProvider([RuntimeError("down")]))
         self.assertEqual(rec["provider"], "codex")
         self.assertIsNone(limitstate.limited_until(later, self.state))
 
-    def test_auto_other_codex_failure_does_not_reach_sonnet(self):
+    def test_explicit_codex_failure_falls_to_deepseek(self):
         def failing(prompt, wt):
             raise codex.CodexFailed("timeout")
 
-        fake = FakeProvider([GOOD])
-        _, _, rec = self.run_review("auto", codex_runner=failing, agy_runner=lambda p, w: self.fail("owner #456: usage limit only"),
-                                    make_provider=lambda: fake)
+        _, _, rec = self.run_review("codex", codex_runner=failing, make_provider=lambda: FakeProvider([GOOD]))
         self.assertEqual((rec["provider"], rec["fallback"]), ("deepseek", "codex_failed"))
-
-    def test_agy_timeout_is_an_error_not_a_paid_fallback(self):
-        def timing_out(prompt, wt):
-            raise agyreview.AgyTimeout("slow")
-
-        def limited(prompt, wt):
-            raise codex.CodexLimit("limit")
-
-        fake = FakeProvider([GOOD])
-        with self.assertRaises(ReviewError) as cm:
-            self.run_review("auto", codex_runner=limited, agy_runner=timing_out, make_provider=lambda: fake)
-        self.assertEqual((cm.exception.code, fake.calls), ("agy_timeout", []))
 
     def test_moving_ref_is_resolved_once_for_the_whole_chain(self):
         subprocess.run(["git", "branch", "mine", self.head], cwd=self.repo.root, check=True)
@@ -445,42 +613,12 @@ class ChainTest(unittest.TestCase):
             subprocess.run(["git", "branch", "-f", "mine", self.base], cwd=self.repo.root, check=True)  # the ref moves
             raise codex.CodexLimit("limit")
 
-        prompts = []
-        _, _, rec = review.run_review("TASK-0001", self.base, "mine", "auto", root=self.repo.root, runs_dir=self.tmp / "r",
-                                      attempts_dir=self.tmp / "a", log=lambda m: None, state_dir=self.state, now=NOW,
-                                      codex_runner=limited, agy_runner=self.agy_ok(prompts))
-        self.assertEqual(rec["head"], self.head)
-        self.assertIn("x = 2", prompts[0])  # the diff of the original head, not of the moved ref
-
-    def test_agy_failure_falls_to_deepseek_and_violation_does_not(self):
-        def limited(prompt, wt):
-            raise codex.CodexLimit("limit")
-
-        def failing(prompt, wt):
-            raise agyreview.AgyLimit("quota")
-
         fake = FakeProvider([GOOD])
-        _, _, rec = self.run_review("auto", codex_runner=limited, agy_runner=failing, make_provider=lambda: fake)
-        self.assertEqual((rec["provider"], rec["fallback"], len(rec["fallbacks"])), ("deepseek", "agy_limit", 2))
-
-        def violating(prompt, wt):
-            raise agyreview.AgyViolation("run_command")
-
-        for exc, code in ((agyreview.AgyFailed("boom"), "agy_failed"), (agyreview.AgyLimit("quota"), "agy_limit")):
-            fake3 = FakeProvider([GOOD])  # explicit agy-sonnet fails closed: DeepSeek (paid) is never called
-
-            def raising(prompt, wt, exc=exc):
-                raise exc
-
-            with self.assertRaises(ReviewError) as cm:
-                self.run_review("agy-sonnet", agy_runner=raising, make_provider=lambda: fake3)
-            self.assertEqual((cm.exception.code, fake3.calls), (code, []))
-
-        fake2 = FakeProvider([GOOD])
-        with self.assertRaises(ReviewError) as cm:
-            self.run_review("agy-sonnet", agy_runner=violating, make_provider=lambda: fake2)
-        self.assertEqual(cm.exception.code, "agent_tool_violation")
-        self.assertEqual(fake2.calls, [])
+        _, _, rec = review.run_review("TASK-0001", self.base, "mine", "codex", root=self.repo.root, runs_dir=self.tmp / "r",
+                                      attempts_dir=self.tmp / "a", log=lambda m: None, state_dir=self.state, now=NOW,
+                                      codex_runner=limited, make_provider=lambda: fake)
+        self.assertEqual(rec["head"], self.head)
+        self.assertIn("x = 2", fake.calls[0]["messages"][1]["content"])  # the diff of the original head, not of the moved ref
 
     def test_explicit_codex_does_not_touch_state(self):
         def limited(prompt, wt):

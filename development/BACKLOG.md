@@ -208,8 +208,35 @@
 | [TASK-0190](../development/tasks/TASK-0190-tooling-gemini-visual-review-through-agy-subscript.md) | DONE | Tooling: Gemini visual review through agy (subscription) instead of the AI Studio key | MS-M0 |
 | [TASK-0191](../development/tasks/TASK-0191-tooling-llm-worker-research-deepseek-checks-claims.md) | DONE | Tooling: llm_worker research — DeepSeek checks claims against fetched source pages (#577) | MS-M0 |
 | [TASK-0192](../development/tasks/TASK-0192-tech-map-stage-1-node-choice-card-institute-strip-.md) | IN_PROGRESS | Tech map stage 1: node choice card, institute strip, queue, path to goal — Gemini design, then client (#561, #578) | MS-M0 |
-| [TASK-0193](../development/tasks/TASK-0193-research-data-knowledge-tree-1990-2030-avionics-st.md) | IN_PROGRESS | Research + data: knowledge tree 1990-2030 (avionics, stealth, composites, computing, space, missiles) so leaders' institutes do not idle after 1990 | MS-M0 |
-| [TASK-0194](../development/tasks/TASK-0194-air-power-goal-565-session-goal-state-parity-super.md) | APPROVED | Air power goal (#565): Session goal state parity/superiority/dominance and a header indicator in the client | MS-M0 |
+| [TASK-0193](../development/tasks/TASK-0193-research-data-knowledge-tree-1990-2030-avionics-st.md) | DONE | Research + data: knowledge tree 1990-2030 (avionics, stealth, composites, computing, space, missiles) so leaders' institutes do not idle after 1990 | MS-M0 |
+| [TASK-0194](../development/tasks/TASK-0194-air-power-goal-565-session-goal-state-parity-super.md) | IN_PROGRESS | Air power goal (#565): Session goal state parity/superiority/dominance and a header indicator in the client | MS-M0 |
+| [TASK-0195](../development/tasks/TASK-0195-era-node-price.md) | IN_PROGRESS | Era price of research nodes: node cost grows with era so leaders spend science money after 1990 (#579) | MS-M0 |
+| [TASK-0196](../development/tasks/TASK-0196-tech-map-stage2-design.md) | IN_PROGRESS | Tech map stage 2 design: immersive volumetric map, free mouse travel, compact institute cards with emblems and icons (#582) | MS-M0 |
+| [TASK-0197](../development/tasks/TASK-0197-autopilot-tooling.md) | DONE | Autopilot tooling: watch acts on silent and finished-unsubmitted agents, shared shot batch collector, autopilot stop flag (#583) | MS-M0 |
+| [TASK-0198](../development/tasks/TASK-0198-error-catalogue.md) | DONE | Platform error catalogue: errors.yaml, errors.py add/list/stats, auto capture from land, hooks, reviewer, CI; weekly DeepSeek digest (#584) | MS-M0 |
+| [TASK-0199](../development/tasks/TASK-0199-surplus-institutes-era-price.md) | DONE | Core: AI builds institutes on science surplus + era node price curve D by min(node year, calendar year) (#589) | MS-M0 |
+| [TASK-0200](../development/tasks/TASK-0200-platform-db-postgres.md) | DONE | Platform DB index in PostgreSQL: kb_db.py build/query from registry, decisions, debt, questions, errors, agent log (#590) | MS-M0 |
+| [TASK-0201](../development/tasks/TASK-0201-platform-redis.md) | DONE | Redis for agent heartbeat, locks and expiring permits (#590), after redis-server is installed | MS-M0 |
+| [TASK-0202](../development/tasks/TASK-0202-repeat-guard-hooks.md) | DONE | Hooks against repeats: Agent dispatch needs committed task in its status, shot launch checks branch has new model, kb_check stale errors cleaned (#591) | MS-M0 |
+| [TASK-0203](../development/tasks/TASK-0203-skills-shots-recheck-error.md) | DONE | Skills /shots, /recheck, /error for the Orchestrator (#591) | MS-M0 |
+| [TASK-0204](../development/tasks/TASK-0204-review-rejection-memory.md) | DONE | Rejection memory: rejected review findings and their reasons are fed back to Codex, DeepSeek and agents so they do not repeat (#591) | MS-M0 |
+| [TASK-0205](../development/tasks/TASK-0205-institutes-1960-2030.md) | DONE | Data: build candidate institutes 1960-2030 for USA, SUN, GBR, FRA, SWE with directions and levels (#589, O-110) | MS-M0 |
+| [TASK-0206](../development/tasks/TASK-0206-platform-metrics.md) | DONE | Platform metrics in PostgreSQL: sessions, agents, LLM calls, landings, task flow, owner waits, errors; kb_db report (#593) | MS-M0 |
+| [TASK-0207](../development/tasks/TASK-0207-release-model.md) | DONE | Release model: release.py rc|check|approve|release|rollback, RC report, /release skill, client build (#594) | MS-M0 |
+| [TASK-0208](../development/tasks/TASK-0208-kb-upkeep.md) | DONE | Knowledge base upkeep: fact drift is an error, decision-to-facts check at landing, freshness, /fact, facts in kb_db and mandatory facts block for code/data agents, agent DB access read-only (#597) | MS-M0 |
+| [TASK-0209](../development/tasks/TASK-0209-kb-structure.md) | DONE | Knowledge base structure: tag vocabulary (<=50, 3 facets), docs catalogue and chains in kb_db, monthly decisions log, archives, shorter hooks (#598, #599) | MS-M0 |
+| [TASK-0210](../development/tasks/TASK-0210-ci-land-syspath.md) | DONE | CI fix: land.py imports redis_kv without putting tools/development first on sys.path (llm_worker test_rejections collision) | MS-M0 |
+| [TASK-0211](../development/tasks/TASK-0211-llm-limits.md) | DONE | Model limits from llmlimits: client, consumer map, llm_worker skips exhausted providers, capacity.py shows limits; session line after TASK-0209 (#605, #606) | MS-M0 |
+| [TASK-0212](../development/tasks/TASK-0212-ci-rollover-git-identity.md) | DONE | CI fix: test_kb_structure LandRolloverTest sets git identity in its temporary repo | MS-M0 |
+| [TASK-0213](../development/tasks/TASK-0213-ci-after-doc-split.md) | DONE | CI fix: kb_structure and localization tests after the UI_DESIGN_SYSTEM split (#607) | MS-M0 |
+| [TASK-0214](../development/tasks/TASK-0214-ci-llm-limits-clock.md) | DONE | CI fix: capacity file-source test samples the real clock (MAX_AGE 3 h) | MS-M0 |
+| [TASK-0215](../development/tasks/TASK-0215-platform-mcp-server-pilot.md) | DONE | Platform MCP server singularity-dev pilot: read-only registry, facts, decisions, limits, capacity (#622) | MS-M0 |
+| [TASK-0216](../development/tasks/TASK-0216-second-review-order-deepseek-first.md) | DONE | Second review order for Claude-authored code: DeepSeek first, then Codex; no agy-sonnet for code (#623) | MS-M0 |
+| [TASK-0217](../development/tasks/TASK-0217-kb-db-rebuild-limit.md) | REVIEW | kb_db test: full rebuild limit 10 s scaled by CPU load (O-115, DEBT-0133) | MS-M0 |
+| [TASK-0218](../development/tasks/TASK-0218-debt-sweep-llm-worker.md) | DONE | Debt sweep llm_worker: DEBT-0038, 0064, 0086, 0098, 0123, 0137 | MS-M0 |
+| [TASK-0219](../development/tasks/TASK-0219-debt-sweep-tools.md) | DONE | Debt sweep tools: DEBT-0095, 0117, 0128, 0134, 0136, 0138, 0139 | MS-M0 |
+| [TASK-0220](../development/tasks/TASK-0220-reviewer-bash-filter.md) | DONE | Reviewer Bash filter: allow module tests (pytest, uv run), hardened guard_bash allow-list | MS-M0 |
+| [TASK-0221](../development/tasks/TASK-0221-debt-sweep-hooks.md) | DONE | Debt sweep hooks: DEBT-0124, 0125, 0127, 0128, 0142 | MS-M0 |
 
 ## Гипотезы
 

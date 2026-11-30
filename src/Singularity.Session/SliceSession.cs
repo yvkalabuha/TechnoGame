@@ -837,7 +837,7 @@ public sealed partial class SliceSession
             BuildCheck.Ok => CommandVerdict.Ok,
             BuildCheck.AlreadyStanding => CommandVerdict.Refuse(CommandRefusal.BuildRefused, "the institute stands already"),
             BuildCheck.AlreadyBuilding => CommandVerdict.Refuse(CommandRefusal.BuildRefused, "the project of this institute runs already"),
-            BuildCheck.TooEarly => CommandVerdict.Refuse(CommandRefusal.BuildRefused, $"the window opens in {institutes.Layout.RefYear(h) - institutes.Parameters.WindowYears}"),
+            BuildCheck.TooEarly => CommandVerdict.Refuse(CommandRefusal.BuildRefused, $"the window opens in {institutes.Layout.EarliestBuildYear(h, institutes.Parameters.WindowYears)}"),
             BuildCheck.UpkeepCeiling => CommandVerdict.Refuse(CommandRefusal.BuildRefused, "the upkeep of the institutes would pass its share of the research money (#574)"),
             _ => CommandVerdict.Refuse(CommandRefusal.BuildRefused, $"a small country builds at most {institutes.Parameters.SmallCountryLevelCap} levels in one project"),
         };

@@ -1,7 +1,7 @@
 ---
 id: TASK-0194
 title: "Air power goal (#565): Session goal state parity/superiority/dominance and a header indicator in the client"
-status: APPROVED         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light
 milestone: MS-M0
 agent: developer
@@ -14,6 +14,7 @@ approved_by: owner
 approved_at: 2026-11-25
 approval_ref: "#565, #563"
 created: 2026-11-26
+tags: [task, gameplay, military, active]
 ---
 
 # TASK-0194 — Air power goal (#565): Session goal state parity/superiority/dominance and a header indicator in the client

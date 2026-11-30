@@ -51,10 +51,13 @@ public class TwoWorldsOnOnePoolTests
     // Re-recorded in TASK-0182: schema v15, new column pol.flt.gFront (the G_front a fleet sale was priced at); the old columns are unchanged (projection tests), so only the new column changes these digests.
     // Re-recorded in TASK-0188 (#575): 57 new nodes 100-156 (9 new processes) change every trajectory on the current data; explanation in the task file.
     // Re-recorded once in the golden batch of TASK-0187 (merged state): slot model on by default + 57 new nodes (#575) + directions and research_speed effects in the hashes + FRA starts with 2 institutes (CEA, 1945-10) + the AI reads the air power index from a column (review fixes).
-    // Re-recorded in TASK-0194 (#565): new columns goal.since1-3, goal.prev, goal.change (the air power goal, slot model on); the old columns are unchanged (the goal is only read out of them, nothing reads the new columns back), so only the new columns change the hash.
+    // Re-recorded once in TASK-0193: 55 new nodes 160-214 (1990-2030) and 3 new processes move every trajectory; explanation in the task file.
+    // Re-recorded once in TASK-0199 (#589): schema columns inst.surplus and inst.surplus_built (slot model, all zero before 1990, so the old columns are unchanged: EraPriceSurplusTests.TheWorldBefore1990...); the era price and the AI surplus rule act only from 1990.
+    // Re-recorded once in the train of TASK-0193 + TASK-0199 + TASK-0205 (O-113, O-114): the 31 institute candidates of 1960-2016 add slots (the slots of an actor are in id order, so the 1945-era candidates move), change run.inst.data and the institute columns; explanation in TASK-0205.
+    // Re-recorded again in the same train: second review of the train: new column know.stepBudget (the research money of the step; the surplus share is taken against it); a new record column, filled from 1945; it changes no other column before 1990.
     private static readonly Dictionary<ulong, string> Pinned = new()
     {
-        [1] = "1883dc7dd5ddfe369d5fa798f53b224bba203b9e6ea3ca7fa205750176583810", [2] = "619598d9f1c5261ada9382b863c51c39ac296e2e245f22a7492b020a8fad38ab", [3] = "98c7a6d649aeb3970e396a984f0e756d1b8ebe179e915d9de8a9cb5b79f1abd6", [4] = "2948225481eb06d3228eb37040898d55316821bd5ef430b0972fd7364f208cf6", [5] = "30e0ae70b92395de492c08f8847e4fcca333f7463ec49f95ba39ccfe5e2d9f8d", [7] = "a908d97b37f23177a3a0196a50c3c1a637dc17b7d88097f2e8646b71e3955ab3",
+        [1] = "89257ac2d0c7247256053d245637ddd0d3ca4f15022896cbdd8e2ac6076db7de", [2] = "ea95647ead724c62f73807319d2ba4feeee43d9d438a99dd852b23208bd3cd5d", [3] = "fad6bfa27b8fc29d387702ffcf7c1586dfa609c7086c0543f5fe2f7b12a9a698", [4] = "681e67b945b1224f95707967552106da8800ac32c22a791341a52df3ff49ce43", [5] = "60620dcf50215cbbb9fcd061db573cfd93fbed9517f363638f3dc7f00c8f8875", [7] = "9787acc6f52521acfb119f3dc25ee88bef3e830c84304434dd98822fa3ab0274",
     };
 
     private static void AssertPinned(ulong seed, string[] actual, string what)

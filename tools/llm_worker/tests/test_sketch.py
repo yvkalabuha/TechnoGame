@@ -9,6 +9,7 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
+import helpers  # noqa: F401  (pins SINGULARITY_LLM_LIMITS=off for the CLI tests)
 from tools.llm_worker import config, gitleaks, sketch
 from tools.llm_worker.visual import RateGuard
 
@@ -40,6 +41,9 @@ class SketchTest(unittest.TestCase):
         self.calls = []
         self.guard = RateGuard(t / "usage.json", rpm=50, rpd=50)
         self.addCleanup(self.tmp.cleanup)
+        lk = mock.patch.object(sketch, "SKETCH_LOCK_DIR", t / "locks")
+        lk.start()
+        self.addCleanup(lk.stop)
         m = mock.patch("tools.llm_worker.gitleaks.scan_text")
         self.scan = m.start()
         self.addCleanup(m.stop)
@@ -100,6 +104,34 @@ class SketchTest(unittest.TestCase):
         self.assertNotIn("--dangerously-skip-permissions", cmd)
         self.assertEqual(cmd[cmd.index("--mode") + 1], "accept-edits")
         self.assertIn("exactly 2", cmd[2])
+
+    def test_parallel_run_of_the_same_task_is_refused_and_lock_is_released(self):  # DEBT-0086
+        inner = {}
+        base = self.runner()
+
+        def run(cmd, cwd, timeout):
+            if cmd[1] != "--version" and "busy" not in inner:
+                for key, kw in (("busy", {}), ("other_runs_dir", {"runs_dir": self.runs.parent / "runs2"})):
+                    try:
+                        self.go(runner=base, **kw)  # a second live run of the same task
+                    except sketch.SketchError as e:
+                        inner[key] = e.code
+            return base(cmd, cwd, timeout)
+
+        self.go(runner=run)
+        self.assertEqual(inner["busy"], "task_busy")
+        self.assertEqual(inner["other_runs_dir"], "task_busy")
+        self.assertEqual(len(list(self.runs.glob("sketch-TASK-0141-*.json"))), 1)
+        self.go(runner=base)  # the lock is gone after the run
+        self.assertEqual(len(list(self.runs.glob("sketch-TASK-0141-*.json"))), 2)
+
+    def test_existing_output_name_is_never_overwritten(self):  # DEBT-0086
+        out = self.shots / "sketches" / "TASK-0141"
+        out.mkdir(parents=True)
+        (out / "sketch_1.jpg").write_bytes(b"OTHER-RUN")
+        _, _, rec = self.go(runner=self.runner())
+        self.assertEqual((out / "sketch_1.jpg").read_bytes(), b"OTHER-RUN")
+        self.assertEqual(rec["files"][0]["name"], "sketch_1-1.jpg")
 
     def test_old_images_are_not_copied(self):
         (self.brain / MAIN).mkdir()

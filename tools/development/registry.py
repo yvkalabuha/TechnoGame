@@ -161,6 +161,9 @@ def load_items(errors: list[str]) -> list[Item]:
         if not folder.is_dir():
             continue
         for path in sorted(folder.glob(f"{t.prefix}-*.md")):
+            if not path.resolve().is_relative_to(ROOT.resolve()):  # DEBT-0134: a link out of the repository
+                errors.append(f"{rel(path)}: link points outside the repository")
+                continue
             try:
                 meta, body = split_frontmatter(path.read_text(encoding="utf-8"))
             except yaml.YAMLError as exc:
@@ -395,7 +398,17 @@ def cmd_index(_args) -> int:
     print(f"index written ({len(items)} items)")
     for e in errors:
         print("  warning:", e)
+    refresh_kb_db()
     return 0
+
+
+def refresh_kb_db() -> None:
+    """Rebuild the PostgreSQL index (kb_db.py, #590); silent when it is unavailable."""
+    try:
+        subprocess.run([sys.executable, str(Path(__file__).with_name("kb_db.py")), "build", "--quiet"],
+                       cwd=ROOT, timeout=60, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 # --------------------------------------------------------------------------

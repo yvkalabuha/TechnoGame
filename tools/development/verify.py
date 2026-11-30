@@ -2,7 +2,7 @@
 """Local equivalent of CI for the tree this script lives in.
 
   python3 tools/development/verify.py            registry, hooks, build, tests, lab selftest
-  python3 tools/development/verify.py --full     + lab/analysis tests, llm_worker tests
+  python3 tools/development/verify.py --full     + lab/analysis tests, llm_worker tests, mcp_server tests (uv)
   python3 tools/development/verify.py --map      + MapBuilder tests, package graph, determinism
   python3 tools/development/verify.py --only build,test
 
@@ -34,23 +34,52 @@ def dotnet() -> str:
     sys.exit("dotnet not found (PATH or ~/.dotnet/dotnet)")
 
 
-def steps(full: bool, with_map: bool) -> list[tuple[str, list[str]]]:
-    dn = dotnet()
+def uv() -> str | None:
+    found = shutil.which("uv")
+    if found:
+        return found
+    home = Path.home() / ".local" / "bin" / "uv"
+    return str(home) if home.exists() else None
+
+
+def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset()) -> list[tuple[str, list[str]]]:
     py = sys.executable
+
+    def want(*names: str) -> bool:
+        return not only or any(n in only for n in names)
+
     out: list[tuple[str, list[str]]] = [
         ("geo", [py, "tools/map/ensure_geo.py"]),   # arcs.bin is generated (ADR-0011 section 5); the client and its tests read it
         ("registry", [py, "tools/development/registry.py", "check"]),
         ("hooks", [py, "tools/development/test_hooks.py"]),
-        ("build", [dn, "build", "Singularity.sln", "-c", "Release", "-v", "q", "-nologo"]),
-        ("test", [dn, "test", "Singularity.sln", "-c", "Release", "--no-build", "-v", "q", "-nologo"]),
-        ("selftest", [dn, "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll", "selftest"]),
+        ("errors", [py, "tools/development/test_errors.py"]),
+        ("kb_db", [py, "-m", "unittest", "tools/development/test_kb_db.py"]),  # database tests skip without PostgreSQL
+        ("kb_structure", [py, "-m", "unittest", "tools/development/test_kb_structure.py"]),  # TASK-0209; database part skips too
     ]
+    if want("build", "test", "selftest"):  # .NET is resolved only when a step needs it
+        dn = dotnet()
+        out += [
+            ("build", [dn, "build", "Singularity.sln", "-c", "Release", "-v", "q", "-nologo"]),
+            ("test", [dn, "test", "Singularity.sln", "-c", "Release", "--no-build", "-v", "q", "-nologo"]),
+            ("selftest", [dn, "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll", "selftest"]),
+        ]
     if full:
         out += [
             ("analysis", [py, "-m", "unittest", "discover", "-s", "lab/analysis", "-p", "test_*.py"]),
             ("llm_worker", [py, "-m", "unittest", "discover", "-s", "tools/llm_worker/tests"]),
+            # TASK-0215: the platform MCP server has its own environment (mcp==2.2.0), no network in tests.
         ]
+    if full or "mcp_server" in only:
+        uv_bin = uv()
+        if uv_bin:
+            out.append(("mcp_server", [uv_bin, "--directory", "tools/mcp_server", "run", "--frozen", "--offline",
+                                       "pytest", "-q"]))
+        elif "mcp_server" in only:  # asked for by name: a missing tool is a failure, not a pass
+            out.append(("mcp_server", [sys.executable, "-c", "raise SystemExit('uv not found (PATH or ~/.local/bin/uv)')"]))
+        else:
+            print("SKIP mcp_server (no uv)")
     if with_map:
+        dn = dotnet() if want("map-tests") else ""
         out += [
             ("map-packages", ["bash", "tools/map/check_packages.sh"]),
             ("map-tests", [dn, "test", "tests/Singularity.MapBuilder.Tests", "-c", "Release", "-v", "q", "-nologo"]),
@@ -71,9 +100,9 @@ def main() -> int:
     if "SINGULARITY_MAP_CACHE" not in env and SHARED_MAP_CACHE.is_dir():
         env["SINGULARITY_MAP_CACHE"] = str(SHARED_MAP_CACHE)
 
-    plan = steps(args.full, args.map)
+    wanted = set(args.only.split(",")) if args.only else set()
+    plan = steps(args.full, args.map, frozenset(wanted))
     if args.only:
-        wanted = set(args.only.split(","))
         plan = [s for s in plan if s[0] in wanted]
     failed: list[str] = []
     print(f"verify: {ROOT}")

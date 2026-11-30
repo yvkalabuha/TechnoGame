@@ -67,6 +67,13 @@ internal sealed class InstituteInputsAdapter(SliceWorld world) : IInstituteInput
         return budget > Fx6.Zero ? returned / budget : Fx6.Zero;
     }
 
+    // The same share against the money of that step, stored with it: the budget of the current month can differ (shares, income, projects move between months).
+    public Fx6 StepSurplusShare(int actorRow, long month)
+    {
+        Fx6 budget = world.Knowledge.StepBudget(actorRow);
+        return budget > Fx6.Zero ? world.Knowledge.ReturnedToBudget(actorRow) / budget : Fx6.Zero;
+    }
+
     public Fx6 NodeMonths(int nodeRow) => world.Knowledge.NodeMonths(nodeRow);
 
     private bool IsKnownNumber(int actor, int number) => number == 0 || world.Graph.RowOf(number) is not (>= 0 and int row) || world.Knowledge.IsKnown(actor, row);
