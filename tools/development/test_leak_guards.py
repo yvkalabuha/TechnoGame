@@ -303,7 +303,9 @@ class CiSecretScanTest(unittest.TestCase):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("gitleaks_8.30.1_linux_x64.tar.gz", ci)
         self.assertRegex(ci, r"[0-9a-f]{64}  .*gitleaks\.tgz\" \| sha256sum -c")
-        self.assertIn(".githooks/leak_scan.py range", ci)
+        # the scanner is taken from main, not from the checked branch (audit N3, TASK-0228)
+        self.assertIn("git show origin/main:.githooks/leak_scan.py", ci)
+        self.assertIn('python "$SCAN" range "$RANGE"', ci)
         self.assertIn('>> "$GITHUB_PATH"', ci)  # the hook tests find gitleaks in CI
         step = ci.split("name: Secret scan (gitleaks)", 1)[1].split("- name:", 1)[0]
         self.assertIn('[ "$N" = 0 ]', step)  # an empty range on main fails instead of scanning nothing
