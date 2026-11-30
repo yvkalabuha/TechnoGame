@@ -331,15 +331,21 @@ REVIEWER_TEXT = re.compile(
 
 
 def reviewer_text(root: Path, base: str, head: str) -> list[tuple[str, str]]:
-    """[(file, added line)] of the branch diff whose added line matches REVIEWER_TEXT."""
-    diff = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", base, head],
-                          cwd=root, text=True, capture_output=True, check=True).stdout
-    hits, path, in_hunk = [], "", False
-    for line in diff.splitlines():
-        if line.startswith("diff --git "):  # without renames the header is "a/P b/P": P is half of the rest
-            rest = line[len("diff --git "):]
-            n = (len(rest) - 5) // 2
-            path, in_hunk = rest[2:2 + n], False
+    """[(file, added line)] of the branch diff whose added line matches REVIEWER_TEXT. File names come from
+    `git diff --name-only -z` (exact, never quoted); the n-th file header of the patch is the n-th name, because
+    both lists are made by the same diff. A header that cannot be matched fails the check instead of guessing."""
+    def run(*a):
+        return subprocess.run(["git", "diff", "--no-renames", *a, base, head], cwd=root, text=True,
+                              capture_output=True, check=True).stdout
+    names = [n for n in run("--name-only", "-z").split("\0") if n]
+    diff = run("-U0")
+    if sum(1 for l in diff.split("\n") if l.startswith("diff --git ")) != len(names):
+        raise RuntimeError("reviewer_text: the patch and the name list disagree")
+    hits, path, in_hunk, index = [], "", False, -1
+    for line in diff.split("\n"):  # not splitlines(): a form feed or U+2028 in an added line must not start a line
+        if line.startswith("diff --git "):
+            index += 1
+            path, in_hunk = names[index], False
         elif line.startswith("@@"):
             in_hunk = True
         elif in_hunk and line.startswith("+") and REVIEWER_TEXT.search(line):  # a "+++ b/x" line in a hunk is content
@@ -412,6 +418,8 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
                 continue
             if (rec.get("head") != head or rec.get("kind") != "review" or not isinstance(rec.get("result"), dict)
                     or not seal.verify_record(rec) or "route" in rec or rec.get("created_at", "") < auto[1].get("created_at", "")):  # a tie counts as newer
+                continue
+            if rec.get("task") != task or rec.get("base") != base:  # as in record(): another task or a narrower diff
                 continue
             rec_of[f] = rec
             marks = marks_of(f)

@@ -36,3 +36,15 @@ created: 2026-11-30
 - [ ] reviewer; второе ревью; «влей» владельца (меняет проверку вливаний)
 
 ## Результат
+
+**Сделано** (ветка worktree-agent-a44dacabd7f78deb1; все изменения в `tools/development/`):
+- DEBT-0148: `verify.py --sandbox-test` гонит в Sandbox все шаги, кроме перечисленных в `UNSANDBOXED` (запрет по умолчанию, с причиной): registry, platform, py_security, geo, analysis, llm_worker, map-*, плюс dotnet-шаги. Без сети, пустой HOME; только для чтения: кэш карты (`SINGULARITY_MAP_CACHE`), gitleaks, каталоги git рабочего дерева (`git_dirs()`), интерпретатор под HOME. Сеть только у `restore` и нового `restore_map` (пакеты MapBuilder, нужны geo и map-*; идёт до geo). Без сети NuGet-аудит выключен (`NuGetAudit=false`, иначе NU1900 как ошибка).
+- DEBT-0149: шаг `platform` = `python -m unittest discover -s tools/development -p 'test_*.py'`. Он заменил шаги hooks, errors, kb_db, land_guards, verify_unit, kb_structure (те же файлы, запускались дважды). `--only hooks` и т. п. больше не существуют.
+- DEBT-0150: reviewer_text берёт имена из `git diff --name-only -z` (n-й заголовок патча = n-е имя; расхождение — RuntimeError, посадка не проходит); имя в кавычках git больше не искажается, защита путей срабатывает; патч делится по \n, а не splitlines (форм-фид в добавленной строке не прячет фразу). `newer_explicit_refusal` сверяет task и base, как `record()`. Тест предупреждения SINGULARITY_SEAL_KEY_FILE. Блок `__main__` в test_land_protection.py — в конце.
+- DEBT-0143 #3: `run()` снимает SINGULARITY_SANDBOX_ROOT из env шагов (make_sandbox читает его из os.environ), поэтому verify_unit проверяет sandbox дерева.
+
+**Вне песочницы (список):** `mcp_server` — uv берёт блокировку в своём кэше (11 ГБ, копировать нельзя; bwrap 0.6.1 без overlay), запись в кэш из песочницы дала бы ветке способ отравить кэш хоста. Остаётся DEBT-0148 для этого шага; нужно решение (новый bwrap с overlay или отдельный кэш uv для verify).
+**Потеря покрытия, осознанная:** тесты с PostgreSQL (21 пропуск «PostgreSQL is not available») в песочнице не идут: сети нет. Раньше шаги kb_db/kb_structure на хосте с PostgreSQL их запускали. По заданию они пропускаются, а не падают.
+**Замер** (`verify.py --sandbox-test --full --map`, чистое дерево после `git clean -xfd`, nice; шум из-за параллельных запусков): до — сумма шагов 1163 с (geo 86, hooks+errors+kb_db+land_guards+verify_unit+kb_structure 96, test 393); после — 1222 с (geo 158 при параллельной нагрузке, platform 110, test 278). Разница в пределах шума.
+**Тесты:** test_land_protection 42 (+8), test_verify 26 (+9). Новые падают на старом коде (проверено подменой land.py и verify.py на HEAD): 5 из 8 в land (тест предупреждения SEAL_KEY_FILE старый код проходит: это покрытие, не исправление) и 10 в verify. Полный `verify.py --sandbox-test --full --map` зелёный (все 15 шагов OK, вывод прочитан).
+**Не проверено:** посадка через land.py (verify main берёт свой verify.py, новый вступит в силу после слияния); окружение CI (GitHub) для шага platform; запуск на хосте без gitleaks и без `~/.cache/singularity/map` (geo в песочнице без кэша упадёт с подсказкой ensure_geo); тесты с PostgreSQL в песочнице.
