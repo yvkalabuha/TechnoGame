@@ -35,7 +35,7 @@ class Resp:
     def __init__(self, body):
         self.body = body
 
-    def read(self):
+    def read(self, n=-1):  # provider reads with a size limit (TASK-0238)
         return self.body
 
     def __enter__(self):
