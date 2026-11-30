@@ -277,3 +277,21 @@ rejections:
   ref: ''
   date: '2026-11-30'
   source: review-TASK-0228-a0d4874b-deepseek.json#2
+- id: deepseek|docs/security|absent added audit diff docs file modified report required security under
+  provider: deepseek
+  area: docs/security
+  summary: Required security audit report is absent from the diff; no file under docs/security is added or modified.
+  reason: Orchestrator passed the wrong --task (TASK-0229, audit); branch belongs to TASK-0232
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0229-adca099d-deepseek.json#1
+- id: deepseek|.claude/agents/3d-modeler.md|agent audit behaviour changes could diff files hooks introduce modifies
+    only read report requested requirement these unintended violating
+  provider: deepseek
+  area: .claude/agents/3d-modeler.md
+  summary: The diff modifies agent files and hooks, violating the 'read-only' audit requirement; these changes are
+    not the requested report and could introduce unintended behaviour.
+  reason: Orchestrator passed the wrong --task (TASK-0229, audit); branch belongs to TASK-0232
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0229-adca099d-deepseek.json#2
