@@ -19,7 +19,7 @@ public class TerrainTests
         Sph.Gf.CreatePolygon(new[] { new Coordinate(x0, y0), new Coordinate(x1, y0), new Coordinate(x1, y1), new Coordinate(x0, y1), new Coordinate(x0, y0) });
 
     /// <summary>Little-endian classic TIFF writer for tests: single band, 8 or 16 bit, tiled or striped, none or deflate, predictor 1 or 2.</summary>
-    private static byte[] MakeTiff(int w, int h, int[] px, int bits, bool tiled, int blk, bool deflate, bool predictor, double originLon = -180, double originLat = 90, double pixel = 1.0 / 120)
+    internal static byte[] MakeTiff(int w, int h, int[] px, int bits, bool tiled, int blk, bool deflate, bool predictor, double originLon = -180, double originLat = 90, double pixel = 1.0 / 120)
     {
         var blocks = new List<byte[]>();
         int across = tiled ? (w + blk - 1) / blk : 1, down = tiled ? (h + blk - 1) / blk : (h + blk - 1) / blk;

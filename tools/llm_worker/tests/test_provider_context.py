@@ -46,6 +46,19 @@ def provider(script, **kw):
 
 
 class ProviderTest(unittest.TestCase):
+    def test_oversized_answer_is_refused(self):
+        from tools.llm_worker import provider as pm
+
+        class Big(FakeOpener):
+            def __call__(self, req, timeout):
+                return _Resp(b"x" * (pm.MAX_RESPONSE_BYTES + 10))
+
+        p = OpenAICompatProvider(url="http://127.0.0.1:1/v1/chat/completions", api_key="K", opener=Big([]),
+                                 sleep=lambda s: None, retries=0)
+        with self.assertRaises(ProviderError) as cm:
+            p.complete([{"role": "user", "content": "hi"}], {"type": "object"}, "result", 10)
+        self.assertIn("larger than", str(cm.exception))
+
     def test_request_body_and_headers(self):
         p, op = provider([OK_BODY])
         c = p.complete([{"role": "user", "content": "hi"}], {"type": "object"}, "result", 100, seed=2)

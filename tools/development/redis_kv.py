@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -272,6 +273,13 @@ def permit_get():
         return True, None
 
 
+def cmd_info(cmd: list[str]) -> dict:
+    """What a held lock tells Redis about its command: the program name and a hash of the arguments, never the
+    arguments themselves (they may carry secrets; audit C17)."""
+    args = hashlib.sha256("\0".join(cmd[1:]).encode("utf-8", "replace")).hexdigest()[:12]
+    return {"prog": os.path.basename(cmd[0]), "args_sha": args, "argc": len(cmd) - 1}
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["hold"]:
         import argparse
@@ -284,7 +292,7 @@ def main(argv: list[str]) -> int:
         cmd = argv[cut + 1:]
         if not cmd:
             ap.error("the command to run goes after --")
-        with lock(a.name, a.ttl, a.wait, info={"cmd": " ".join(cmd)[:120]}) as ok:
+        with lock(a.name, a.ttl, a.wait, info=cmd_info(cmd)) as ok:
             if not ok:
                 print(f"redis_kv: lock {a.name} is held by {(holders([a.name]) or {}).get(a.name, 'another process')}")
                 return 75

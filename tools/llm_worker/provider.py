@@ -49,6 +49,9 @@ class Completion:
     reasoning_tokens: int | None = None
 
 
+MAX_RESPONSE_BYTES = 8 * 1024 * 1024  # a chat answer is kilobytes; more means a broken or hostile endpoint (audit C14)
+
+
 def parse_response(raw, elapsed_s=0.0):
     """Raw HTTP body bytes -> Completion. Also used to resume from a saved raw body without a new request."""
     try:
@@ -245,7 +248,10 @@ class OpenAICompatProvider:
             try:
                 req = urllib.request.Request(self.url, data=data, headers=headers, method="POST")
                 with self._opener(req, timeout=self.timeout_s) as resp:
-                    raw = resp.read()
+                    raw = resp.read(MAX_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_RESPONSE_BYTES:
+                    # The attempt may have been billed: its reservation stays.
+                    raise ProviderError(f"response is larger than {MAX_RESPONSE_BYTES} bytes")
             except urllib.error.HTTPError as e:
                 if rid and e.code < 500:
                     self.guard.release(rid)  # 4xx (402, 429 included) is not billed; 5xx may be

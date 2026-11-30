@@ -37,7 +37,7 @@ internal static class TerrainSources
     }
 
     /// <summary>Resumable download. Returns false on HTTP 404.</summary>
-    public static async Task<bool> DownloadAsync(HttpClient http, string url, string path)
+    public static async Task<bool> DownloadAsync(HttpClient http, string url, string path, long maxBytes = Sources.MaxDownloadBytes)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (File.Exists(path)) return true;
@@ -56,16 +56,39 @@ internal static class TerrainSources
                 {
                     // The server's total length is in "Content-Range: bytes */N". Only a part of exactly that length is complete; anything else starts again.
                     long? total = resp.Content.Headers.ContentRange?.Length;
-                    if (total == have) { File.Move(part, path); return true; }
+                    if (total == have)
+                    {
+                        if (have > maxBytes) { File.Delete(part); throw new InvalidDataException($"{url}: cached part of {have} bytes is over the limit of {maxBytes}"); }
+                        File.Move(part, path);
+                        return true;
+                    }
                     File.Delete(part);
                     continue;
                 }
                 resp.EnsureSuccessStatusCode();
                 bool append = resp.StatusCode == HttpStatusCode.PartialContent;
+                long done = append ? have : 0;
+                if (resp.Content.Headers.ContentLength is long declared && done + declared > maxBytes)
+                {
+                    File.Delete(part); // a stale or resumed part is useless once the whole file is known to be too big
+                    throw new InvalidDataException($"{url}: download of {done + declared} bytes is over the limit of {maxBytes}");
+                }
                 await using (var fs = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write))
                 {
                     await using var body = await resp.Content.ReadAsStreamAsync(cts.Token);
-                    await body.CopyToAsync(fs, cts.Token);
+                    var buf = new byte[81920];
+                    int n;
+                    while ((n = await body.ReadAsync(buf, cts.Token)) > 0)
+                    {
+                        done += n;
+                        if (done > maxBytes)
+                        {
+                            fs.Close();
+                            File.Delete(part);
+                            throw new InvalidDataException($"{url}: download is over the limit of {maxBytes} bytes");
+                        }
+                        await fs.WriteAsync(buf.AsMemory(0, n), cts.Token);
+                    }
                 }
                 File.Move(part, path);
                 return true;
@@ -77,7 +100,7 @@ internal static class TerrainSources
         }
     }
 
-    private static async Task<byte[]> RangeAsync(HttpClient http, string url, long off, int count)
+    internal static async Task<byte[]> RangeAsync(HttpClient http, string url, long off, int count)
     {
         for (int attempt = 0; ; attempt++)
         {
@@ -86,9 +109,9 @@ internal static class TerrainSources
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
                 req.Headers.Range = new RangeHeaderValue(off, off + count - 1);
                 using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-                using var resp = await http.SendAsync(req, cts.Token);
+                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
                 resp.EnsureSuccessStatusCode();
-                return await resp.Content.ReadAsByteArrayAsync(cts.Token);
+                return await Sources.ReadCappedAsync(resp.Content, count, url, cts.Token); // a ranged answer is never longer than asked
             }
             catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException)
             {

@@ -20,6 +20,13 @@ LOAD_BLOCK = 1.25   # a new test run is refused above this share
 MAX_TEST_RUNS = 3   # concurrent `dotnet test` runs started by agents
 
 
+def holder_label(h):
+    """Branch, else program name and a short argument hash (the lock never carries the command line)."""
+    if h.get("branch"):
+        return h["branch"]
+    return f"{h['prog']} #{str(h.get('args_sha', ''))[:6]}" if h.get("prog") else ""
+
+
 def procs():
     try:
         out = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, timeout=5).stdout
@@ -60,4 +67,4 @@ if __name__ == "__main__":
         print(llm_limits.line(llm_limits.summary()))
         for name, h in (lock_holders() or {}).items():
             print(f"lock {name}: held by pid {h.get('pid', '?')} since {time.strftime('%H:%M', time.localtime(h.get('since', 0)))}"
-                  f" {h.get('branch') or h.get('cmd') or ''}")
+                  f" {holder_label(h)}")

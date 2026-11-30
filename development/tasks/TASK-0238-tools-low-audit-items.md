@@ -35,3 +35,10 @@ created: 2026-11-30
 - [ ] reviewer; второе ревью
 
 ## Результат
+- [Факт] C5: `Sources.FetchAsync` сверяет sha256 до записи в кэш и пишет через `.part`; предел ответа 512 МиБ (`Sources.MaxDownloadBytes`, по объявленной длине и по потоку), в том числе для OHM.
+- [Факт] C6: `TerrainSources.DownloadAsync` обрывает загрузку сверх предела и удаляет `.part`; `RangeAsync` не читает больше запрошенного; `TiffImage.ReadBlock` отказывает при блоке больше 64 МиБ (`MaxBlockBytes`). `ensure_geo.py` только вызывает `fetch`, правок не потребовалось.
+- [Факт] C14: `provider.py` читает `resp.read(MAX_RESPONSE_BYTES + 1)` (8 МиБ), при превышении `ProviderError("response is larger than ...")`, без повтора.
+- [Факт] C17: `redis_kv.cmd_info`: в Redis уходят `prog`, `args_sha` (12 hex), `argc`; ключ `cmd` убран (читателей `cmd` в tools/ нет, кроме теста mcp_server на своих данных).
+- Тесты: `tests/Singularity.MapBuilder.Tests/DownloadLimitTests.cs` (6, заглушка HttpMessageHandler, без сети; в `TerrainTests.MakeTiff` стал internal), `tools/development/test_redis_kv_cmdinfo.py`, `test_oversized_answer_is_refused` в `tools/llm_worker/tests/test_provider_context.py`.
+- [Факт] Проверка: Python-тесты падают без правок (проверено через stash), C#-тесты зелёные (31 из 31 в DownloadLimitTests+TerrainTests); без правки они не собираются (нет нового API), поэтому «падение на старом коде» для C# проверено только так.
+- [Предп.] Тесты C# лежат в `tests/` (вне `tools/**`, но нужны по критерию приёмки).
