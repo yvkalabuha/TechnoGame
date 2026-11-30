@@ -1,9 +1,12 @@
 """Tests of py_security_check (TASK-0228): each pattern is caught, safe forms pass, exceptions need a reason."""
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import py_security_check as psc
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # also works as tools.development.test_py_security_check
+import py_security_check as psc  # noqa: E402
 
 
 def rules(src: str) -> list[str]:
@@ -42,6 +45,52 @@ class Patterns(unittest.TestCase):
     def test_verify_false(self):
         self.assertEqual(rules("requests.get(u, verify=False)"), ["verify-false"])
         self.assertEqual(rules("requests.get(u, verify=True)"), [])
+
+
+class Aliases(unittest.TestCase):
+    def test_import_as(self):
+        self.assertEqual(rules("import os as o\no.system('x')"), ["os-shell"])
+        self.assertEqual(rules("import subprocess as sp\nsp.run('x', shell=True)"), ["shell-true"])
+        self.assertEqual(rules("import pickle as pk\npk.loads(b)"), ["unsafe-deserialize"])
+
+    def test_from_import(self):
+        self.assertEqual(rules("from os import system\nsystem('x')"), ["os-shell"])
+        self.assertEqual(rules("from os import system as s\ns('x')"), ["os-shell"])
+        self.assertEqual(rules("from pickle import loads\nloads(b)"), ["unsafe-deserialize"])
+        self.assertEqual(rules("from yaml import load\nload(s)"), ["yaml-load"])
+        self.assertEqual(rules("from yaml import load, SafeLoader\nload(s, Loader=SafeLoader)"), [])
+        self.assertEqual(rules("from subprocess import run as r\nr('x', shell=True)"), ["shell-true"])
+
+    def test_always_shell_and_unsafe_yaml(self):
+        self.assertEqual(rules("import subprocess\nsubprocess.getoutput('x')\nsubprocess.getstatusoutput('y')"),
+                         ["shell-true", "shell-true"])
+        self.assertEqual(rules("import yaml\nyaml.unsafe_load(s)\nyaml.full_load(s)"), ["yaml-load", "yaml-load"])
+
+    def test_unimported_local_run_is_not_a_finding(self):
+        self.assertEqual(rules("def run(*a, **k): pass\nrun('x', shell=x)"), [])
+        self.assertEqual(rules("def system(x): pass\nsystem('x')"), [])
+
+
+class Root(unittest.TestCase):
+    SCRIPT = Path(psc.__file__)
+
+    def run_cli(self, root: Path, cwd: Path):
+        return subprocess.run([sys.executable, str(self.SCRIPT), "--root", str(root)], cwd=cwd,
+                              capture_output=True, text=True)
+
+    def test_root_is_scanned_not_the_script_folder(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as elsewhere:
+            (Path(d) / "tools").mkdir()
+            (Path(d) / "tools" / "bad.py").write_text("import os\nos.system('x')\n", encoding="utf-8")
+            r = self.run_cli(Path(d), Path(elsewhere))
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn("tools/bad.py:2", r.stdout)
+
+    def test_zero_files_is_an_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self.run_cli(Path(d), Path(d))
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn("no Python files", r.stdout)
 
 
 class Exceptions(unittest.TestCase):

@@ -71,12 +71,14 @@ jobs:
           SCAN="$RUNNER_TEMP/leak_scan.py"
           git show origin/main:.githooks/leak_scan.py > "$SCAN"
           python "$SCAN" range "$RANGE"
-      # Dangerous patterns in our own Python (shell=True, eval, pickle, yaml.load ...); the checker comes from main as well.
+      # Dangerous patterns in our own Python (shell=True, eval, pickle, yaml.load ...). The checker and its exceptions
+      # come from main (a branch must not whitelist its own findings) and scan the workspace via --root.
       - name: Python security patterns
         run: |
           git fetch --no-tags origin main
           git show origin/main:tools/development/py_security_check.py > "$RUNNER_TEMP/py_security_check.py"
-          python "$RUNNER_TEMP/py_security_check.py"
+          git show origin/main:tools/development/py_security_exceptions.txt > "$RUNNER_TEMP/py_security_exceptions.txt" 2>/dev/null || : > "$RUNNER_TEMP/py_security_exceptions.txt"
+          python "$RUNNER_TEMP/py_security_check.py" --root "$GITHUB_WORKSPACE"
       - name: Hook self-test
         run: python tools/development/test_hooks.py
       # Platform tools (errors catalogue, kb index, autopilot): database tests skip without PostgreSQL.
@@ -103,8 +105,23 @@ jobs:
       - name: Vulnerable packages
         shell: bash
         run: |
-          dotnet list Singularity.sln package --vulnerable --include-transitive 2>&1 | tee vuln.txt
-          if grep -qE "^\s+>" vuln.txt; then echo "::error::vulnerable NuGet packages found"; exit 1; fi
+          dotnet list Singularity.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/vuln.json"
+          python3 - "$RUNNER_TEMP/vuln.json" <<'PY'
+          import json, sys
+          try:
+              doc = json.load(open(sys.argv[1], encoding="utf-8"))
+              projects = doc["projects"]
+              assert isinstance(projects, list) and projects, "no projects in the report"
+          except Exception as ex:  # fail closed: an unreadable report proves nothing
+              sys.exit(f"::error::vulnerability report unreadable: {type(ex).__name__}: {ex}")
+          bad = [f"{p.get('path')}: {pk.get('id')} {pk.get('resolvedVersion') or pk.get('requestedVersion')}"
+                 for p in projects for fw in p.get("frameworks", [])
+                 for kind in ("topLevelPackages", "transitivePackages") for pk in fw.get(kind, [])]
+          if doc.get("problems") or bad:
+              print("\n".join(bad), doc.get("problems") or "")
+              sys.exit("::error::vulnerable NuGet packages found or report has problems")
+          print(f"vulnerable packages: none in {len(projects)} project(s)")
+          PY
       # Unit, architecture and determinism (L1/L2 hash) tests: a hash mismatch fails a test.
       - name: Test
         run: dotnet test Singularity.sln -c Release --no-build

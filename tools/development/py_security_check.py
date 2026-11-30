@@ -3,15 +3,18 @@
 
   python3 tools/development/py_security_check.py          scan tools/**, .githooks/**, .claude/hooks/**
   python3 tools/development/py_security_check.py PATH...  scan given files or directories
+  --root DIR   repository root (default: the checkout this script lives in); CI runs a copy of the script taken
+               from main, so it must be told where the checked tree is.
 
 AST only, no new dependencies. Flags: subprocess with shell=True, os.system/os.popen, eval/exec,
 pickle/marshal loads, yaml.load without a safe loader, tempfile.mktemp, verify=False.
 A reviewed exception is a line of EXCEPTIONS_FILE: "<relpath>:<line> <rule> -- <reason>"; every line needs
 a reason, and an exception that no longer matches a finding is itself an error (no stale allowances).
-Exit 0 when clean.
+Scanning zero files is an error. Exit 0 when clean.
 """
 from __future__ import annotations
 
+import argparse
 import ast
 import sys
 from pathlib import Path
@@ -19,7 +22,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DIRS = ("tools", ".githooks", ".claude/hooks")
 EXCEPTIONS_FILE = Path(__file__).with_name("py_security_exceptions.txt")
-SUBPROCESS_FUNCS = {"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"}
+SUBPROCESS_FUNCS = {"run", "Popen", "call", "check_call", "check_output"}
+# These two always use a shell.
+ALWAYS_SHELL = {"subprocess.getoutput", "subprocess.getstatusoutput"}
+UNSAFE_YAML = {"yaml.unsafe_load", "yaml.unsafe_load_all", "yaml.full_load", "yaml.full_load_all"}
 MIN_PY_FOR_ALL = (3, 12)
 SAFE_YAML = {"SafeLoader", "CSafeLoader", "BaseLoader"}
 SKIP_PARTS = {".venv", "node_modules", "__pycache__", ".cache", "bin", "obj"}
@@ -35,6 +41,30 @@ def _dotted(node: ast.AST) -> str:
         parts.append(node.id)
         return ".".join(reversed(parts))
     return ""
+
+
+def _aliases(tree: ast.AST) -> dict[str, str]:
+    """Local name -> dotted origin, from import statements anywhere in the module."""
+    m: dict[str, str] = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                if a.asname:
+                    m[a.asname] = a.name
+                else:
+                    top = a.name.split(".")[0]
+                    m[top] = top
+        elif isinstance(n, ast.ImportFrom) and n.module and n.level == 0:
+            for a in n.names:
+                m[a.asname or a.name] = f"{n.module}.{a.name}"
+    return m
+
+
+def _resolve(node: ast.AST, aliases: dict[str, str]) -> str:
+    """Dotted call name with the first component replaced by what it was imported as."""
+    name = _dotted(node)
+    head, dot, rest = name.partition(".")
+    return aliases.get(head, head) + dot + rest
 
 
 def _kw(call: ast.Call, name: str) -> ast.expr | None:
@@ -60,15 +90,19 @@ def scan_source(source: str, filename: str = "<string>") -> list[tuple[int, str,
             return []
         return [(ex.lineno or 0, "syntax", f"cannot parse: {ex.msg}")]
     found: list[tuple[int, str, str]] = []
+    aliases = _aliases(tree)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        name = _dotted(node.func)
+        name = _resolve(node.func, aliases)
         short = name.rsplit(".", 1)[-1]
         line = node.lineno
-        if (name.startswith("subprocess.") and short in SUBPROCESS_FUNCS) or name in SUBPROCESS_FUNCS:
-            if _is_true(_kw(node, "shell")):
-                found.append((line, "shell-true", f"{name}(shell=...) runs through a shell"))
+        if name.startswith("subprocess.") and short in SUBPROCESS_FUNCS and _is_true(_kw(node, "shell")):
+            found.append((line, "shell-true", f"{name}(shell=...) runs through a shell"))
+        if name in ALWAYS_SHELL:
+            found.append((line, "shell-true", f"{name} always runs through a shell"))
+        if name in UNSAFE_YAML:
+            found.append((line, "yaml-load", f"{name} builds arbitrary objects"))
         if name in ("os.system", "os.popen"):
             found.append((line, "os-shell", f"{name} runs through a shell"))
         if name in ("eval", "exec"):
@@ -78,7 +112,7 @@ def scan_source(source: str, filename: str = "<string>") -> list[tuple[int, str,
             found.append((line, "unsafe-deserialize", f"{name} executes data from the input"))
         if name in ("yaml.load", "yaml.load_all"):
             loader = _kw(node, "Loader") or (node.args[1] if len(node.args) > 1 else None)
-            if loader is None or _dotted(loader).rsplit(".", 1)[-1] not in SAFE_YAML:
+            if loader is None or _resolve(loader, aliases).rsplit(".", 1)[-1] not in SAFE_YAML:
                 found.append((line, "yaml-load", f"{name} without a safe loader"))
         if name == "tempfile.mktemp":
             found.append((line, "mktemp", "tempfile.mktemp is racy; use mkstemp or NamedTemporaryFile"))
@@ -118,10 +152,13 @@ def iter_files(targets: list[Path]) -> list[Path]:
 
 
 def check(targets: list[Path], exceptions: Path = EXCEPTIONS_FILE, base: Path = ROOT) -> list[str]:
-    """Problem lines for the targets; empty when clean."""
+    """Problem lines for the targets; empty when clean. Zero files found is a problem (a wrong root scans nothing)."""
     allowed, problems = load_exceptions(exceptions)
     used: set[tuple[str, int, str]] = set()
-    for f in iter_files(targets):
+    files = iter_files(targets)
+    if not files:
+        problems.append("no Python files found in " + ", ".join(str(t) for t in targets))
+    for f in files:
         try:
             rel = f.resolve().relative_to(base.resolve()).as_posix()
         except ValueError:
@@ -138,9 +175,15 @@ def check(targets: list[Path], exceptions: Path = EXCEPTIONS_FILE, base: Path = 
 
 
 def main(argv: list[str]) -> int:
-    targets = [Path(a) for a in argv] or [ROOT / d for d in DEFAULT_DIRS]
-    # A partial scan cannot tell a stale exception from an unscanned file.
-    problems = check(targets) if not argv else [p for p in check(targets) if "stale exception" not in p]
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("paths", nargs="*", help="files or directories (default: the standard directories under --root)")
+    ap.add_argument("--root", default=str(ROOT), help="repository root of the tree to check")
+    args = ap.parse_args(argv)
+    root = Path(args.root).resolve()
+    targets = [Path(a) for a in args.paths] or [root / d for d in DEFAULT_DIRS]
+    problems = check(targets, base=root)
+    if args.paths:  # a partial scan cannot tell a stale exception from an unscanned file
+        problems = [p for p in problems if "stale exception" not in p]
     for p in problems:
         print(p)
     print(f"py_security_check: {'FAILED' if problems else 'OK'} ({len(problems)} problem(s))")
