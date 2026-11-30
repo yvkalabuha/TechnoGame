@@ -86,7 +86,7 @@ public class EraPriceSurplusTests
         SliceSession s = SliceSession.Create(Pre1990CandidatesTests.DataWithoutCandidates(), new SliceRunConfig { Seed = 3 });
         for (long t = 0; t <= 529; t++)
             s.StepThroughMonth(t);
-        HashAssert.Equal(Before1990OnMain, ColumnProjection.Hash(s, n => !n.StartsWith("inst.surplus", StringComparison.Ordinal) && n != "know.stepBudget"), "old columns at month 529");
+        HashAssert.Equal(Before1990OnMain, ColumnProjection.Hash(s, n => !n.StartsWith("inst.surplus", StringComparison.Ordinal) && n != "know.stepBudget" && !n.StartsWith("goal.", StringComparison.Ordinal)), "old columns at month 529");
     }
 
     [Fact]

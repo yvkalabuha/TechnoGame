@@ -55,9 +55,10 @@ public class TwoWorldsOnOnePoolTests
     // Re-recorded once in TASK-0199 (#589): schema columns inst.surplus and inst.surplus_built (slot model, all zero before 1990, so the old columns are unchanged: EraPriceSurplusTests.TheWorldBefore1990...); the era price and the AI surplus rule act only from 1990.
     // Re-recorded once in the train of TASK-0193 + TASK-0199 + TASK-0205 (O-113, O-114): the 31 institute candidates of 1960-2016 add slots (the slots of an actor are in id order, so the 1945-era candidates move), change run.inst.data and the institute columns; explanation in TASK-0205.
     // Re-recorded again in the same train: second review of the train: new column know.stepBudget (the research money of the step; the surplus share is taken against it); a new record column, filled from 1945; it changes no other column before 1990.
+    // Re-recorded once on the tech map branch (TASK-0194, #565, O-119): new columns goal.since1-3, goal.prev, goal.change (the air power goal, slot model on); with these columns not registered the branch gives main's hashes (evidence in TASK-0194 "Результат"), so only the new columns change the hash; SchemaVersion stays 15 as in TASK-0199.
     private static readonly Dictionary<ulong, string> Pinned = new()
     {
-        [1] = "89257ac2d0c7247256053d245637ddd0d3ca4f15022896cbdd8e2ac6076db7de", [2] = "ea95647ead724c62f73807319d2ba4feeee43d9d438a99dd852b23208bd3cd5d", [3] = "fad6bfa27b8fc29d387702ffcf7c1586dfa609c7086c0543f5fe2f7b12a9a698", [4] = "681e67b945b1224f95707967552106da8800ac32c22a791341a52df3ff49ce43", [5] = "60620dcf50215cbbb9fcd061db573cfd93fbed9517f363638f3dc7f00c8f8875", [7] = "9787acc6f52521acfb119f3dc25ee88bef3e830c84304434dd98822fa3ab0274",
+        [1] = "fb1cab51120184cf947b71d2f746f6d1b79d078b222f72f069af28151409e39e", [2] = "7ba2d579aa50961370416fba30957a4f267e7ea77e9dff2cb863d1ba1d76fa13", [3] = "010e4419f10ea4b14896396546e0d4004f390813e238d466d00007ad5ace06d0", [4] = "67e81740dd228603192086f82a3691f8d5552374dfdc20965a9c0688d7aa0269", [5] = "d9d32c4eb815dfa5b50e03cef96ce5f6b76da15ccd0021b07f0506d1654ad2cb", [7] = "8333743a59d8f7b2b5c1bb83d3ab3c65c43a3298f9b656e72e20ea8a0ab976ff",
     };
 
     private static void AssertPinned(ulong seed, string[] actual, string what)
