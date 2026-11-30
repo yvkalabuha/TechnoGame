@@ -256,6 +256,35 @@ def facts_gate(root: Path, base: str, head: str, message: str) -> tuple[bool, st
     return r.returncode == 0, out
 
 
+def unmarked_earlier_findings(root: Path, task: str, head: str) -> list[tuple[str, list[int]]]:
+    """[(record file name, finding numbers)] of second-review records of earlier heads of this branch (ancestors of
+    `head`) whose findings carry no mark yet: the branch may have fixed them (TASK-0226). Read-only; never raises."""
+    runs = root / "tools" / "llm_worker" / "runs"
+    out = []
+    try:
+        for f in sorted(runs.glob(f"review-{task}-*.json")):
+            if f.name.endswith((".confirm.json", "-invalid.json")):
+                continue
+            try:
+                rec = json.loads(f.read_text(encoding="utf-8"))
+                old = rec["head"]
+                findings = rec["result"]["findings"]
+                if rec.get("kind") != "review" or old == head or not isinstance(findings, list):
+                    continue
+                if git("merge-base", "--is-ancestor", old, head, cwd=root, check=False).returncode != 0:
+                    continue
+                side = f.with_name(f.name + ".confirm.json")
+                marks = json.loads(side.read_text(encoding="utf-8")).get("confirmed", {}) if side.exists() else {}
+                open_n = [n for n in range(1, len(findings) + 1) if marks.get(str(n)) is None]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+            if open_n:
+                out.append((f.name, open_n))
+    except OSError:
+        pass
+    return out
+
+
 def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tuple[bool, str]:
     """(passed, line for the merge message). Runs the review when no record exists for this head."""
     runs = root / "tools" / "llm_worker" / "runs"
@@ -692,6 +721,11 @@ def run(info: dict | None = None) -> int:
             return 4
         print(f"land: {args.branch} landed on {args.target} as {sha[:7]}")
         print("land:", rollover_after_landing(root, args.message))
+        if risky and args.task:
+            for name, nums in unmarked_earlier_findings(root, args.task, head_sha):
+                ns = ", ".join(map(str, nums))
+                print(f"land: findings {ns} of {name} were fixed in the branch? mark them: python3 -m tools.llm_worker "
+                      f"review-confirm tools/llm_worker/runs/{name} --finding N --confirmed --commit {head_sha[:8]}")
         return 0
     finally:
         shutil.rmtree(verify_holder, ignore_errors=True)

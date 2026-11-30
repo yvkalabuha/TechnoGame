@@ -181,7 +181,7 @@ class RunTest(unittest.TestCase):
 
     def test_deepseek_failure_cause_is_in_the_review_record(self):  # TASK-0226
         _, _, rec = self.run_review("auto", make_provider=lambda: FakeProvider([RuntimeError("upstream 502 bad gateway")]),
-                                    codex_runner=lambda p, w: (json.dumps(GOOD), {}))
+                                    state_dir=self.tmp / "state", codex_runner=lambda p, w: (json.dumps(GOOD), {}))
         self.assertEqual(rec["provider"], "codex")
         fb = rec["fallbacks"][0]
         self.assertEqual((fb["from"], fb["reason"], fb["error_type"]), ("deepseek", "deepseek_failed", "RuntimeError"))
