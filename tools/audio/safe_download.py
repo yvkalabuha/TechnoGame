@@ -33,8 +33,14 @@ def check_url(url, upgrade_http=False):
     if scheme != "https":
         raise DownloadRefused("only https is allowed: %r" % url)
     host = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        raise DownloadRefused("bad port: %r" % url)
     if host not in ALLOWED_HOSTS or parts.username or parts.password:
         raise DownloadRefused("host is not on the allowed list: %r" % host)
+    if port not in (None, 443):
+        raise DownloadRefused("only port 443 is allowed: %r" % url)
     return urllib.parse.urlunsplit((scheme,) + tuple(parts)[1:])
 
 

@@ -50,6 +50,20 @@ class UrlChecks(unittest.TestCase):
         with self.assertRaises(sd.DownloadRefused):
             sd._CheckedRedirect().redirect_request(mock.Mock(), None, 302, "Found", {}, "file:///etc/hostname")
 
+    def test_redirect_to_foreign_https_host_refused(self):
+        with self.assertRaises(sd.DownloadRefused):
+            sd._CheckedRedirect().redirect_request(mock.Mock(), None, 302, "Found", {}, "https://evil.example/a.mp3")
+
+    def test_redirect_downgrade_to_http_refused(self):
+        with self.assertRaises(sd.DownloadRefused):
+            sd._CheckedRedirect().redirect_request(mock.Mock(), None, 302, "Found", {}, "http://cdn.freesound.org/a.mp3")
+
+    def test_non_default_port_refused(self):
+        for u in ("https://cdn.freesound.org:8443/a.mp3", "https://cdn.freesound.org:99999/a.mp3"):
+            with self.assertRaises(sd.DownloadRefused, msg=u):
+                sd.check_url(u)
+        sd.check_url("https://cdn.freesound.org:443/a.mp3")
+
     def test_listed_host_fetches(self):
         with serving(b"data"):
             self.assertEqual(blp.http("https://cdn.freesound.org/previews/1/1-hq.mp3", binary=True), b"data")
@@ -80,6 +94,22 @@ class ListeningPackPin(unittest.TestCase):
             with self.assertRaises(sd.HashMismatch):
                 self.fetch(work, b"changed", sd.sha256_bytes(b"original"))
             self.assertFalse(os.path.exists(os.path.join(work, "raw", "k.mp3")))
+
+    def test_unpinned_source_needs_repin(self):
+        for pin in (None, ""):
+            with tempfile.TemporaryDirectory() as work:
+                with self.assertRaises(sd.HashMismatch):
+                    self.fetch(work, b"x", pin)
+                self.assertFalse(os.path.exists(os.path.join(work, "raw", "k.mp3")))
+        with tempfile.TemporaryDirectory() as work:
+            self.assertEqual(self.fetch(work, b"x", None, repin=True)["k"]["sha256"], sd.sha256_bytes(b"x"))
+
+    def test_not_obtained_source_keeps_its_pin(self):
+        pinned = {"a": {"sha256": "aa", "page": "p"}, "b": {"sha256": "bb"}}
+        got = {"b": {f: "new" for f in ("page", "audio_url", "sha256", "title", "author", "licence", "licence_url", "grade")}}
+        out = blp.manifest_sources(got, [{"key": "a", "page": "p", "reason": "refused"}], pinned)
+        self.assertEqual(out["a"], {"sha256": "aa", "page": "p"})
+        self.assertEqual(out["b"]["sha256"], "new")
 
     def test_match_passes(self):
         with tempfile.TemporaryDirectory() as work:
