@@ -196,6 +196,7 @@ internal sealed class SliceWorld
                 _goalSince = new[] { Table.AddLong("goal.since1"), Table.AddLong("goal.since2"), Table.AddLong("goal.since3") };
                 _goalPrev = Table.AddLong("goal.prev");
                 _goalChange = Table.AddLong("goal.change");
+                _goalBest = Table.AddLong("goal.best");
             }
         }
         Commands = new CommandState(Table, ProductsLayout.SlotCount, ProductsLayout.Designs,
@@ -412,7 +413,10 @@ internal sealed class SliceWorld
 
     // The air power goal (#565): per actor, since which month (+1, 0 = not there) the ratio holds each line, the step before the last change and the month of that change (+1, 0 = none).
     private readonly LongColumn[]? _goalSince;
-    private readonly LongColumn? _goalPrev, _goalChange;
+    private readonly LongColumn? _goalPrev, _goalChange, _goalBest;
+    // Scratch buffers of RefreshGoal (per world, reused every month: no allocation on the step path).
+    private long[][]? _goalSinceBuf;
+    private long[]? _goalPrevBuf, _goalChangeBuf, _goalBestBuf;
 
     /// <summary>The since-values (month + 1, 0 = not at the step) of the actor for parity, superiority and dominance; zeros without the slot model.</summary>
     public void GoalSince(int actor, out long s1, out long s2, out long s3)
@@ -428,6 +432,9 @@ internal sealed class SliceWorld
     /// <summary>The step the actor stood at before its last change of step.</summary>
     public GoalStage GoalPrevious(int actor) => _goalPrev is null ? GoalStage.None : (GoalStage)_goalPrev.Current[actor];
 
+    /// <summary>The highest step the actor ever held for the full 60 months (only grows).</summary>
+    public long GoalBest(int actor) => _goalBest is null ? 0 : _goalBest.Current[actor];
+
     /// <summary>The month of the last change of step (−1 none).</summary>
     public long GoalChange(int actor) => _goalChange is null ? -1 : _goalChange.Current[actor] - 1;
 
@@ -437,12 +444,13 @@ internal sealed class SliceWorld
     /// </summary>
     internal void RefreshGoal(long month)
     {
-        if (_goalSince is null || _goalPrev is null || _goalChange is null)
+        if (_goalSince is null || _goalPrev is null || _goalChange is null || _goalBest is null)
             return;
         int n = Table.RowCount;
-        var since = new long[3][] { new long[n], new long[n], new long[n] };
-        var prev = new long[n];
-        var change = new long[n];
+        long[][] since = _goalSinceBuf ??= [new long[n], new long[n], new long[n]];
+        long[] prev = _goalPrevBuf ??= new long[n];
+        long[] change = _goalChangeBuf ??= new long[n];
+        long[] best = _goalBestBuf ??= new long[n];
         for (int a = 0; a < n; a++)
         {
             GoalSince(a, out long o1, out long o2, out long o3);
@@ -454,11 +462,13 @@ internal sealed class SliceWorld
             bool moved = now != old;
             prev[a] = moved ? (long)old : _goalPrev.Current[a];
             change[a] = moved ? month + 1 : _goalChange.Current[a];
+            best[a] = Math.Max(_goalBest.Current[a], (long)GoalMath.HeldFully(since[0][a], since[1][a], since[2][a], month));
         }
         for (int k = 0; k < 3; k++)
             _goalSince[k].Load(since[k]);
         _goalPrev.Load(prev);
         _goalChange.Load(change);
+        _goalBest.Load(best);
     }
 
     /// <summary>The best of the others by air power (lowest row on a tie); −1 when nobody else has any.</summary>

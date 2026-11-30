@@ -533,8 +533,8 @@ public class ViewTests(ViewWalk walk) : IClassFixture<ViewWalk>
         // Re-recorded once in TASK-0199 (#589): new institute columns inst.surplus and inst.surplus_built (zero before 1990; the old columns are unchanged, see EraPriceSurplusTests).
         // Re-recorded once in the train of TASK-0193 + TASK-0199 + TASK-0205 (O-113, O-114): 31 institute candidates (slots by id order, run.inst.data); the pre-1990 world is unchanged by value (Pre1990CandidatesTests).
         // Re-recorded again in the same train: second review of the train: new column know.stepBudget (the research money of the step; the surplus share is taken against it); a new record column, filled from 1945; it changes no other column before 1990.
-        // Re-recorded once on the tech map branch (TASK-0194, #565, O-119): new columns goal.since1-3, goal.prev, goal.change (the air power goal, slot model on); with these columns not registered the branch gives main's hashes (evidence in TASK-0194 "Результат"), so only the new columns change the hash; SchemaVersion stays 15 as in TASK-0199.
-        HashAssert.Equal("02b188952149fae957b87c40e8918168f62b43ccf47975df4a30c2b32091440b", a.LastHash);
+        // Re-recorded once on the tech map branch (TASK-0194, #565, O-119): new columns goal.since1-3, goal.prev, goal.change, goal.best (the air power goal, slot model on); with these columns not registered the branch gives main's hashes (evidence in TASK-0194 "Результат"), so only the new columns change the hash; SchemaVersion stays 15 as in TASK-0199.
+        HashAssert.Equal("1ff5db2d4a0e69023e1421f68f124f639912251303eee4d4de74ffb033cd844d", a.LastHash);
     }
 
     [Fact]

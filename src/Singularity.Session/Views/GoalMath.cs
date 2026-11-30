@@ -35,7 +35,11 @@ internal static class GoalMath
     /// <summary>Months the actor has been at (or above) the step at the month given; 0 when it is not there.</summary>
     public static int Held(long sincePlusOne, long month) => sincePlusOne > 0 ? (int)Math.Max(0, month - (sincePlusOne - 1)) : 0;
 
-    /// <summary>The highest step held for the full <see cref="HoldMonths"/>.</summary>
-    public static GoalStage Achieved(long s1, long s2, long s3, long month) =>
+    /// <summary>The highest step held for the full <see cref="HoldMonths"/> by now.</summary>
+    public static GoalStage HeldFully(long s1, long s2, long s3, long month) =>
         Held(s3, month) >= HoldMonths ? GoalStage.Dominance : Held(s2, month) >= HoldMonths ? GoalStage.Superiority : Held(s1, month) >= HoldMonths ? GoalStage.Parity : GoalStage.None;
+
+    /// <summary>The result of the game (O-109): the highest step ever held for the full time. It only grows: a later fall of the ratio does not take it back (<paramref name="best"/> is the stored value).</summary>
+    public static GoalStage Achieved(long best, long s1, long s2, long s3, long month) =>
+        (GoalStage)Math.Max(best, (long)HeldFully(s1, s2, s3, month));
 }

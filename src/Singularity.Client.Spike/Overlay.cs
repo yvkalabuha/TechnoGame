@@ -296,9 +296,12 @@ public sealed partial class Overlay : Control
         return true;
     }
 
+    List<LabelPlacement.Box> _placedBuf;   // reused by every label pass
+
     void UpdateLabels()
     {
-        var placed = new List<LabelPlacement.Box>();
+        var placed = _placedBuf ??= new List<LabelPlacement.Box>();
+        placed.Clear();
         if (_legPlaced) { var lr = LegendRect(LegendTextWidth()).Grow(4f); placed.Add(new(lr.Position.X, lr.Position.Y, lr.Size.X, lr.Size.Y)); }   // labels keep clear of the key
         VisibleLabels = 0;
         long t0 = (long)Time.GetTicksUsec();

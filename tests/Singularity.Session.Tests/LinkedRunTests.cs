@@ -45,8 +45,8 @@ public class LinkedRunTests
     // Re-recorded once in TASK-0199 (#589): new institute columns inst.surplus and inst.surplus_built (zero before 1990; the old columns are unchanged, see EraPriceSurplusTests).
     // Re-recorded once in the train of TASK-0193 + TASK-0199 + TASK-0205 (O-113, O-114): 31 institute candidates (slots by id order, run.inst.data); the pre-1990 world is unchanged by value (Pre1990CandidatesTests).
     // Re-recorded again in the same train: second review of the train: new column know.stepBudget (the research money of the step; the surplus share is taken against it); a new record column, filled from 1945; it changes no other column before 1990.
-    // Re-recorded once on the tech map branch (TASK-0194, #565, O-119): new columns goal.since1-3, goal.prev, goal.change (the air power goal, slot model on); with these columns not registered the branch gives main's hashes (evidence in TASK-0194 "Результат"), so only the new columns change the hash; SchemaVersion stays 15 as in TASK-0199.
-    private const string Golden60 = "819a038189007f9abb73e0826205f223679c7bd1401bdbb90e2316c9bc698c90";
+    // Re-recorded once on the tech map branch (TASK-0194, #565, O-119): new columns goal.since1-3, goal.prev, goal.change, goal.best (the air power goal, slot model on); with these columns not registered the branch gives main's hashes (evidence in TASK-0194 "Результат"), so only the new columns change the hash; SchemaVersion stays 15 as in TASK-0199.
+    private const string Golden60 = "b1ea686533c03c2e9bcdf7eb0a2f624969f4b7455460f3020e1d637ad6bbcd5a";
 
     private sealed class Run
     {

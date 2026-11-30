@@ -134,7 +134,7 @@ internal static class ViewBuilder
             change = -1;
             ratio = known ? low : Fx6.Zero;
         }
-        return new GoalView(ratio, stage, held, previous, change, GoalMath.Achieved(s1, s2, s3, month), rival, estimated, known, low, high, conf);
+        return new GoalView(ratio, stage, held, previous, change, GoalMath.Achieved(w.GoalBest(a), s1, s2, s3, month), rival, estimated, known, low, high, conf);
     }
 
     // The market as the actor sees it at the month of the next step: pure reads of the policy, built only when the market is on.

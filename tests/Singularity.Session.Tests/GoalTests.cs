@@ -24,13 +24,15 @@ public class GoalTests
 
     private sealed class Track
     {
-        public long S1, S2, S3;
+        public long S1, S2, S3, Best;
+        public GoalStage Achieved(long month) => GoalMath.Achieved(Best, S1, S2, S3, month);
         public void Month(long m, double ratio)
         {
             GoalStage now = GoalMath.StageOf(R(ratio), true);
             S1 = GoalMath.Advance(S1, 1, now, m);
             S2 = GoalMath.Advance(S2, 2, now, m);
             S3 = GoalMath.Advance(S3, 3, now, m);
+            Best = Math.Max(Best, (long)GoalMath.HeldFully(S1, S2, S3, m));   // as RefreshGoal does
         }
     }
 
@@ -39,13 +41,25 @@ public class GoalTests
     {
         var t = new Track();
         for (long m = 0; m < 59; m++) t.Month(m, 1.2);
-        Assert.Equal(GoalStage.None, GoalMath.Achieved(t.S1, t.S2, t.S3, 59));   // 59 months of hold is not yet five years
-        Assert.Equal(GoalStage.Parity, GoalMath.Achieved(t.S1, t.S2, t.S3, 60));
+        Assert.Equal(GoalStage.None, t.Achieved(59));   // 59 months of hold is not yet five years
+        Assert.Equal(GoalStage.Parity, t.Achieved(60));
         t.Month(59, 0.9);                                                         // a dip below the line clears the hold
         Assert.Equal(GoalStage.None, GoalMath.Standing(t.S1, t.S2, t.S3));
         t.Month(60, 1.2);
-        Assert.Equal(GoalStage.None, GoalMath.Achieved(t.S1, t.S2, t.S3, 61));
+        Assert.Equal(GoalStage.None, t.Achieved(61));
         Assert.Equal(1, GoalMath.Held(t.S1, 61));
+    }
+
+    [Fact]
+    public void TheResult_IsTheHighestStepEverHeldFiveYears_AFallAfterwardsDoesNotTakeItBack()
+    {
+        var t = new Track();
+        for (long m = 0; m <= 60; m++) t.Month(m, 1.2);   // parity held 60 months (the refresh of month 60)
+        Assert.Equal(GoalStage.Parity, t.Achieved(60));
+        for (long m = 61; m < 130; m++) t.Month(m, 0.8);   // the ratio falls below the line for good
+        Assert.Equal(GoalStage.None, GoalMath.Standing(t.S1, t.S2, t.S3));
+        Assert.Equal(GoalStage.Parity, t.Achieved(130));
+        Assert.Equal(GoalStage.None, GoalMath.Achieved(0, t.S1, t.S2, t.S3, 130));   // without the stored best the result would be lost
     }
 
     [Fact]
@@ -56,7 +70,7 @@ public class GoalTests
         for (long m = 30; m < 60; m++) t.Month(m, 1.2);   // dominance and superiority lost, parity kept
         Assert.Equal(GoalStage.Parity, GoalMath.Standing(t.S1, t.S2, t.S3));
         Assert.Equal(60, GoalMath.Held(t.S1, 60));
-        Assert.Equal(GoalStage.Parity, GoalMath.Achieved(t.S1, t.S2, t.S3, 60));
+        Assert.Equal(GoalStage.Parity, t.Achieved(60));
     }
 
     [Fact]
@@ -64,6 +78,7 @@ public class GoalTests
     {
         SliceSession s = SliceTestData.Create(new SliceRunConfig { Seed = 6, Threads = 1 });
         Assert.Contains(s.World.Table.Columns, c => c.Name == "goal.since1");
+        Assert.Contains(s.World.Table.Columns, c => c.Name == "goal.best");
         for (long t = 0; t < 36; t++)
         {
             s.StepThroughMonth(t);
