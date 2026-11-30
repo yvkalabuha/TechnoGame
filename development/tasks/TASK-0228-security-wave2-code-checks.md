@@ -2,7 +2,7 @@
 id: TASK-0228
 title: "Security wave 2b: code security checks in verify and CI (analyzers, vulnerable packages, Python patterns, CodeQL, pinned actions, Dependabot, leak scanner from main)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «делай вторую волну безопасности, нужно учитывать безопасность кода»; основа — docs/security/audit-2026-11-30.md §3"
+review_ref: "reviewer: APPROVE a0d4874b; deepseek changes_requested a0d4874b, #1 false (CodeQL build-mode none supports C#), #2 accepted-risk; landed 61d2c0a"
 created: 2026-11-30
 ---
 

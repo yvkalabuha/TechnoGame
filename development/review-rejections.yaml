@@ -254,3 +254,26 @@ rejections:
   ref: ''
   date: '2026-11-30'
   source: review-TASK-0227-b745d1dc-deepseek.json#1
+- id: deepseek|.github/workflows/codeql.yml|analysis build codeql compiled coverage csharp every fail job languages
+    like missing mode none performed required run supported will
+  provider: deepseek
+  area: .github/workflows/codeql.yml
+  summary: CodeQL build-mode none is not supported for compiled languages like csharp; the csharp analysis job will
+    fail every run, so no C# CodeQL analysis is performed (missing the required CodeQL coverage).
+  reason: CodeQL supports build-mode none for C# (GA since CodeQL 2.17/2024); first CI run will confirm
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0228-a0d4874b-deepseek.json#1
+- id: deepseek|.github/workflows/ci.yml|affects allowing bypass check commit events fetching git githooks issue
+    leak line main malicious origin patterns push pushed python retrieves same scan scanner secret security show
+    step using weaken
+  provider: deepseek
+  area: .github/workflows/ci.yml
+  summary: On push events to main, fetching origin/main and then using `git show origin/main:.githooks/leak_scan.py`
+    retrieves the scanner from the same pushed commit, allowing a malicious commit to weaken the secret scanner
+    and bypass the check. The same issue affects the Python security patterns step (line 7
+  reason: A push to main has already passed land.py (second review, local pre-push scanner from the main copy);
+    S3 targets branch and llm/* pushes
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0228-a0d4874b-deepseek.json#2
