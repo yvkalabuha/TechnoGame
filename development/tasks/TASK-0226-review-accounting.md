@@ -2,7 +2,7 @@
 id: TASK-0226
 title: "Review accounting: confirmed marks, rejection reason classes, run times, deepseek_failed cause in the review record"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: orchestrator       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "ворота TASK-0225 2026-11-30 (D2)"
+review_ref: "reviewer: APPROVE 39801750 (+second-review fixes 56fdaff9); deepseek accept 56fdaff9; landed c6e03f2"
 created: 2026-11-29
 ---
 
