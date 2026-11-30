@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -44,8 +45,8 @@ def uv() -> str | None:
 
 
 def make_sandbox(dotnet_path: str):
-    """bwrap sandbox for the C# test step (TASK-0224): no network, an empty $HOME, ~/.dotnet and the NuGet
-    packages read-only, the tree writable. Raises when bwrap is missing: the step never runs unsandboxed."""
+    """bwrap sandbox for the dotnet steps (TASK-0224, 0227): no network, an empty $HOME, ~/.dotnet and the host NuGet
+    packages read-only, the tree and the per-run package folder writable (see PackageSandbox). Raises when bwrap is missing: the step never runs unsandboxed."""
     # land.py points this at a copy exported from main: the merged tree must not supply its own sandbox
     src = os.environ.get("SINGULARITY_SANDBOX_ROOT") or str(ROOT)
     sys.path.insert(0, src)
@@ -56,9 +57,49 @@ def make_sandbox(dotnet_path: str):
     real = Path(dotnet_path).resolve().parent
     home = Path.home()
     inside = real.is_relative_to("/usr") or real.is_relative_to(home / ".dotnet")
-    sb = Sandbox(ROOT, extra_ro=[] if inside else [real])  # an SDK elsewhere must be visible, read-only
+    host_packages = home / ".nuget" / "packages"
+    fresh = package_folder()
+
+    class PackageSandbox(Sandbox):
+        """The host NuGet cache is a read-only fallback folder in every step, restore included. New packages go
+        into a per-run folder that is writable for restore only and deleted afterwards: package build/*.targets
+        run inside the build, so a shared writable cache would carry code from a branch to later host builds."""
+
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.env["NUGET_PACKAGES"] = str(fresh)
+            if host_packages.is_dir():
+                self.env["NUGET_FALLBACK_PACKAGES"] = str(host_packages)
+
+        def argv(self, cmd, network=False):
+            a = super().argv(cmd, network=False)  # host cache bound read-only, no network
+            if network:
+                a.remove("--unshare-net")
+            at = a.index("--chdir")
+            a[at:at] = ["--bind" if network else "--ro-bind", str(fresh), str(fresh)]
+            return a
+
+    sb = PackageSandbox(ROOT, extra_ro=[] if inside else [real])  # an SDK elsewhere must be visible, read-only
     sb.self_test()
     return sb
+
+
+_package_folder: Path | None = None
+
+
+def package_folder() -> Path:
+    """The per-run NuGet packages folder of the sandboxed steps (created on first use)."""
+    global _package_folder
+    if _package_folder is None:
+        _package_folder = Path(tempfile.mkdtemp(prefix="verify-nuget-"))
+    return _package_folder
+
+
+def discard_package_folder() -> None:
+    global _package_folder
+    if _package_folder is not None:
+        shutil.rmtree(_package_folder, ignore_errors=True)
+        _package_folder = None
 
 
 # Steps that run code of the tree (MSBuild targets of the project files, test and Lab binaries): TASK-0224 sandboxed
@@ -131,6 +172,13 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
 
 
 def main() -> int:
+    try:
+        return run()
+    finally:
+        discard_package_folder()
+
+
+def run() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--full", action="store_true", help="also lab/analysis and llm_worker tests")
     ap.add_argument("--map", action="store_true", help="also the map tooling job")

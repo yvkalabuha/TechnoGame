@@ -94,7 +94,7 @@ class SandboxFromMain(unittest.TestCase):
             pkg = Path(d) / "tools" / "llm_worker"
             pkg.mkdir(parents=True)
             (pkg / "__init__.py").write_text("")
-            (pkg / "sandbox.py").write_text("class Sandbox:\n    def __init__(self, workdir, extra_ro=()):\n        self.who = 'exported'\n    def self_test(self):\n        pass\n")
+            (pkg / "sandbox.py").write_text("class Sandbox:\n    def __init__(self, workdir, extra_ro=()):\n        self.who = 'exported'\n        self.env = {}\n    def self_test(self):\n        pass\n")
             saved = {k: v for k, v in sys.modules.items() if k == "tools" or k.startswith("tools.")}
             for k in saved:
                 del sys.modules[k]
@@ -151,6 +151,30 @@ class SandboxIsolation(unittest.TestCase):
         rc, _ = self.sb.run(["/bin/touch", str(pk / ".sandbox-probe")], timeout=30)
         self.assertNotEqual(rc, 0)
         self.assertFalse((pk / ".sandbox-probe").exists())
+
+    def test_host_cache_stays_read_only_during_restore(self) -> None:
+        # restore has network and runs the targets of the branch's packages: it must not write the shared cache
+        pk = Path.home() / ".nuget" / "packages"
+        if not pk.is_dir():
+            self.skipTest("no NuGet package folder")
+        fresh = verify.package_folder()
+        self.addCleanup(verify.discard_package_folder)
+        rc, out = self.sb.run(["/bin/touch", str(pk / ".sandbox-probe")], timeout=30, network=True)
+        self.assertNotEqual(rc, 0, out)
+        self.assertFalse((pk / ".sandbox-probe").exists())
+        rc, out = self.sb.run(["/bin/touch", str(fresh / "probe")], timeout=30, network=True)
+        self.assertEqual(rc, 0, out)  # new packages go to the per-run folder
+        rc, _ = self.sb.run(["/bin/touch", str(fresh / "probe2")], timeout=30)  # build, test, selftest: read-only
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(self.sb.env["NUGET_PACKAGES"], str(fresh))
+        self.assertEqual(self.sb.env["NUGET_FALLBACK_PACKAGES"], str(pk))
+
+    def test_the_package_folder_is_removed_after_main(self) -> None:
+        folder = verify.package_folder()
+        self.assertTrue(folder.is_dir())
+        with mock.patch.object(verify, "run", return_value=0):
+            verify.main()
+        self.assertFalse(folder.exists())
 
 
 LAB_DLL = verify.ROOT / "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll"

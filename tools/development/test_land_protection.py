@@ -262,6 +262,15 @@ class RunRefusalTest(unittest.TestCase):
         put(self.repo, "notes.txt", "outside the guarded paths\n")
         self.assertEqual(self.land(), 1)  # not refused: goes on to the (mocked) verify
 
+    def test_ignored_state_files_in_guarded_paths_do_not_stop_a_landing(self):
+        put(self.repo, ".gitignore", ".claude/.state/\n.claude/worktrees/\ntools/llm_worker/runs/\n")
+        git(self.repo, "add", ".gitignore")
+        git(self.repo, "commit", "-q", "-m", "ignore")
+        self.branch_with("docs/a.md")
+        put(self.repo, ".claude/.state/land_failures.jsonl", "{}\n")
+        put(self.repo, "tools/llm_worker/runs/review-TASK-1-x.json", "{}\n")
+        self.assertEqual(self.land(), 1)  # past the dirty check, down to the (mocked) failing verify
+
     def test_gates_read_the_base_commit_not_the_working_copy(self):
         self.commit_zone_files()
         self.branch_with(".claude/hooks/guard_zone.py")

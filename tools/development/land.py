@@ -35,6 +35,10 @@ tools/llm_worker/, development/tasks/): commit or discard them first (audit N2, 
 
 The gates (task file, zone checker, risk classes, facts check) are read from a clean checkout of the
 base commit, never from the working copy of main, so an uncommitted edit cannot change their decision.
+The exception is the second-review runner (python -m tools.llm_worker review): it runs from the main checkout,
+because it writes its records to tools/llm_worker/runs and takes its provider configuration and state from there;
+the llm_worker has no switch for another root. What it executes is covered by the exit-9 check of
+tools/llm_worker/ and tools/development/; ignored local files there are not.
 The commit message is used as given: put the attribution trailer into -m.
 """
 from __future__ import annotations
@@ -300,7 +304,9 @@ def unmarked_earlier_findings(root: Path, task: str, head: str) -> list[tuple[st
 
 
 def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tuple[bool, str]:
-    """(passed, line for the merge message). Runs the review when no record exists for this head."""
+    """(passed, line for the merge message). Runs the review when no record exists for this head. The runner is
+    started from `root` (the main checkout), not from the base worktree: the records and the provider state live
+    there and llm_worker cannot be pointed elsewhere. The exit-9 check keeps its code equal to what is committed."""
     runs = root / "tools" / "llm_worker" / "runs"
 
     def record():
