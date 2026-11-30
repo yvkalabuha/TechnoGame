@@ -19,9 +19,7 @@
 - TASK-0196 [IN_PROGRESS] Tech map stage 2 design: immersive volumetric map, free mouse travel, compact institute cards with emblems and icons (#582) (ui-art-director)
 - TASK-0222 [IN_PROGRESS] Security system analysis and design: threats, current guards, gaps, security agent role with skills, hooks and tests (systems-architect)
 - TASK-0225 [IN_PROGRESS] Model router by task kind and model strengths: capability profiles from measured review history (systems-architect)
-- TASK-0235 [IN_PROGRESS] Security debts: Python verify steps in the sandbox, platform tool tests in verify, land.py review tails (DEBT-0148, 0149, 0150, 0143 #3) (developer)
 - TASK-0236 [IN_PROGRESS] Security debt: guard_bash accepts quoted paths after cd and git -C (DEBT-0144) (general-purpose)
-- TASK-0237 [IN_PROGRESS] Security debt: agy sandbox reaches only its own keyring item through a method and path filtered D-Bus proxy (DEBT-0145) (developer)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
 <!-- registry:active:end -->

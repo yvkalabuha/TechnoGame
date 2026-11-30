@@ -2,7 +2,7 @@
 id: TASK-0235
 title: "Security debts: Python verify steps in the sandbox, platform tool tests in verify, land.py review tails (DEBT-0148, 0149, 0150, 0143 #3)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «продолжай с долгами безопасности»"
+review_ref: "reviewer: APPROVE 008899b1 (after round c77e1ff5); deepseek #1 rejected false (clean_env whitelist); landed 638650c"
 created: 2026-11-30
 ---
 

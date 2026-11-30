@@ -336,3 +336,14 @@ rejections:
   ref: ''
   date: '2026-11-30'
   source: review-TASK-0238-3dd7f876-deepseek.json#2
+- id: deepseek|tools/development/verify.py|0143 branch debt env execute fully ignored implemented inherited root
+    sandbox sandboxed sanitized singularity steps still
+  provider: deepseek
+  area: tools/development/verify.py
+  summary: 'DEBT-0143 #3 is not fully implemented: the sanitized `env` is ignored by the sandboxed branch of execute(),
+    so SINGULARITY_SANDBOX_ROOT is still inherited by sandboxed steps.'
+  reason: 'sandboxed steps get env from sandbox.clean_env (ENV_KEEP whitelist: PATH, HOME, USER, LOGNAME, LANG,
+    LC_ALL, TERM, DOTNET_ROOT) plus explicit keys; SINGULARITY_SANDBOX_ROOT is never passed'
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0235-008899b1-deepseek.json#1

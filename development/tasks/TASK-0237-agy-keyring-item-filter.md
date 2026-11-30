@@ -2,7 +2,7 @@
 id: TASK-0237
 title: "Security debt: agy sandbox reaches only its own keyring item through a method and path filtered D-Bus proxy (DEBT-0145)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «продолжай с долгами безопасности»; проба #638"
+review_ref: "reviewer: APPROVE 4659992a (+orchestrator fix 7e3df695); deepseek accept 7e3df695; landed 2bcb57f"
 created: 2026-11-30
 ---
 
