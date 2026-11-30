@@ -241,7 +241,7 @@
 | [TASK-0223](../development/tasks/TASK-0223-security-leak-guards.md) | DONE | Security wave 1a: gitleaks pre-push, deny rules, guard_shots fail-closed, no agent-granted client permits | MS-M0 |
 | [TASK-0224](../development/tasks/TASK-0224-security-landing.md) | DONE | Security wave 1b: land.py second review for protection paths, zone_check and verify.py from main, sandboxed dotnet test | MS-M0 |
 | [TASK-0225](../development/tasks/TASK-0225-router-model-strengths.md) | IN_PROGRESS | Model router by task kind and model strengths: capability profiles from measured review history | MS-M0 |
-| [TASK-0226](../development/tasks/TASK-0226-review-accounting.md) | APPROVED | Review accounting: confirmed marks, rejection reason classes, run times, deepseek_failed cause in the review record | MS-M0 |
+| [TASK-0226](../development/tasks/TASK-0226-review-accounting.md) | IN_PROGRESS | Review accounting: confirmed marks, rejection reason classes, run times, deepseek_failed cause in the review record | MS-M0 |
 
 ## Гипотезы
 
