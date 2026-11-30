@@ -21,6 +21,19 @@ public class DownloadLimitTests
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
         public override void Flush() { }
+        public bool Hang;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (Hang) await Task.Delay(Timeout.Infinite, ct);
+            return Read(buffer.Span);
+        }
+        public override int Read(Span<byte> buffer)
+        {
+            var tmp = new byte[buffer.Length];
+            int n = Read(tmp, 0, tmp.Length);
+            tmp.AsSpan(0, n).CopyTo(buffer);
+            return n;
+        }
         public override int Read(byte[] buffer, int offset, int count)
         {
             // Reaching the end means the caller read everything: the cap should have stopped it long before.
@@ -115,6 +128,21 @@ public class DownloadLimitTests
     {
         using var http = new HttpClient(new Stub(_ => Streamed(1_000_000)));
         await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.RangeAsync(http, "http://test.invalid/r.tif", 0, 1000));
+    }
+
+    [Theory]
+    [InlineData("ne")]
+    [InlineData("ohm")]
+    public async Task Fetch_cancels_a_body_that_never_arrives(string kind)
+    {
+        var cache = TempDir();
+        using var http = new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Endless(10) { Hang = true }) }));
+        var lk = new SourceLock { Sources = { new SourceEntry { Id = kind + ":hang", Kind = kind, Url = "http://test.invalid/x", Query = "q", Sha256 = "00" } } };
+        var run = Sources.FetchAsync(lk, cache, false, http, timeout: TimeSpan.FromMilliseconds(200));
+        var done = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(20)));
+        Assert.Same(run, done);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.Empty(Directory.GetFiles(cache));
     }
 
     [Fact]

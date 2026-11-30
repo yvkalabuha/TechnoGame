@@ -48,7 +48,7 @@ internal static class Sources
     public static bool IsTerrain(SourceEntry e) => e.Kind is "raster" or "cog-overview";
 
     /// <summary>Downloads missing entries into the cache. A hash mismatch is a loud error unless <paramref name="pin"/> is set (then the hash is printed). Terrain rasters are skipped (see TerrainSources).</summary>
-    public static async Task FetchAsync(SourceLock lk, string cache, bool pin, HttpClient? client = null, long maxBytes = MaxDownloadBytes)
+    public static async Task FetchAsync(SourceLock lk, string cache, bool pin, HttpClient? client = null, long maxBytes = MaxDownloadBytes, TimeSpan? timeout = null)
     {
         Directory.CreateDirectory(cache);
         using var owned = client == null ? new HttpClient { Timeout = TimeSpan.FromMinutes(10) } : null;
@@ -61,7 +61,9 @@ internal static class Sources
             if (File.Exists(path)) data = File.ReadAllBytes(path);
             else
             {
-                data = e.Kind == "ne" ? await GetCappedAsync(http, e.Url, maxBytes) : await FetchOhmAsync(http, e, maxBytes);
+                // HttpClient.Timeout does not cover a body read after ResponseHeadersRead, so the whole entry gets its own deadline.
+                using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromMinutes(10));
+                data = e.Kind == "ne" ? await GetCappedAsync(http, e.Url, maxBytes, cts.Token) : await FetchOhmAsync(http, e, maxBytes, cts.Token);
                 // The hash is checked before the cache is touched: a bad download never lands there (audit C5).
                 if (!pin && Sha(data) != e.Sha256) throw new InvalidDataException($"SHA-256 mismatch for {e.Id}: lock {e.Sha256}, got {Sha(data)}");
                 var tmp = path + ".part";
@@ -77,11 +79,11 @@ internal static class Sources
     /// <summary>Largest single download accepted (audit C5/C6); the biggest pinned source is far below it.</summary>
     public const long MaxDownloadBytes = 512L << 20;
 
-    private static async Task<byte[]> GetCappedAsync(HttpClient http, string url, long max)
+    private static async Task<byte[]> GetCappedAsync(HttpClient http, string url, long max, CancellationToken ct)
     {
-        using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
-        return await ReadCappedAsync(resp.Content, max, url);
+        return await ReadCappedAsync(resp.Content, max, url, ct);
     }
 
     /// <summary>Reads the body but stops with an error as soon as it passes <paramref name="max"/> bytes (the declared length is checked first).</summary>
@@ -101,13 +103,13 @@ internal static class Sources
     }
 
     /// <summary>OHM snapshot = raw text of the Overpass "elements" array. The pinned [date:] clause makes the query reproducible.</summary>
-    private static async Task<byte[]> FetchOhmAsync(HttpClient http, SourceEntry e, long max)
+    private static async Task<byte[]> FetchOhmAsync(HttpClient http, SourceEntry e, long max, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, e.Url) { Content = new FormUrlEncodedContent(new[] { new KeyValuePair<string, string>("data", e.Query!) }) };
         // Headers only: the body is read under the cap, never buffered whole first.
-        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
+        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await ReadCappedAsync(resp.Content, max, e.Id));
+        using var doc = JsonDocument.Parse(await ReadCappedAsync(resp.Content, max, e.Id, ct));
         return Encoding.UTF8.GetBytes(doc.RootElement.GetProperty("elements").GetRawText());
     }
 
