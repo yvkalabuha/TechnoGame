@@ -2,7 +2,7 @@
 id: TASK-0233
 title: "Fix red CI: leak guard test expects the scanner from the branch (TASK-0228 moved it to main)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: orchestrator         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "красный CI main 46460317916 — первая задача (CLAUDE.md); владелец «влей» 2026-11-30"
+review_ref: "orchestrator test fix; deepseek accept cc3bc9d1; landed e4f02b8"
 created: 2026-11-30
 ---
 
