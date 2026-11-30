@@ -23,8 +23,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 import wave
+
+import safe_download
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -210,11 +211,9 @@ def sha256(path):
 
 def http(url, binary=False):
     ua = "SingularityListeningPack/1.0 (personal game project; ffmpeg pack builder)" if "wikimedia.org" in url else "curl/8.0"
-    req = urllib.request.Request(url, headers={"User-Agent": ua})
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
-                data = r.read()
+            data = safe_download.fetch_bytes(url, {"User-Agent": ua})
             break
         except urllib.error.HTTPError as e:  # 429 is a rate limit, not a refusal: wait and retry politely
             if e.code != 429 or attempt == 2:
@@ -270,12 +269,25 @@ def parse_page(key, url, page):
             "licence_url": lic[1], "audio_url": m.group(0), "grade": "Freesound HQ preview (mp3)"}
 
 
-def fetch_all(work):
+def load_pins():
+    if not os.path.exists(MANIFEST):
+        return {}
+    with open(MANIFEST, encoding="utf-8") as f:
+        return json.load(f).get("sources", {})
+
+
+def manifest_sources(got, missing, pinned):
+    """Sources for the rewritten manifest. A source not obtained this run keeps its old entry, so its pin survives."""
+    out = {k: {f: v[f] for f in ("page", "audio_url", "sha256", "title", "author", "licence", "licence_url", "grade")} for k, v in got.items()}
+    for m in missing:
+        if m["key"] in pinned and m["key"] not in out:
+            out[m["key"]] = pinned[m["key"]]
+    return dict(sorted(out.items()))
+
+
+def fetch_all(work, repin=False):
     """Fetches every source; returns (sources dict key -> info with local path, not_obtained list)."""
-    pinned = {}
-    if os.path.exists(MANIFEST):
-        with open(MANIFEST, encoding="utf-8") as f:
-            pinned = json.load(f).get("sources", {})
+    pinned = load_pins()
     got, missing, wiki_limited = {}, [], False
     for key, url in SOURCES.items():
         try:
@@ -291,9 +303,16 @@ def fetch_all(work):
                 os.replace(raw + ".part", raw)
             info.update(page=url, sha256=sha256(raw), path=raw)
             old = pinned.get(key)
-            if old and old.get("sha256") != info["sha256"]:
-                print("WARNING: %s sha256 differs from the pinned manifest" % key, file=sys.stderr)
+            want = (old or {}).get("sha256")
+            if want != info["sha256"]:
+                if not repin:
+                    os.remove(raw)  # an unverified file is not kept as a cache entry
+                    raise safe_download.HashMismatch("%s: sha256 %s is %s (use --repin to pin it on purpose)" % (
+                        key, info["sha256"], "not pinned" if not want else "different from the pinned " + want))
+                print("repinned %s: sha256 %s" % (key, info["sha256"]), file=sys.stderr)
             got[key] = info
+        except safe_download.DownloadRefused:
+            raise  # a refused URL (scheme, host, port, redirect) stops the run; it is never "not obtained"
         except (urllib.error.URLError, ValueError, AttributeError) as e:
             wiki_limited = wiki_limited or ("wikimedia.org" in url and "429" in str(e))
             missing.append({"key": key, "page": url, "reason": str(e)})
@@ -539,10 +558,15 @@ def write_credits(srcs, used):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", default=os.path.join(tempfile.gettempdir(), "singularity_listening_pack"))
+    ap.add_argument("--repin", action="store_true", help="accept changed sha256 values and rewrite the manifest")
     args = ap.parse_args()
     work = args.work
     os.makedirs(os.path.join(work, "tmp"), exist_ok=True)
-    got, missing = fetch_all(work)
+    pins = load_pins()
+    try:
+        got, missing = fetch_all(work, args.repin)
+    except safe_download.HashMismatch as e:
+        sys.exit("ERROR: %s" % e)
     for key, info in got.items():
         info["key"] = key
         if not key.startswith("music_"):  # music is only cut by time, no onset analysis
@@ -579,7 +603,7 @@ def main():
     write_index(events_out, bed, music, got, missing)
     write_credits(got, used)
     man = {"access_date": ACCESS_DATE,
-           "sources": {k: {f: v[f] for f in ("page", "audio_url", "sha256", "title", "author", "licence", "licence_url", "grade")} for k, v in sorted(got.items())},
+           "sources": manifest_sources(got, missing, pins),
            "not_obtained": missing, "outputs": outputs + [{"file": b["file"], "lufs": round(b["lufs"], 1)} for b in bed] + [{"file": m["file"], "lufs": round(m["lufs"], 1)} for m in music]}
     with open(MANIFEST, "w", encoding="utf-8") as f:
         json.dump(man, f, ensure_ascii=False, indent=1, sort_keys=True)
