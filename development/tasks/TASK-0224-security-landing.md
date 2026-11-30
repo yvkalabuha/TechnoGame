@@ -2,7 +2,7 @@
 id: TASK-0224
 title: "Security wave 1b: land.py second review for protection paths, zone_check and verify.py from main, sandboxed dotnet test"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "DECISIONS_LOG #630, #632"
+review_ref: "reviewer: APPROVE 121dd632 (+second-review fixes 77597c89); deepseek accept 77597c89 (2 medium, 1 low; DEBT-0143); landed cb2e133"
 created: 2026-11-29
 ---
 
