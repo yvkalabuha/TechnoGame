@@ -35,9 +35,10 @@ FORBIDDEN = re.compile(r"[;&|<>`\n\r${*?\[@]")
 NICE = re.compile(r"^nice(\s+(-n\s*)?-?\d+)?\s+")
 # Allow-list mode: one leading "cd DIR &&" and "git -C DIR" are allowed when DIR is inside the project (main tree or
 # a worktree under .claude/worktrees), so that a reviewer can run git and tests in the branch under review (owner
-# 2026-11-29). DIR has no quotes or spaces; anything else after "&&" is checked like a plain command.
-CD = re.compile(r"^cd[ \t]+(\S+)[ \t]+&&[ \t]+(.+)$")
-GIT_C = re.compile(r"^git[ \t]+-C[ \t]+(\S+)[ \t]+")
+# 2026-11-29). DIR has no spaces; it may sit in one pair of single or double quotes (the REPL "$" quotes every value,
+# DEBT-0144), which are removed before the SAFE_DIR check; anything else after "&&" is checked like a plain command.
+CD = re.compile(r"^cd[ \t]+('[^']*'|\"[^\"]*\"|\S+)[ \t]+&&[ \t]+(.+)$")
+GIT_C = re.compile(r"^git[ \t]+-C[ \t]+('[^']*'|\"[^\"]*\"|\S+)[ \t]+")
 # A DIR the shell does not expand: plain path characters only (no $, {}, globs, quotes, operators); "~" only as "~" or
 # "~/..." (not ~user, ~+, ~-), and not "-" (cd - goes to $OLDPWD).
 SAFE_DIR = re.compile(r"^(~(/[A-Za-z0-9_./-]*)?|[A-Za-z0-9_./][A-Za-z0-9_./-]*)$")
@@ -390,10 +391,27 @@ def denied_arg(cmd: str) -> str | None:
     return None
 
 
-def inside_project(path: str) -> bool:
+def unquote_dir(word: str) -> str | None:
+    """The directory a DIR word names: the word itself, or the text inside one pair of single or double quotes
+    (DEBT-0144). None when the word is not exactly one quoted pair (a quote, backslash or another pair inside, a
+    word glued to the quotes) or when a quoted DIR starts with "~" (the shell does not expand ~ inside quotes)."""
+    if not word or word[0] not in "'\"":
+        return word
+    try:
+        parts = shlex.split(word)
+    except ValueError:
+        return None
+    inner = word[1:-1]
+    if (len(word) < 2 or word[-1] != word[0] or len(parts) != 1 or parts[0] != inner or re.search(r"['\"\\]", inner)
+            or inner.startswith("~")):
+        return None
+    return inner
+
+
+def inside_project(path: str | None) -> bool:
     """True when path (relative to the hook's working directory, ~ expanded) is a SAFE_DIR that resolves inside
     CLAUDE_PROJECT_DIR."""
-    if not SAFE_DIR.match(path):
+    if path is None or not SAFE_DIR.fullmatch(path):  # fullmatch: "$" alone also matches before a final newline
         return False
     root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     real = os.path.realpath(os.path.expanduser(path))
@@ -464,20 +482,22 @@ def main() -> None:
         os.chdir(real_cwd)
     m = CD.match(cmd)
     if m:
-        if not inside_project(m.group(1)):
+        d = unquote_dir(m.group(1))
+        if not inside_project(d):
             block(f"Blocked: {args.agent} may cd only into the project or its worktrees.")
         try:
-            os.chdir(os.path.realpath(os.path.expanduser(m.group(1))))  # relative paths after "cd DIR &&" are DIR-relative
+            os.chdir(os.path.realpath(os.path.expanduser(d)))  # relative paths after "cd DIR &&" are DIR-relative
         except OSError:
             pass  # no such directory: the shell's cd fails and "&&" stops the command
         cmd = m.group(2).strip()
     cmd = NICE.sub("", cmd, count=1)
     m = GIT_C.match(cmd)
     if m:
-        if not inside_project(m.group(1)):
+        d = unquote_dir(m.group(1))
+        if not inside_project(d):
             block(f"Blocked: {args.agent} may use git -C only inside the project or its worktrees.")
         try:
-            os.chdir(os.path.realpath(os.path.expanduser(m.group(1))))  # git resolves later paths from DIR
+            os.chdir(os.path.realpath(os.path.expanduser(d)))  # git resolves later paths from DIR
         except OSError:
             pass
         cmd = "git " + cmd[m.end():]
