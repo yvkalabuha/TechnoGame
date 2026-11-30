@@ -20,6 +20,8 @@
 - TASK-0222 [IN_PROGRESS] Security system analysis and design: threats, current guards, gaps, security agent role with skills, hooks and tests (systems-architect)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
+- TASK-0223 [APPROVED] Security wave 1a: gitleaks pre-push, deny rules, guard_shots fail-closed, no agent-granted client permits (developer)
+- TASK-0224 [APPROVED] Security wave 1b: land.py second review for protection paths, zone_check and verify.py from main, sandboxed dotnet test (developer)
 <!-- registry:active:end -->
 
 ## Блокеры
