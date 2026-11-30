@@ -240,6 +240,7 @@
 | [TASK-0222](../development/tasks/TASK-0222-security-system-design.md) | IN_PROGRESS | Security system analysis and design: threats, current guards, gaps, security agent role with skills, hooks and tests | MS-M0 |
 | [TASK-0223](../development/tasks/TASK-0223-security-leak-guards.md) | IN_PROGRESS | Security wave 1a: gitleaks pre-push, deny rules, guard_shots fail-closed, no agent-granted client permits | MS-M0 |
 | [TASK-0224](../development/tasks/TASK-0224-security-landing.md) | IN_PROGRESS | Security wave 1b: land.py second review for protection paths, zone_check and verify.py from main, sandboxed dotnet test | MS-M0 |
+| [TASK-0225](../development/tasks/TASK-0225-router-model-strengths.md) | IN_PROGRESS | Model router by task kind and model strengths: capability profiles from measured review history | MS-M0 |
 
 ## Гипотезы
 
