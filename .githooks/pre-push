@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuse a push whose new commits carry a secret (gitleaks, TASK-0223, owner #631). Fail closed: no gitleaks, no push.
+# Protection against mistakes, not a security boundary (see leak_scan.py). Enable: git config core.hooksPath .githooks
+exec python3 "$(dirname "$0")/leak_scan.py" pre-push "$1"

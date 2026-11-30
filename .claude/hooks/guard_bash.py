@@ -12,6 +12,11 @@ when prefixed with SINGULARITY_KB_TEST=1 (tests on a temporary database) or run 
 sets it. Not covered: a psql that passes switches databases from inside (\c, \connect in -c or a file); the hook is
 a rule for agents, not a security boundary.
   guard_bash.py --deny-db
+The same mode refuses a subagent's client_permit.py grant (TASK-0223, owner #630): only the main session grants a
+client permit, after the owner allows a shot batch. Refused: client_permit grant run as a script or module (also inside
+bash -c and nested quotes), client_permit.grant or permit_set named in the command text, and a ">" or tee write to
+the permit file. Also a rule against mistakes: a Python script file that writes the permit file or calls these
+functions itself is not seen here.
 """
 import argparse
 import os
@@ -280,10 +285,44 @@ def db_commands(raw: str, depth: int = 0, kb_env: bool = False) -> list[str]:
     return found
 
 
+PERMIT_WRITE = re.compile(r"client_permit\.grant\b|\bpermit_set\b|(>|\btee\b)[^;&|\n]*client-launch-ok")
+
+
+def permit_grant(raw: str) -> bool:
+    """True when a command line runs client_permit grant: a word naming client_permit (path or module) followed later in the
+    same simple command by the word "grant". Quoted command strings (bash -c, eval, $(...)) are read as words too;
+    an unreadable line falls back to a plain text search (fail closed). A Python call of client_permit.grant or
+    redis_kv.permit_set and a shell write (>, tee) to the permit file count too."""
+    if PERMIT_WRITE.search(raw):
+        return True
+    try:
+        lex = shlex.shlex(re.sub(r"\\\n", " ", raw).replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:
+        return bool(re.search(r"client_permit.*\bgrant\b", raw, re.S))
+    seen = False
+    for t in tokens:
+        if t in SEPS:
+            seen = False
+            continue
+        for w in re.split(r"[\s;&|()`$]+", t):  # words inside a quoted command string
+            w = re.sub(r"['\"\\]", "", w)  # nested quotes: bash -c "python3 'client_permit.py' 'grant'"
+            if re.fullmatch(r"(.*[/.])?client_permit(\.py)?", w):  # a path or a module (-m tools.development.x)
+                seen = True
+            elif seen and w == "grant":
+                return True
+    return False
+
+
 def deny_db(data: dict) -> None:
     if not data.get("agent_id"):
         return
     cmd = (data.get("tool_input") or {}).get("command") or ""
+    if permit_grant(cmd):
+        block("Blocked (owner #630): agents do not grant client permits. Finish code and tests, report the frames "
+              "you need; the Orchestrator asks the owner and grants the permit from the main session.")
     found = db_commands(cmd, kb_env=bool(os.environ.get("SINGULARITY_KB_TEST")))
     if not found:
         return
