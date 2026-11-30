@@ -16,12 +16,12 @@ import safe_download
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "Singularity.Client.Spike", "assets", "audio")
 BASE = "https://opengameart.org/sites/default/files/"
 # sha256 of each downloaded source (code audit C4). None = not pinned yet: the run is refused and prints the observed hash.
-# The originals are not in the repository (only the converted OGG files), so no value was invented: check the hash
-# against the licence page and set it here.
+# Pinned 2026-11-30 by the Orchestrator from a single https download (trust on first use; the originals are not in the
+# repository, only the converted OGG files). A changed upstream file fails the run instead of entering the client.
 PINS = {
-    "irradiated_skies.ogg": None,
-    "led_twlight.ogg": None,
-    "light_through_a_pale_window.mp3": None,
+    "irradiated_skies.ogg": "9bae6fb4282dbe226014273d39aa90295cce0896c21aaf6b4cd7e7474459857c",
+    "led_twlight.ogg": "7e89dcdec58d04747ef55f51a3a9e4d8981691ee862c45f57d76509515d99622",
+    "light_through_a_pale_window.mp3": "cd34b803c4063db6c9d045f7338dcd3bbb8e551e4e4d2bcafd88470d2dffc87e",
 }
 # (url file, output path, target LUFS, trim seconds or 0)
 ITEMS = [
