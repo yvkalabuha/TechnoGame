@@ -22,7 +22,6 @@
 - TASK-0227 [IN_PROGRESS] Security wave 2a: landing gates read from the base commit, dirty main refused, build and selftest in the sandbox (developer)
 - TASK-0228 [IN_PROGRESS] Security wave 2b: code security checks in verify and CI (analyzers, vulnerable packages, Python patterns, CodeQL, pinned actions, Dependabot, leak scanner from main) (developer)
 - TASK-0229 [IN_PROGRESS] Security wave 2c: code security audit of the game and tools (untrusted inputs, subprocess, deserialization, MCP server) (orchestrator)
-- TASK-0231 [IN_PROGRESS] Security wave 2e: audio downloads fail on hash mismatch, https on listed hosts only, pinned hashes in prepare_external (code audit C3, C4) (developer)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
 - TASK-0230 [APPROVED] Security wave 2d: second-review record integrity at landing and diff text aimed at the reviewer (code audit C18, C1) (developer)

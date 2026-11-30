@@ -2,7 +2,7 @@
 id: TASK-0231
 title: "Security wave 2e: audio downloads fail on hash mismatch, https on listed hosts only, pinned hashes in prepare_external (code audit C3, C4)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «делай вторую волну безопасности, нужно учитывать безопасность кода»; основа — docs/security/audit-2026-11-30.md §3"
+review_ref: "reviewer: APPROVE 07efc520 (+orchestrator fixes 9c8af861, 1609c979 for second-review findings); deepseek accept 1609c979; landed 673c3ed"
 created: 2026-11-30
 ---
 
@@ -42,3 +43,4 @@ created: 2026-11-30
 - Тесты: `tools/audio/test_downloads.py` (13 тестов, без сети, подмена `safe_download._open`): file:// и чужой хост отказ, http отказ, редирект наружу отказ, верный хеш проход, несовпадение отказ без записи, repin, хосты всего манифеста проходят проверку.
 - Проверка «падает на старом коде»: [Факт] старый `http()` вернул содержимое локального файла по `file://` (запущено вручную); остальные тесты на старом коде не запускались (нет модуля/параметра), отдельно не гонялись.
 - Звуковые файлы и эталоны не менялись. Не проверено: реальное скачивание (сети нет по условию), ffmpeg-ветки после проверки.
+Дополнение Orchestrator (посадка 673c3ed): хеши трёх источников prepare_external закреплены 9c8af861 по одному скачиванию https 2026-11-30 (доверие при первом скачивании); отказ в адресе останавливает сборку пакета прослушивания (1609c979, второе ревью DeepSeek #1). Запись выше «PINS = None» устарела.
