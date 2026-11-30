@@ -411,7 +411,7 @@ def unquote_dir(word: str) -> str | None:
 def inside_project(path: str | None) -> bool:
     """True when path (relative to the hook's working directory, ~ expanded) is a SAFE_DIR that resolves inside
     CLAUDE_PROJECT_DIR."""
-    if path is None or not SAFE_DIR.match(path):
+    if path is None or not SAFE_DIR.fullmatch(path):  # fullmatch: "$" alone also matches before a final newline
         return False
     root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     real = os.path.realpath(os.path.expanduser(path))

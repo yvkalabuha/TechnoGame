@@ -140,7 +140,7 @@ class GuardBashTest(unittest.TestCase):
                     f"cd '{wt}'; rm x", f"cd '{wt}'; rm x && git diff", f"cd '{wt};rm x' && git diff",
                     f"cd '{wt}'' && rm x' && git diff", f"cd '{wt}''x' && git diff", f"cd x'{wt}' && git diff",
                     f"cd \"{wt}$(id)\" && git diff", f"cd \"{wt}\\\" && git diff", f"cd '{wt}' && rm x",
-                    f"git -C '{wt}' status; rm x", f"git -C '{wt}' diff | sh", "cd '~' && git diff", "cd '~/x' && git diff",
+                    f"git -C '{wt}' status; rm x", f"git -C '{wt}' diff | sh", "cd '~' && git diff", "cd '~/x' && git diff", f"cd '{ROOT}\n' && git diff",
                     f"cd '{wt} ' && git diff", "cd '' && git diff", "cd '-' && git diff", f"cd \"{wt}' && git diff"]:
             self.assertEqual(self.call(cmd), 2, cmd)
 
