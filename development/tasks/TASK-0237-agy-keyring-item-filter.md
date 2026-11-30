@@ -37,3 +37,10 @@ DEBT-0145, проба 2026-11-30 (#638): песочница agy видит сл�
 - [ ] reviewer; второе ревью
 
 ## Результат
+Сделано (ветка worktree-agent-a4cc176f4565396db):
+- `sketch.py`: `--talk=org.freedesktop.secrets` заменён на `secrets_rules()`: `--see` и шесть `--call` (Properties.Get, Service.OpenSession, Service.Unlock на корне; Collection.SearchItems на коллекции login; Session.Close на session/*; Item.GetSecret только на пути элемента agy). Путь элемента ищет `find_agy_items()` через `busctl SearchItems` по атрибутам (service=gemini, username=antigravity), читаются только пути, не значения. Элемент не найден: правила GetSecret нет вовсе, agy просит вход (отказ закрытый, не широкий).
+- Проба 2026-11-30 (заголовки, значения не читались): agy models делает 10 вызовов: Hello, AddMatch/GetNameOwner (служебные), Properties.Get, Unlock, SearchItems(login), OpenSession, Unlock, Item.GetSecret(login/9), Session.Close. С узким фильтром agy models отработал (rc 0, список моделей), все вызовы получили ответы.
+- Отрицательная проба через прокси (gdbus, фиктивный аргумент сессии, значения не могли вернуться): GetSecret на чужие элементы login/7, login/1 и на несуществующий login/99999, а также Service.GetSecrets для чужого элемента: AccessDenied от прокси; на элементе agy вызов дошёл до службы (InvalidArgs из-за фиктивного аргумента); OpenSession разрешён. Тестовый элемент не создавался: secret-tool не установлен, вместо него чужие существующие пути с фиктивной сессией.
+- Тесты: test_agy_review (обновлён тест прокси, 2 новых: правила и поиск пути). Без правки sketch.py три теста падают (проверено через временный откат файла). test_agy_review, test_visual_agy, test_sketch: 134 OK.
+Файлы: tools/llm_worker/sketch.py, tools/llm_worker/tests/test_agy_review.py, это описание.
+Не проверено: состояние «хранилище заблокировано» (Prompt не разрешён: при блокировке agy потеряет вход, а не откроет окно); Unlock принимает объекты в теле, прокси его не видит (только разблокировка, не чтение); вызов agy с реальным запросом модели не делался (расход квоты); полный verify см. отчёт.

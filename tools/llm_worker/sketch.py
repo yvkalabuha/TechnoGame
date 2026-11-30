@@ -508,7 +508,7 @@ class Box:
     namespace can. Visible inside: system directories, the agy binary and ~/.gemini read-only (OAuth, MCP and
     settings files masked; log, presence, implicit and cache are throw-away tmpfs), a private brain and
     conversations folder, ~/.config/antigravity and the D-Bus socket of the secret service (agy keeps its login
-    there; probed 2026-11-24; only org.freedesktop.secrets when xdg-dbus-proxy filters it), the working folder. Nothing else of $HOME exists.
+    there; probed 2026-11-24; only agy's own secret-service calls when xdg-dbus-proxy filters it, see secrets_rules), the working folder. Nothing else of $HOME exists.
     The network stays shared (model API). brain/conversations are host folders shown in place of agy's own."""
     brain: Path
     conversations: Path
@@ -553,11 +553,47 @@ class Box:
         return a + ["--"] + list(cmd)
 
 
+SECRETS = "org.freedesktop.secrets"
+SECRETS_ROOT = "/org/freedesktop/secrets"
+SECRETS_COLLECTION = f"{SECRETS_ROOT}/collection/login"
+# Login item of agy (go-keyring: service "gemini", user "antigravity"); only attributes are matched, never the value.
+AGY_ITEM_ATTRS = ("service", "gemini", "username", "antigravity")
+
+
+def secrets_rules(item_paths):
+    """xdg-dbus-proxy args for the calls agy makes at login (probed 2026-11-30, #638) and nothing else: the secret
+    service and its login collection are reachable, the secret of one item path only (no item path: no GetSecret at all).
+    Unlock takes its objects in the body, which the proxy cannot see: it only ever unlocks, it never reads."""
+    calls = [("org.freedesktop.DBus.Properties.Get", SECRETS_ROOT),
+             ("org.freedesktop.Secret.Service.OpenSession", SECRETS_ROOT),
+             ("org.freedesktop.Secret.Service.Unlock", SECRETS_ROOT),
+             ("org.freedesktop.Secret.Collection.SearchItems", SECRETS_COLLECTION),
+             ("org.freedesktop.Secret.Session.Close", f"{SECRETS_ROOT}/session/*")]
+    calls += [("org.freedesktop.Secret.Item.GetSecret", p) for p in item_paths]
+    return ["--filter", f"--see={SECRETS}"] + [f"--call={SECRETS}={m}@{p}" for m, p in calls]
+
+
+def find_agy_items(host, run=subprocess.run, which=shutil.which):
+    """Object paths of agy's login item in the login collection, found by attributes (paths only, no secret is read)."""
+    busctl = which("busctl")
+    if not busctl:
+        return []
+    try:
+        r = run([busctl, f"--address=unix:path={host}", "--json=short", "call", SECRETS, SECRETS_COLLECTION,
+                 "org.freedesktop.Secret.Collection", "SearchItems", "a{ss}", "2", *AGY_ITEM_ATTRS],
+                capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+        data = json.loads(r.stdout)["data"][0] if r.returncode == 0 else []
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        return []
+    pre = SECRETS_COLLECTION + "/"
+    return [p for p in data if isinstance(p, str) and p.startswith(pre) and re.fullmatch(r"[A-Za-z0-9_]+", p[len(pre):])]
+
+
 @contextlib.contextmanager
-def dbus_filter(sock, which=shutil.which, host=None):
-    """Start xdg-dbus-proxy so that the Box sees a session bus that only talks to the secret service (agy's login).
-    Yields the proxy socket, or None when the host has no session bus at all. A host bus with no working proxy
-    refuses the run: the unfiltered bus is never shown to agy."""
+def dbus_filter(sock, which=shutil.which, host=None, find_items=None):
+    """Start xdg-dbus-proxy so that the Box sees a session bus that reaches only agy's login: the few secret-service
+    calls of secrets_rules, the secret of agy's own item (DEBT-0145). Yields the proxy socket, or None when the host
+    has no session bus at all. A host bus with no working proxy refuses the run: the unfiltered bus is never shown."""
     exe = which("xdg-dbus-proxy")
     host = host or f"/run/user/{os.getuid()}/bus"
     if not os.path.exists(host):
@@ -565,7 +601,7 @@ def dbus_filter(sock, which=shutil.which, host=None):
         return
     if not exe:
         raise SketchError("sandbox_unavailable", "xdg-dbus-proxy is not installed: the session bus is never shown unfiltered")
-    p = subprocess.Popen([exe, f"unix:path={host}", str(sock), "--filter", "--talk=org.freedesktop.secrets"],
+    p = subprocess.Popen([exe, f"unix:path={host}", str(sock), *secrets_rules((find_items or find_agy_items)(host))],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     try:
