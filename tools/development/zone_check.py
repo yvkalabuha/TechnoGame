@@ -24,8 +24,8 @@ sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
 from _common import matches  # noqa: E402  (same glob semantics as the hook)
 
 
-def zone_of(agent: str) -> tuple[list[str], list[str]]:
-    text = (ROOT / ".claude" / "agents" / f"{agent}.md").read_text(encoding="utf-8")
+def zone_of(agent: str, root: Path = ROOT) -> tuple[list[str], list[str]]:
+    text = (root / ".claude" / "agents" / f"{agent}.md").read_text(encoding="utf-8")
     m = re.search(r"guard_zone\.py\"?([^'\n]*)", text)
     if not m:
         sys.exit(f"{agent} has no guard_zone hook (read-only agent?)")
@@ -37,6 +37,15 @@ def zone_of(agent: str) -> tuple[list[str], list[str]]:
         elif flag == "--deny":
             deny.append(value)
     return allow, deny
+
+
+def outside_zone(agents: list[str], files: list[str], root: Path = ROOT, extra_allow: list[str] = ()) -> list[str]:
+    """Files not inside the union of the zones of `agents` and the `extra_allow` globs (a task's write_paths).
+    Zones are read under `root` (land.py passes main)."""
+    zones = [zone_of(a, root) for a in agents]
+    if extra_allow:
+        zones.append((list(extra_allow), []))
+    return [f for f in files if not any(matches(f, allow) and not matches(f, deny) for allow, deny in zones)]
 
 
 def changed_files(base: str) -> list[str]:
@@ -53,12 +62,8 @@ def main() -> int:
     ap.add_argument("--base", default="HEAD")
     ap.add_argument("--ignore", action="append", default=[])
     args = ap.parse_args()
-    zones = [zone_of(a) for a in args.agents]
-
-    def inside(f: str) -> bool:
-        return any(matches(f, allow) and not matches(f, deny) for allow, deny in zones)
-
-    outside = [f for f in changed_files(args.base) if f not in args.ignore and not inside(f)]
+    files = [f for f in changed_files(args.base) if f not in args.ignore]
+    outside = outside_zone(args.agents, files)
     name = "+".join(args.agents)
     if outside:
         print(f"{name}: {len(outside)} changed file(s) outside the write zone:")
