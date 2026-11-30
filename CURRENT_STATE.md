@@ -21,6 +21,8 @@
 - TASK-0225 [IN_PROGRESS] Model router by task kind and model strengths: capability profiles from measured review history (systems-architect)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0161 [REVIEW] Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) (developer)
+- TASK-0235 [APPROVED] Security debts: Python verify steps in the sandbox, platform tool tests in verify, land.py review tails (DEBT-0148, 0149, 0150, 0143 #3) (developer)
+- TASK-0236 [APPROVED] Security debt: guard_bash accepts quoted paths after cd and git -C (DEBT-0144) (general-purpose)
 <!-- registry:active:end -->
 
 ## Блокеры
