@@ -98,12 +98,18 @@ internal sealed class TiffImage
         if (Predictor == 2 && Bits == 32) throw new InvalidDataException("predictor 2 with 32-bit samples is not supported");
     }
 
+    /// <summary>Largest compressed or decoded block accepted from a network-sourced TIFF (audit C6).</summary>
+    public const long MaxBlockBytes = 64L << 20;
+
     /// <summary>Decoded samples of block <paramref name="index"/> (row-major, BlockW x block height), as ints.</summary>
     public int[] ReadBlock(int index)
     {
+        if (Counts[index] < 0 || Counts[index] > MaxBlockBytes) throw new InvalidDataException($"TIFF block {index} claims {Counts[index]} bytes (limit {MaxBlockBytes})");
         var comp = read(Offsets[index], (int)Counts[index]);
         int rows = Tiled ? BlockH : Math.Min(BlockH, Height - index * BlockH);
-        int bytes = BlockW * rows * (Bits / 8);
+        long expected = (long)BlockW * rows * (Bits / 8);
+        if (expected > MaxBlockBytes) throw new InvalidDataException($"TIFF block {index} decodes to {expected} bytes (limit {MaxBlockBytes})");
+        int bytes = (int)expected;
         byte[] raw = Compression switch
         {
             1 => comp,

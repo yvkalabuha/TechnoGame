@@ -1,0 +1,105 @@
+using System.Net;
+using Singularity.MapBuilder;
+
+namespace Singularity.MapBuilder.Tests;
+
+/// <summary>Size limits and verify-before-cache for map downloads (audit C5, C6). No network: a stub handler answers.</summary>
+public class DownloadLimitTests
+{
+    private sealed class Stub(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(answer(request));
+    }
+
+    /// <summary>A body with no declared length that streams <c>total</c> zero bytes.</summary>
+    private sealed class Endless(long total) : Stream
+    {
+        private long left = total;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int n = (int)Math.Min(count, left);
+            Array.Clear(buffer, offset, n);
+            left -= n;
+            return n;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private static HttpResponseMessage Streamed(long total) => new(HttpStatusCode.OK) { Content = new StreamContent(new Endless(total)) };
+
+    private static string TempDir()
+    {
+        var d = Path.Combine(Path.GetTempPath(), "dl-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(d);
+        return d;
+    }
+
+    private static SourceLock Lock(string sha) => new() { Sources = { new SourceEntry { Id = "ne:test", Kind = "ne", Url = "http://test.invalid/x", Sha256 = sha } } };
+
+    [Fact]
+    public async Task Fetch_refuses_a_declared_length_over_the_limit()
+    {
+        var cache = TempDir();
+        using var http = new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[100]) }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Sources.FetchAsync(Lock("00"), cache, false, http, maxBytes: 10));
+        Assert.Empty(Directory.GetFiles(cache));
+    }
+
+    [Fact]
+    public async Task Fetch_stops_a_body_without_length_at_the_limit()
+    {
+        var cache = TempDir();
+        using var http = new HttpClient(new Stub(_ => Streamed(1_000_000)));
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => Sources.FetchAsync(Lock("00"), cache, false, http, maxBytes: 1000));
+        Assert.Contains("over the limit", ex.Message);
+        Assert.Empty(Directory.GetFiles(cache));
+    }
+
+    [Fact]
+    public async Task Fetch_does_not_cache_a_download_with_a_wrong_hash()
+    {
+        var cache = TempDir();
+        using var http = new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[] { 1, 2, 3 }) }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Sources.FetchAsync(Lock("00"), cache, false, http));
+        Assert.Empty(Directory.GetFiles(cache));
+    }
+
+    [Fact]
+    public async Task Fetch_caches_a_download_with_the_right_hash()
+    {
+        var cache = TempDir();
+        var body = new byte[] { 1, 2, 3 };
+        using var http = new HttpClient(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) }));
+        var lk = Lock(Sources.Sha(body));
+        await Sources.FetchAsync(lk, cache, false, http);
+        Assert.Equal(body, File.ReadAllBytes(Sources.CachePath(cache, lk.Sources[0])));
+        Assert.Single(Directory.GetFiles(cache));
+    }
+
+    [Fact]
+    public async Task Terrain_download_stops_at_the_limit_and_leaves_no_file()
+    {
+        var dir = TempDir();
+        var path = Path.Combine(dir, "r.tif");
+        using var http = new HttpClient(new Stub(_ => Streamed(1_000_000)));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.DownloadAsync(http, "http://test.invalid/r.tif", path, maxBytes: 1000));
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [Fact]
+    public void Tiff_block_with_a_huge_claimed_size_is_refused_before_reading()
+    {
+        var file = TerrainTests.MakeTiff(8, 8, new int[64], 8, false, 8, false, false);
+        var img = TiffImage.Open((o, n) => file.AsSpan((int)o, n).ToArray());
+        img.Counts[0] = TiffImage.MaxBlockBytes + 1;
+        Assert.Throws<InvalidDataException>(() => img.ReadBlock(0));
+    }
+}

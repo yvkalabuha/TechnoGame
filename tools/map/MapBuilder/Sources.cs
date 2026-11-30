@@ -48,11 +48,12 @@ internal static class Sources
     public static bool IsTerrain(SourceEntry e) => e.Kind is "raster" or "cog-overview";
 
     /// <summary>Downloads missing entries into the cache. A hash mismatch is a loud error unless <paramref name="pin"/> is set (then the hash is printed). Terrain rasters are skipped (see TerrainSources).</summary>
-    public static async Task FetchAsync(SourceLock lk, string cache, bool pin)
+    public static async Task FetchAsync(SourceLock lk, string cache, bool pin, HttpClient? client = null, long maxBytes = MaxDownloadBytes)
     {
         Directory.CreateDirectory(cache);
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("singularity-map-builder/1 (offline data build)");
+        using var owned = client == null ? new HttpClient { Timeout = TimeSpan.FromMinutes(10) } : null;
+        var http = client ?? owned!;
+        if (client == null) http.DefaultRequestHeaders.UserAgent.ParseAdd("singularity-map-builder/1 (offline data build)");
         foreach (var e in lk.Sources.Where(e => !IsTerrain(e)))
         {
             var path = CachePath(cache, e);
@@ -60,8 +61,12 @@ internal static class Sources
             if (File.Exists(path)) data = File.ReadAllBytes(path);
             else
             {
-                data = e.Kind == "ne" ? await http.GetByteArrayAsync(e.Url) : await FetchOhmAsync(http, e);
-                File.WriteAllBytes(path, data);
+                data = e.Kind == "ne" ? await GetCappedAsync(http, e.Url, maxBytes) : await FetchOhmAsync(http, e, maxBytes);
+                // The hash is checked before the cache is touched: a bad download never lands there (audit C5).
+                if (!pin && Sha(data) != e.Sha256) throw new InvalidDataException($"SHA-256 mismatch for {e.Id}: lock {e.Sha256}, got {Sha(data)}");
+                var tmp = path + ".part";
+                File.WriteAllBytes(tmp, data);
+                File.Move(tmp, path, true);
             }
             var sha = Sha(data);
             if (pin) Console.WriteLine($"{e.Id}: {sha}");
@@ -69,13 +74,39 @@ internal static class Sources
         }
     }
 
+    /// <summary>Largest single download accepted (audit C5/C6); the biggest pinned source is far below it.</summary>
+    public const long MaxDownloadBytes = 512L << 20;
+
+    private static async Task<byte[]> GetCappedAsync(HttpClient http, string url, long max)
+    {
+        using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        resp.EnsureSuccessStatusCode();
+        return await ReadCappedAsync(resp.Content, max, url);
+    }
+
+    /// <summary>Reads the body but stops with an error as soon as it passes <paramref name="max"/> bytes (the declared length is checked first).</summary>
+    public static async Task<byte[]> ReadCappedAsync(HttpContent content, long max, string what, CancellationToken ct = default)
+    {
+        if (content.Headers.ContentLength is long len && len > max) throw new InvalidDataException($"{what}: response of {len} bytes is over the limit of {max}");
+        await using var s = await content.ReadAsStreamAsync(ct);
+        var ms = new MemoryStream();
+        var buf = new byte[81920];
+        int n;
+        while ((n = await s.ReadAsync(buf, ct)) > 0)
+        {
+            if (ms.Length + n > max) throw new InvalidDataException($"{what}: response is over the limit of {max} bytes");
+            ms.Write(buf, 0, n);
+        }
+        return ms.ToArray();
+    }
+
     /// <summary>OHM snapshot = raw text of the Overpass "elements" array. The pinned [date:] clause makes the query reproducible.</summary>
-    private static async Task<byte[]> FetchOhmAsync(HttpClient http, SourceEntry e)
+    private static async Task<byte[]> FetchOhmAsync(HttpClient http, SourceEntry e, long max)
     {
         using var content = new FormUrlEncodedContent(new[] { new KeyValuePair<string, string>("data", e.Query!) });
         using var resp = await http.PostAsync(e.Url, content);
         resp.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsByteArrayAsync());
+        using var doc = JsonDocument.Parse(await ReadCappedAsync(resp.Content, max, e.Id));
         return Encoding.UTF8.GetBytes(doc.RootElement.GetProperty("elements").GetRawText());
     }
 
