@@ -13,8 +13,10 @@ sets it. Not covered: a psql that passes switches databases from inside (\c, \co
 a rule for agents, not a security boundary.
   guard_bash.py --deny-db
 The same mode refuses a subagent's client_permit.py grant (TASK-0223, owner #630): only the main session grants a
-client permit, after the owner allows a shot batch. Also a rule against mistakes: a direct write of the permit file
-or a call of client_permit.grant/permit_set from Python is not seen here.
+client permit, after the owner allows a shot batch. Refused: client_permit grant run as a script or module (also inside
+bash -c and nested quotes), client_permit.grant or permit_set named in the command text, and a ">" or tee write to
+the permit file. Also a rule against mistakes: a Python script file that writes the permit file or calls these
+functions itself is not seen here.
 """
 import argparse
 import os
@@ -287,7 +289,7 @@ PERMIT_WRITE = re.compile(r"client_permit\.grant\b|\bpermit_set\b|(>|\btee\b)[^;
 
 
 def permit_grant(raw: str) -> bool:
-    """True when a command line runs client_permit.py grant: a word naming client_permit(.py) followed later in the
+    """True when a command line runs client_permit grant: a word naming client_permit (path or module) followed later in the
     same simple command by the word "grant". Quoted command strings (bash -c, eval, $(...)) are read as words too;
     an unreadable line falls back to a plain text search (fail closed). A Python call of client_permit.grant or
     redis_kv.permit_set and a shell write (>, tee) to the permit file count too."""
@@ -306,7 +308,8 @@ def permit_grant(raw: str) -> bool:
             seen = False
             continue
         for w in re.split(r"[\s;&|()`$]+", t):  # words inside a quoted command string
-            if re.fullmatch(r"(.*/)?client_permit(\.py)?", w):
+            w = re.sub(r"['\"\\]", "", w)  # nested quotes: bash -c "python3 'client_permit.py' 'grant'"
+            if re.fullmatch(r"(.*[/.])?client_permit(\.py)?", w):  # a path or a module (-m tools.development.x)
                 seen = True
             elif seen and w == "grant":
                 return True

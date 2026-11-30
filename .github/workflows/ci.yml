@@ -32,8 +32,17 @@ jobs:
           else
             python tools/development/registry.py check
           fi
-      # Secrets (TASK-0223, owner #631): pinned gitleaks over the commits this push or pull request adds, the same scan
-      # as the local pre-push hook. Only the new range: older history holds known false positives (generic-api-key).
+      # Secrets (TASK-0223, owner #631): pinned gitleaks, on PATH for the later steps too (test_leak_guards needs it).
+      - name: Install gitleaks
+        run: |
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      # The commits this push or pull request adds, the same scan as the local pre-push hook. Only the new range: older
+      # history holds known false positives (generic-api-key). Fail closed: a push to main whose previous tip is
+      # unknown, or an empty range on main, stops the job instead of scanning nothing.
       - name: Secret scan (gitleaks)
         if: github.event_name == 'push' || github.event_name == 'pull_request'
         env:
@@ -41,17 +50,22 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
-          export PATH="$RUNNER_TEMP:$PATH"
           if [ -n "$PR_BASE" ]; then
             RANGE="$PR_BASE..$HEAD_SHA"
           elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             RANGE="$BEFORE..$HEAD_SHA"
-          else
+          elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
             RANGE="origin/main..$HEAD_SHA"
+          else
+            echo "::error::secret scan: previous tip of main ($BEFORE) unknown; cannot build the pushed range"
+            exit 1
           fi
+          N=$(git rev-list --count $RANGE) || { echo "::error::secret scan: cannot read range $RANGE"; exit 1; }
+          if [ "$N" = 0 ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "::error::secret scan: range $RANGE on main holds no commits"
+            exit 1
+          fi
+          echo "secret scan: $N commit(s) in $RANGE"
           python .githooks/leak_scan.py range "$RANGE"
       - name: Hook self-test
         run: python tools/development/test_hooks.py

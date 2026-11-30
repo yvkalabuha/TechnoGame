@@ -19,6 +19,13 @@ sys.path.insert(0, str(GITHOOKS))
 import leak_scan  # noqa: E402
 
 GITLEAKS = leak_scan.find_gitleaks()
+IN_CI = os.environ.get("CI") == "true"
+
+
+def requires_gitleaks(obj):
+    """Skip without gitleaks locally; in CI gitleaks is installed by the workflow, so a missing one fails the test
+    (HookRepo asserts it) instead of skipping it silently."""
+    return obj if IN_CI else unittest.skipUnless(GITLEAKS, "gitleaks not installed")(obj)
 LAUNCHER = "./run-client" + ".sh"
 
 
@@ -32,6 +39,8 @@ class HookRepo:
     project tree), a bare remote and a home without git config."""
 
     def __init__(self, case: unittest.TestCase, with_gitleaks: bool = True):
+        if with_gitleaks and not GITLEAKS:
+            case.fail("gitleaks not found (CI installs it to GITHUB_PATH)")
         base = Path(tempfile.mkdtemp())
         case.addCleanup(shutil.rmtree, base, True)
         self.home = base / "home"
@@ -82,7 +91,7 @@ class HookRepo:
         return r.stdout.strip() or None
 
 
-@unittest.skipUnless(GITLEAKS, "gitleaks not installed")
+@requires_gitleaks
 class PreCommitLeakTest(unittest.TestCase):
     def test_commit_with_key_refused_clean_commit_passes(self):
         h = HookRepo(self)
@@ -111,6 +120,7 @@ class PreCommitLeakTest(unittest.TestCase):
         r = h.commit("src/x.txt", "code\n", where=wt)
         self.assertEqual(r.returncode, 0, r.stderr)
         r = h.commit("src/y.txt", f"key={fake_key()}\n", where=wt)
+        self.assertNotEqual(r.returncode, 0)
         self.assertIn("gitleaks found", r.stderr)
 
 
@@ -123,7 +133,7 @@ class PreCommitSizeAndFailClosedTest(unittest.TestCase):
         self.assertIn("above 5 MiB", r.stderr)
         self.assertEqual(h.head(), before)
 
-    @unittest.skipUnless(GITLEAKS, "gitleaks not installed")
+    @requires_gitleaks
     def test_file_of_4_mib_passes(self):
         h = HookRepo(self)
         r = h.commit("data/ok.bin", "x" * (4 * 1024 * 1024))
@@ -142,7 +152,7 @@ class PreCommitSizeAndFailClosedTest(unittest.TestCase):
         self.assertIsNone(h.remote_head())
 
 
-@unittest.skipUnless(GITLEAKS, "gitleaks not installed")
+@requires_gitleaks
 class PrePushLeakTest(unittest.TestCase):
     def test_push_scans_only_the_new_commits(self):
         h = HookRepo(self)
@@ -241,7 +251,11 @@ class GuardBashPermitTest(unittest.TestCase):
                     "python3 -c 'import client_" + "permit; client_" + "permit.grant(30)'",
                     "python3 -c 'import redis_kv; redis_kv.permit_" + "set(9e9)'",
                     "echo 9999999999 > ~/.cache/singularity/client-launch-ok",
-                    "echo 9999999999 | tee ~/.cache/singularity/client-launch-ok"):
+                    "echo 9999999999 | tee ~/.cache/singularity/client-launch-ok",
+                    "python3 -m tools.development.client_" + "permit grant 30",
+                    "cd tools/development && python3 -m client_" + "permit grant",
+                    f"bash -c \"python3 '{tool}' 'grant'\"",
+                    f"bash -c \"python3 \\\"{tool}\\\" grant\""):
             self.assertEqual(self.rc(cmd), 2, cmd)
 
     def test_other_uses_pass(self):
@@ -290,6 +304,10 @@ class CiSecretScanTest(unittest.TestCase):
         self.assertIn("gitleaks_8.30.1_linux_x64.tar.gz", ci)
         self.assertRegex(ci, r"[0-9a-f]{64}  .*gitleaks\.tgz\" \| sha256sum -c")
         self.assertIn(".githooks/leak_scan.py range", ci)
+        self.assertIn('>> "$GITHUB_PATH"', ci)  # the hook tests find gitleaks in CI
+        step = ci.split("name: Secret scan (gitleaks)", 1)[1].split("- name:", 1)[0]
+        self.assertIn('[ "$N" = 0 ]', step)  # an empty range on main fails instead of scanning nothing
+        self.assertIn("exit 1", step)
 
 
 if __name__ == "__main__":
