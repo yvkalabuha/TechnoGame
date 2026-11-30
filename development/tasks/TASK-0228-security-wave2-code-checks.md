@@ -1,0 +1,48 @@
+---
+id: TASK-0228
+title: "Security wave 2b: code security checks in verify and CI (analyzers, vulnerable packages, Python patterns, CodeQL, pinned actions, Dependabot, leak scanner from main)"
+tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
+status: APPROVED         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+level: light             # light | gate | gate+research
+milestone: MS-M0
+agent: developer         # ответственный агент
+category: tooling         # core | lab | client | data | tooling | docs | design (lab -> agent simulation-engineer)
+priority: high         # high | medium | low
+needs_owner: false       # true = ждёт решения владельца
+depends_on: []
+related: [TASK-0222, TASK-0223, TASK-0224]
+approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
+approved_at: 2026-11-30
+approval_ref: "владелец 2026-11-30: «делай вторую волну безопасности, нужно учитывать безопасность кода»; основа — docs/security/audit-2026-11-30.md §3"
+created: 2026-11-30
+---
+
+# TASK-0228 — Вторая волна безопасности (б): проверки безопасности кода в verify и CI
+
+## Цель
+Владелец 2026-11-30: «нужно учитывать безопасность кода». Автоматические проверки безопасности самого кода (C# и Python) и цепочки поставок, плюс находки аудита N3 и G12 (предложения S3, S8).
+
+## Описание
+- C#: включить правила безопасности анализаторов .NET (`AnalysisModeSecurity` или эквивалент в `src/Directory.Build.props`; сейчас `TreatWarningsAsErrors`). Реальные находки: исправить, если правка мала и не меняет поведение симуляции (эталоны не должны измениться); иначе подавить точечно с обоснованием и списком в «Результат».
+- C#: шаг CI `dotnet list package --vulnerable --include-transitive`, отказ при найденной уязвимости.
+- Python: `tools/development/py_security_check.py` (AST, без новых зависимостей) по `tools/**`, `.githooks/**`, `.claude/hooks/**`: `subprocess` с `shell=True`, `os.system`/`os.popen`, `eval`/`exec`, `pickle`/`marshal` загрузка, `yaml.load` без SafeLoader, `tempfile.mktemp`, `verify=False`. Список исключений в файле с причиной у каждой строки. Шаг в `verify.py` (быстрый) и в CI. Тесты на фикстурах.
+- CodeQL: `.github/workflows/codeql.yml` для `csharp` (build-mode none, если работает) и `python` (репозиторий публичный — бесплатно); по push в main, PR и раз в неделю.
+- S8: все `uses:` в workflow — по полному SHA с комментарием тега; `.github/dependabot.yml` для `github-actions`, `nuget`, `pip`/`uv` (раз в неделю, лимит открытых PR небольшой).
+- S3: в `ci.yml` `leak_scan.py` берётся из `origin/main` (по образцу шага классификатора риска для `llm/*`), а не из проверяемой ветки.
+- Не трогать: `.claude/**`, `tools/development/land.py` и `verify.py` кроме добавления шага py_security_check (TASK-0227 правит verify — добавить шаг минимальной правкой, конфликт решит слияние).
+
+## Критерии приёмки
+- [ ] Сборка Release с правилами безопасности зелёная; эталонные хеши не изменились.
+- [ ] `py_security_check.py`: тест ловит каждый шаблон; на текущем дереве чисто (с исключениями).
+- [ ] Новые тесты падают без проверки (проверено и записано).
+- [ ] YAML workflow корректен (`python3 -c "import yaml..."` или actionlint, если есть); SHA взяты через `gh api`, не выдуманы.
+- [ ] `python3 tools/development/verify.py` зелёный.
+
+## Связанные документы
+docs/security/audit-2026-11-30.md (N3, G12); docs/architecture/notes/security-system-2026-11-29.md (P7); DECISIONS_LOG #630, #631.
+
+## REVIEW
+- [ ] Code review (reviewer) — находки high закрыты
+- [ ] Второе ревью (защитные пути) и «влей» владельца (#630)
+
+## Результат
