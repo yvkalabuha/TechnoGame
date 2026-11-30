@@ -34,3 +34,7 @@ DEBT-0153: land.py zone_gate отказывает кодом 8 для agent: gen
 - [ ] reviewer; второе ревью; «влей» владельца (проверка вливаний)
 
 ## Результат
+- `land.py` zone_gate: если файла `.claude/agents/<agent>.md` нет (general-purpose, claude), зона = только write_paths задачи; без write_paths отказ (код 8). Агент с файлом работает как раньше. `zone_check.py` не менялся: `outside_zone([], files, root, write_paths)` уже даёт эту зону.
+- Тест `test_agent_without_file_uses_write_paths_only` в `tools/development/test_land_protection.py` (внутри write_paths — проход; вне — 8; без write_paths — 8).
+- Проверка: `unittest tools.development.test_land_protection` 45 тестов OK; без правки land.py новый тест падает (проверено, 1 failure).
+- Не проверено: реальное вливание TASK-0236 через land.py.

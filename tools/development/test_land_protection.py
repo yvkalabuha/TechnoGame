@@ -60,6 +60,17 @@ class ZoneGateTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn(".claude/hooks/guard_zone.py", msg)
 
+    def test_agent_without_file_uses_write_paths_only(self):
+        put(self.root, "development/tasks/TASK-0006-x.md",
+            "---\nid: TASK-0006\nagent: general-purpose\nwrite_paths: [tools/development/**]\n---\n")
+        put(self.root, "development/tasks/TASK-0007-x.md", "---\nid: TASK-0007\nagent: general-purpose\n---\n")
+        ok, msg = land.zone_gate(self.root, "TASK-0006", ["tools/development/a.py"])
+        self.assertTrue(ok, msg)
+        ok, msg = land.zone_gate(self.root, "TASK-0006", ["tools/development/a.py", "src/x.cs"])
+        self.assertFalse(ok)
+        self.assertIn("src/x.cs", msg)
+        self.assertFalse(land.zone_gate(self.root, "TASK-0007", ["tools/development/a.py"])[0])
+
     def test_unknown_task_and_unreadable_zone_refused(self):
         self.assertFalse(land.zone_gate(self.root, "TASK-0099", ["tools/a.py"])[0])
         self.assertFalse(land.zone_gate(self.root, "TASK-0003", ["tools/a.py"])[0])
