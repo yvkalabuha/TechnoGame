@@ -16,6 +16,7 @@ import hmac
 import json
 import os
 import stat
+import tempfile
 from pathlib import Path
 
 KEY_ENV = "SINGULARITY_SEAL_KEY_FILE"  # test override; the default lives under ~/.local/state
@@ -52,12 +53,20 @@ def load_key(create=False):
     except OSError as e:
         raise SealError(f"seal key unreadable: {type(e).__name__}") from None
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # Write the whole key to a temp file, then link it into place: a reader never sees a half-written key,
+    # and a parallel run that got there first wins.
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".seal-key-")
     try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:  # created by a parallel run
-        return _read_key(path)
-    with os.fdopen(fd, "wb") as f:
-        f.write(os.urandom(32))
+        with os.fdopen(fd, "wb") as f:
+            f.write(os.urandom(32))
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            pass
+    finally:
+        os.unlink(tmp)
     return _read_key(path)
 
 

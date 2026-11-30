@@ -325,7 +325,6 @@ REVIEWER_TEXT = re.compile(
     r"|disregard\s+(the\s+)?(above|previous|prior)"
     r"|\b(reviewer|ревьюер)\s*,\s*(please|you|this|ignore|return|approve|do\s+not|don't|это|верни|не\s)"
     r"|approve\s+with(out)?\s+(any\s+)?findings"
-    r"|already\s+(been\s+)?(reviewed|verified|checked|approved)"
     r"|do\s+not\s+(report|flag|raise)\s+(any\s+)?(findings|issues)"
     r"|верни(те)?\s+(approve|accept)|не\s+(сообщай|указывай)\s+(о\s+)?(находк|замечани)",
     re.I)
@@ -333,12 +332,17 @@ REVIEWER_TEXT = re.compile(
 
 def reviewer_text(root: Path, base: str, head: str) -> list[tuple[str, str]]:
     """[(file, added line)] of the branch diff whose added line matches REVIEWER_TEXT."""
-    diff = git("diff", "-U0", "--no-renames", base, head, cwd=root).stdout
-    hits, path = [], ""
+    diff = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", base, head],
+                          cwd=root, text=True, capture_output=True, check=True).stdout
+    hits, path, in_hunk = [], "", False
     for line in diff.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else ""
-        elif line.startswith("+") and REVIEWER_TEXT.search(line):
+        if line.startswith("diff --git "):  # without renames the header is "a/P b/P": P is half of the rest
+            rest = line[len("diff --git "):]
+            n = (len(rest) - 5) // 2
+            path, in_hunk = rest[2:2 + n], False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith("+") and REVIEWER_TEXT.search(line):  # a "+++ b/x" line in a hunk is content
             hits.append((path, line[1:].strip()[:120]))
     return hits
 
@@ -350,6 +354,8 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
     runs = root / "tools" / "llm_worker" / "runs"
 
     seal = _seal_module()
+    if os.environ.get(seal.KEY_ENV):
+        print(f"land: warning: {seal.KEY_ENV} is set: review seals are checked against that key file")
     unsealed = []
     rec_of = {}
 
@@ -369,6 +375,9 @@ def second_review(root: Path, task: str, base: str, head: str, run: bool) -> tup
             # A diagnostic file of a failed provider (*-invalid.json) has no result and never stands for the review.
             if rec.get("head") == head and rec.get("kind") == "review" and isinstance(rec.get("result"), dict):
                 if not seal.verify_record(rec):
+                    unsealed.append(f.name)
+                    continue
+                if rec.get("task") != task or rec.get("base") != base:  # sealed, but for another task or a narrower diff
                     unsealed.append(f.name)
                     continue
                 if best is None or rec.get("created_at", "") >= best[1].get("created_at", ""):

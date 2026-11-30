@@ -24,7 +24,7 @@ class _Base(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def put(self, name, sealed=True, **rec):
-        rec = {"kind": "review", "head": HEAD, **rec}
+        rec = {"kind": "review", "head": HEAD, "task": "TASK-0001", "base": "b" * 40, **rec}
         (self.runs / name).write_text(json.dumps(seal.sign_record(rec) if sealed else rec))
 
     def marks(self, name, confirmed):
@@ -177,6 +177,27 @@ class SealTest(_Base):
         other = seal.sign_record({**rec, "created_at": "2026-11-29T11:00:00+00:00"})
         (self.runs / self.NAME).write_text(json.dumps(other))
         self.assertFalse(land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)[0])
+
+    def test_record_sealed_for_a_narrower_base_is_refused(self):
+        self.good(base="c" * 40)  # a review of a smaller diff of the same head
+        ok, msg = land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)
+        self.assertFalse(ok)
+        self.assertIn("no sealed review record", msg)
+
+    def test_record_sealed_for_another_task_is_refused(self):
+        self.good(task="TASK-0002")
+        self.assertFalse(land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)[0])
+
+    def test_record_sealed_with_a_different_key_is_refused(self):
+        self.good()
+        self.key.write_bytes(b"k" * 32)  # another key, same owner and mode
+        os.chmod(self.key, 0o600)
+        self.assertFalse(land.second_review(self.root, "TASK-0001", "b" * 40, HEAD, run=False)[0])
+
+    def test_key_creation_leaves_a_whole_key_and_no_temp_file(self):
+        seal.load_key(create=True)
+        self.assertEqual(len(self.key.read_bytes()), 32)
+        self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".seal-key-")], [])
 
     def test_key_with_open_mode_is_not_used(self):
         self.good()
