@@ -2,7 +2,8 @@
 """PreToolUse hook for Edit|Write (all sessions and agents).
 
 Blocks:
-  1. writes to secret-like files (.env*, *.key, *secret*);
+  1. writes to secret-like files (.env*, *.key, *secret*, *.pem, .mcp.json,
+     auth.json, credentials*, *.pass);
   2. Write over an ADR whose status is ACCEPTED;
   3. Edit of an ACCEPTED ADR that touches anything except the
      'status:' / 'superseded_by:' frontmatter lines.
