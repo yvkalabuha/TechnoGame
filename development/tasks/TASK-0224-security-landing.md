@@ -39,3 +39,11 @@ created: 2026-11-29
 - [ ] Code review (reviewer) — находки high закрыты
 
 ## Результат
+Ветка worktree-agent-a15a3dddcdcbd802b. Сделано:
+- `land.py needs_second_review`: плюс `.claude/`, `.githooks/`, `.github/`, `CLAUDE.md` (`development/**` не включён).
+- `land.py zone_gate` (код возврата 8): файлы диффа проверяются по зоне агента из поля `agent:` файла задачи **на main**; `zone_check.outside_zone(agents, files, root)` и `.claude/agents/*.md` читаются тоже из main (ветка не расширит свою зону). Решение: ветки `orch/*`, задачи агента orchestrator и посадка без `--task` не проверяются (у Оркестратора нет зоны; защитные пути всё равно требуют второго ревью); неизвестная задача или нечитаемая зона — отказ.
+- `land.py verify_command`: `verify.py` берётся из main (`git show base:...`), запускается лаунчером с `__file__` дерева слияния; список шагов — из main. Флаг `--sandbox-test` передаётся, только если verify.py на main его знает (первая посадка этой ветки идёт со старым verify). Шаги, которые verify запускает из дерева (тесты hooks и т.д.), остаются из ветки.
+- `verify.py --sandbox-test`: шаг `test` идёт через `tools/llm_worker/sandbox.py` (bwrap, без сети, пустой $HOME, ~/.dotnet и ~/.nuget/packages только чтение, дерево записываемо); без bwrap шаг падает, обратного перехода на запуск без песочницы нет. Restore не нужен: шаг идёт после build с `--no-build`. Новые шаги verify: `land_guards`, `verify_unit`.
+- Замер `dotnet test` (то же дерево, после build, нагрузка 16–21 на 16 ядер): без песочницы 287.7 с, в песочнице 285.7 с — разницы нет.
+- Тесты: `tools/development/test_land_protection.py` (защитные пути, зона, verify из main, run() отказывает по `.claude/hooks` без ревью с кодом 6), `test_verify.py` (песочница только на шаге test, без bwrap — отказ; пробы изнутри: сеть недоступна, $HOME пуст кроме .dotnet/.nuget, кэш пакетов только чтение). Откат land.py/verify.py/zone_check.py на HEAD~1: 2 FAIL + 11 ERROR (проверено); со правкой 40 тестов OK (вместе с test_land_second_review, test_land_lock).
+- Не проверено: полный `verify.py` через настоящую посадку; `land.py` на живой ветке с `--task`; шаги `--full`/`--map` в песочнице не затрагивались; `.github/**` входит в зону developer — ловится только вторым ревью. TECH_DEBT/DECISIONS_LOG не менялись.
