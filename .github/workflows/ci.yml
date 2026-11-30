@@ -32,6 +32,27 @@ jobs:
           else
             python tools/development/registry.py check
           fi
+      # Secrets (TASK-0223, owner #631): pinned gitleaks over the commits this push or pull request adds, the same scan
+      # as the local pre-push hook. Only the new range: older history holds known false positives (generic-api-key).
+      - name: Secret scan (gitleaks)
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        env:
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          export PATH="$RUNNER_TEMP:$PATH"
+          if [ -n "$PR_BASE" ]; then
+            RANGE="$PR_BASE..$HEAD_SHA"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            RANGE="$BEFORE..$HEAD_SHA"
+          else
+            RANGE="origin/main..$HEAD_SHA"
+          fi
+          python .githooks/leak_scan.py range "$RANGE"
       - name: Hook self-test
         run: python tools/development/test_hooks.py
       # Platform tools (errors catalogue, kb index, autopilot): database tests skip without PostgreSQL.

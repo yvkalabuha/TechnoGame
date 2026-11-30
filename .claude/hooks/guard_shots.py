@@ -43,8 +43,8 @@ def file_permit_live() -> bool:
 
 
 def permit_live() -> bool:
-    """The file permit, narrowed by Redis when it answers (client_permit.live, #590). If that module cannot be
-    loaded, the file alone decides, as before."""
+    """The file permit, narrowed by Redis when it answers (client_permit.live, #590). Fail closed (TASK-0223): if
+    that module cannot be loaded or raises, there is no permit."""
     if not file_permit_live():
         return False
     try:
@@ -52,8 +52,9 @@ def permit_live() -> bool:
         import client_permit
         client_permit.PERMIT = PERMIT
         return client_permit.live()
-    except Exception:
-        return True
+    except Exception as e:
+        print(f"guard_shots: permit check failed ({type(e).__name__}): treated as no permit", file=sys.stderr)
+        return False
 
 
 def analyse(raw: str, cwd: str) -> tuple[list[tuple[str | None, bool, bool]], str | None]:

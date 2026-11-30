@@ -5,7 +5,24 @@
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(./**/*.pem)",
-      "Read(./**/*.key)"
+      "Read(./**/*.key)",
+      "Read(~/.config/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.codex/**)",
+      "Read(/.mcp.json)",
+      "Read(**/.mcp.json)",
+      "Bash(*--no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(git commit * -n)",
+      "Bash(git commit * -n *)",
+      "Bash(*core.hooksPath*)",
+      "Bash(*core.hookspath*)",
+      "Bash(git push*--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
+      "mcp__runpod-key",
+      "mcp__runpod-key__*"
     ]
   },
   "worktree": {
