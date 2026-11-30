@@ -99,7 +99,8 @@ internal static class ViewBuilder
             standing += node[k] >= 0 ? 1 : 0;
             free += node[k] == 0 ? 1 : 0;
         }
-        return new SlotScienceView(standing, free, w.Knowledge.Coverage(a), w.Knowledge.ReturnedToBudget(a), w.Mpi(a), w.AirPowerRatio(a), inst.SlotParameters.SpeedCap, w.Config.PlayerActor == a ? inst.FreeNoticeMonth(a) : -1, inst.ListLength - 1, Goal(w, a, month));
+        GoalView goal = Goal(w, a, month);   // under intelligence the exact ratio is not in the view (O-109): MpiRatio is zero then, read GoalView
+        return new SlotScienceView(standing, free, w.Knowledge.Coverage(a), w.Knowledge.ReturnedToBudget(a), w.Mpi(a), goal.Estimated ? Fx6.Zero : w.AirPowerRatio(a), inst.SlotParameters.SpeedCap, w.Config.PlayerActor == a ? inst.FreeNoticeMonth(a) : -1, inst.ListLength - 1, goal);
     }
 
     // The air power goal (#565) from the columns of the last refresh; with intelligence the player's rival is an estimate (a range widened like the node estimate), never the exact value.
@@ -116,9 +117,11 @@ internal static class ViewBuilder
             IntelEstimate e = w.Intel!.Estimate(a, rival);
             known = e.Visible;
             conf = e.Confidence;
-            Fx6 spread = IntelMath.Max(w.Intel.Parameters.RangeMin, Fx6.One - e.Confidence);
-            low = known ? ratio / (Fx6.One + spread) : Fx6.Zero;
-            high = known ? (spread >= Fx6.One ? Fx6.FromInt(100) : ratio / (Fx6.One - spread)) : Fx6.Zero;
+            // The rival's air power is read through the estimate of its known nodes [Low, High] (O-109): the ratio at the ends of that range, not a band around the exact ratio.
+            int exact = w.Knowledge.KnownCount(rival);
+            Fx6 cap = Fx6.FromInt(100);
+            low = known && e.High > 0 ? IntelMath.Min(cap, ratio * Fx6.FromInt(exact) / Fx6.FromInt(e.High)) : Fx6.Zero;
+            high = known ? (e.Low > 0 ? IntelMath.Min(cap, ratio * Fx6.FromInt(exact) / Fx6.FromInt(e.Low)) : cap) : Fx6.Zero;
         }
         GoalStage stage = GoalMath.Standing(s1, s2, s3);
         int held = GoalMath.Held(stage switch { GoalStage.Dominance => s3, GoalStage.Superiority => s2, _ => s1 }, month);

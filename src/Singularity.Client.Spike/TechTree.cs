@@ -503,7 +503,7 @@ public sealed partial class TechTree : Control
     void DrawPlanisphere()
     {
         _countRects.Clear(); _labelRects.Clear(); _plates.Clear(); _plateText.Clear();
-        CountCells();
+        CountCells(); PickSectors();
         var c = Centre; float u = Unit;
         DrawSectors(c, u);
         DrawDecades(c, u);
@@ -542,7 +542,8 @@ public sealed partial class TechTree : Control
         for (int k = 0; k + 1 < _path.Count; k++) { var ch = Channel(_path[k], _path[k + 1]); _cv.DrawPolyline(ch, Ui.Paper, 9f, true); _cv.DrawPolyline(ch, Ui.Command, 5f, true); }
         for (int k = 0; k + 1 < _path.Count; k++) { var ch = Channel(_path[k], _path[k + 1]); for (int j = 0; j + 1 < ch.Length; j++) _cv.DrawDashedLine(ch[j], ch[j + 1], Ui.Sheet, 1.8f, 5f, true); }
 
-        for (int i = 0; i < nodes.Count; i++) DrawNode(i);
+        for (int i = 0; i < nodes.Count; i++) if (Shown(i)) DrawNode(i);
+        DrawSectorSummaries();
         if (Step >= ZoomSteps.Effects) for (int i = 0; i < nodes.Count; i++) DrawYearAndChips(i);
         DrawLabels(c);
         if (Step >= ZoomSteps.EdgeLabels) DrawEdgeLabels();
@@ -776,7 +777,59 @@ public sealed partial class TechTree : Control
     float NR => CurLod switch { Lod.Overview => 8f, Lod.Nodes => 12.5f, _ => GlyphGeometry.IconsPlateMin + Math.Min(6f, (_zoom - PlanisphereMath.IconsFrom) * 2f) };
     static readonly float[] MarkR = BuildMarkR();
     static float[] BuildMarkR() { var r = new float[6]; for (int k = 0; k < 6; k++) r[k] = GlyphGeometry.LegendRadius(LegendData.Types[k].Code); return r; }
-    float MarkRadius(NodeType t) => CurLod == Lod.Icons ? NR : MarkR[(int)t] * (CurLod == Lod.Nodes ? 1.25f : CurLod == Lod.Overview ? 0.65f : 1f);   // overview: 10 du marks, so that the crowded centre keeps a gap
+    float MarkRadius(NodeType t) => CurLod == Lod.Icons ? NR : MarkR[(int)t] * (CurLod == Lod.Nodes ? 1.25f : 1f);   // A2: never below 16 du; a crowded sector shows a summary instead (NodeDensity)
+
+    // Per sector: marks or a summary of counts by state (NodeDensity). Recomputed only when the zoom or the unit changes (distances do not depend on the pan).
+    readonly SectorShow[] _show = new SectorShow[TreeYearLayout.MaxSectors];
+    readonly int[] _sumCount = new int[NodeDensity.SummaryStates], _sumSt = new int[NodeDensity.SummaryStates];
+    readonly Vector2[] _sumSum = new Vector2[TreeYearLayout.MaxSectors];
+    readonly int[] _sumN = new int[TreeYearLayout.MaxSectors];
+    float _showKey = -1f;
+    float MarkSide => CurLod == Lod.Icons ? NR * 2f : TreeClarity.MarkDu * (CurLod == Lod.Nodes ? 1.25f : 1f);
+    void PickSectors()
+    {
+        float key = Unit * 1000f + NR + (int)CurLod * 100000f;
+        if (key == _showKey) return;
+        _showKey = key;
+        NodeDensity.Pick(_rad, _ang, _sec, Unit, MarkSide, _show.AsSpan(0, _nSec));
+    }
+    // A node stays drawn in a summarised sector when it is the focus of the player (selected, goal, root, hover, route).
+    bool Shown(int i) => _show[_sec[i]] == SectorShow.Marks || _route[i] || i == _selected || i == _goal || i == _root || i == _hover;
+
+    // The summary of a crowded sector: one line per state with nodes, a mark of that state and the count, on a paper plate at the centre of the sector's nodes.
+    void DrawSectorSummaries()
+    {
+        var nodes = _host.Data.Nodes; int n = nodes.Count;
+        for (int w = 0; w < _nSec; w++) { _sumSum[w] = Vector2.Zero; _sumN[w] = 0; }
+        for (int w = 0; w < _nSec; w++)
+        {
+            if (_show[w] != SectorShow.Summary) continue;
+            Array.Clear(_sumCount);
+            for (int i = 0; i < n; i++)
+            {
+                if (_sec[i] != w) continue;
+                _sumCount[(int)TreeClarity.StateOf(_state[i] == St.Known, _state[i] == St.Frontier, _nv[i].Process is { Mastered: true })]++;
+                _sumSum[w] += PosOf(i); _sumN[w]++;
+            }
+            int lines = NodeDensity.SummaryLines(_sumCount, _sumSt);
+            if (lines == 0 || _sumN[w] == 0) continue;
+            float lh = TreeClarity.MarkDu + 4f, bw = 72f, bh = NodeDensity.SummaryHeight(lines, lh) + 8f;
+            var mid = _sumSum[w] / _sumN[w];
+            var rc = new Rect2(mid - new Vector2(bw * 0.5f, bh * 0.5f), new Vector2(bw, bh));
+            var da = Area; rc.Position = new Vector2(Math.Clamp(rc.Position.X, da.Position.X + 2, da.End.X - bw - 2), Math.Clamp(rc.Position.Y, da.Position.Y + 2, da.End.Y - bh - 2));
+            _cv.DrawRect(rc, Ui.Sheet); _cv.DrawRect(rc, Ui.DiscText[w % Ui.DiscText.Length], false, 1.5f);
+            for (int k = 0; k < lines; k++)
+            {
+                int s = _sumSt[k]; float y = rc.Position.Y + 4 + k * lh + lh * 0.5f;
+                var ms = (MarkState)s; var col = Ui.DiscText[w % Ui.DiscText.Length];
+                var mk = TreeClarity.Mark(ms);
+                var p = new Vector2(rc.Position.X + 4 + TreeClarity.MarkDu * 0.5f, y);
+                if (mk.Backing) _cv.DrawCircle(p, TreeClarity.BackingDu * 0.5f, Ui.Sheet);
+                Shape(NodeType.PRN, p, TreeClarity.MarkDu * 0.5f, mk.Filled ? col : Colors.Transparent, col, mk.Dashed, mk.StrokeDu);
+                Text(new Vector2(p.X + TreeClarity.MarkDu * 0.5f + 6, y + 5), _sumCount[s].ToString(System.Globalization.CultureInfo.InvariantCulture), 14, Ui.Ink, FontKind.Mono);
+            }
+        }
+    }
 
     // Counts per sector, filled once per draw into fields (no allocation); the sector summaries are the always-visible counts.
     readonly int[] _wTot = new int[TreeYearLayout.MaxSectors], _wKn = new int[TreeYearLayout.MaxSectors], _sumShown = { -1, -1, -1, -1, -1, -1, -1, -1 };
@@ -1003,10 +1056,11 @@ public sealed partial class TechTree : Control
         }
         // Pass 0: the goal, the selected node and the root are named first, so that every lower-priority label yields to their plates (spec 2.5; TASK-0136 review).
         int calloutNode = _selected >= 0 ? _selected : _goal;
-        foreach (int i in order) if (NamedNode(i)) Place(i, Names.Node(nodes.Id[i]), FontKind.Text, true, i == calloutNode);
+        foreach (int i in order) if (Shown(i) && NamedNode(i)) Place(i, Names.Node(nodes.Id[i]), FontKind.Text, true, i == calloutNode);
         // Names where there is room; a node without room stays a bare marker (no «№N» tags on the map, #482).
         foreach (int i in order)
         {
+            if (!Shown(i)) continue;
             if (NamedNode(i) && placed.ContainsKey(i)) continue;
             if (!(_route[i] || i == _selected || i == _goal || i == _root || i == _hover || (Step >= ZoomSteps.Names && (_state[i] != St.Unavailable || Step >= ZoomSteps.Icons)) || (CurLod == Lod.Nodes && _state[i] == St.Frontier))) continue;   // the «nodes» level names the frontier
             Place(i, Names.Node(nodes.Id[i]), FontKind.Text, NamedNode(i));
@@ -1458,7 +1512,7 @@ public sealed partial class TechTree : Control
         if (_mode == 1) { foreach (var (rect, row) in _rowRects) if (rect.HasPoint(pos)) return row; return -1; }
         if (!Area.HasPoint(pos)) return -1;
         int hit = -1; float best = Math.Max(radius, NR + 3);
-        for (int i = 0; i < _rad.Length; i++) { float d = PosOf(i).DistanceTo(pos); if (d < best) { best = d; hit = i; } }
+        for (int i = 0; i < _rad.Length; i++) { if (!Shown(i)) continue; float d = PosOf(i).DistanceTo(pos); if (d < best) { best = d; hit = i; } }
         return hit;
     }
 

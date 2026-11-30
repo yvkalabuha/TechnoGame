@@ -63,6 +63,29 @@ public class GoalTests
     }
 
     [Fact]
+    public void TheSession_KeepsTheBestStepInGoalBest_AfterTheRatioFalls()
+    {
+        SliceSession s = SliceTestData.Create(new SliceRunConfig { Seed = 6, Threads = 1 });
+        SliceWorld w = s.World;
+        var mpi = (LongColumn)w.Table.Columns.First(c => c.Name == "inst.mpi");
+        long[] values = new long[w.Table.RowCount];
+        void SetRatio(double r)
+        {
+            Array.Fill(values, Fx6.One.Raw);
+            values[0] = R(r).Raw;
+            mpi.Load(values);
+        }
+        SetRatio(1.2);
+        for (long m = 0; m <= 60; m++) w.RefreshGoal(m);
+        Assert.Equal((long)GoalStage.Parity, w.GoalBest(0));
+        SetRatio(0.8);
+        for (long m = 61; m < 130; m++) w.RefreshGoal(m);
+        w.GoalSince(0, out long s1, out long s2, out long s3);
+        Assert.Equal(GoalStage.None, GoalMath.Standing(s1, s2, s3));
+        Assert.Equal((long)GoalStage.Parity, w.GoalBest(0));   // the stored best survives the fall
+    }
+
+    [Fact]
     public void TheSteps_AreHeldIndependently_ADipToParityKeepsTheParityHold()
     {
         var t = new Track();
@@ -110,6 +133,8 @@ public class GoalTests
             Assert.Equal(-1, g.ChangeMonth);                // nor the date of a change
             Assert.Equal(g.Stage, g.Previous);
             Assert.True(g.Ratio == (g.RivalKnown ? g.RatioLow : Fx6.Zero));   // the ratio field carries the estimate's bound, not the exact value
+            Assert.Equal(Fx6.Zero, s.View.Actors[usa].Slots!.MpiRatio);       // the exact ratio is not in the player's view under intelligence
+            Assert.True(g.RatioLow <= g.RatioHigh);
         }
         Assert.True(estimatedMonths > 0, "the player has an intelligence estimate of the rival in some month");
     }
