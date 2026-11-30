@@ -2,7 +2,7 @@
 id: TASK-0227
 title: "Security wave 2a: landing gates read from the base commit, dirty main refused, build and selftest in the sandbox"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: [TASK-0222, TASK-0223, TASK-0224]
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30: «делай вторую волну безопасности, нужно учитывать безопасность кода»; основа — docs/security/audit-2026-11-30.md §3"
+review_ref: "reviewer: APPROVE b745d1dc; deepseek changes_requested b745d1dc, finding #1 deferred to DEBT-0148; landed a91f031"
 created: 2026-11-30
 ---
 

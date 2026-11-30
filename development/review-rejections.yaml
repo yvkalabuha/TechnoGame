@@ -240,3 +240,17 @@ rejections:
   ref: 'DECISIONS_LOG #633'
   date: '2026-11-30'
   source: review-TASK-0223-7d865411-agy-gemini.json#1
+- id: deepseek|tools/development/verify.py|all branch bwrap changes code development directly does during errors
+    execute executes geo goal guards hooks host inside invoked land landing machine map merged must only other outside
+    owner registry run sandbox sandboxed steps structure subprocess task test therefore tools tree unit verify via
+    violating
+  provider: deepseek
+  area: tools/development/verify.py
+  summary: When verify.py is invoked with --sandbox-test (as land.py does), only SANDBOXED_STEPS are run inside
+    bwrap; all other steps in `steps()` (geo, registry, hooks, errors, kb_db, land_guards, verify_unit, kb_structure,
+    and with --map the map steps) execute the merged tree's code directly on the host via
+  reason: Python verify steps outside the sandbox are outside TASK-0227 scope (S2 = build and selftest); recorded
+    as DEBT-0148
+  ref: ''
+  date: '2026-11-30'
+  source: review-TASK-0227-b745d1dc-deepseek.json#1
