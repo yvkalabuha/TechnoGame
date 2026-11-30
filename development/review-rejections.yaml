@@ -229,3 +229,14 @@ rejections:
   ref: DEBT-0142
   date: '2026-11-29'
   source: review-TASK-0220-718bfd3d-codex.json#2
+- id: agy-gemini|.claude/settings.json|0223 added being check claude deny despite does explicitly json key mcp missing
+    reported required rules runpod settings settingsdenytest task them under факт
+  provider: agy-gemini
+  area: .claude/settings.json
+  summary: Required `mcp__runpod-key` / `mcp__runpod-key__*` deny rules are missing from `.claude/settings.json`
+    despite being explicitly required by TASK-0223 and reported as added under `[Факт]`, and `SettingsDenyTest`
+    does not check for them.
+  reason: 'owner decision #633: the Runpod MCP deny was removed on purpose'
+  ref: 'DECISIONS_LOG #633'
+  date: '2026-11-30'
+  source: review-TASK-0223-7d865411-agy-gemini.json#1

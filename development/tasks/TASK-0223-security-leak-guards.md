@@ -2,7 +2,7 @@
 id: TASK-0223
 title: "Security wave 1a: gitleaks pre-push, deny rules, guard_shots fail-closed, no agent-granted client permits"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
@@ -14,6 +14,7 @@ related: []
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-29
 approval_ref: "DECISIONS_LOG #631, #630"
+review_ref: "reviewer: APPROVE 15764b61 (+fixes); agy-gemini accept ce302746 (1 medium test-skip, 1 low doc); landed cc6f227"
 created: 2026-11-29
 ---
 
@@ -24,7 +25,7 @@ created: 2026-11-29
 
 ## Описание
 - `.githooks/pre-push`: gitleaks (`/home/user/.local/bin/gitleaks` 8.30.1) по диапазону отправляемых коммитов; отказ с понятным текстом; без gitleaks — отказ (fail closed). Образец: /var/www/devLLMex/tools/git/pre-push. `.githooks/pre-commit`: gitleaks по индексу и предел размера файла 5 МБ.
-- `.claude/settings.json` `permissions.deny`: чтение `~/.config/**`, `~/.ssh/**`, `~/.codex/**`, `.mcp.json`; Bash `*--no-verify*`, `git commit -n*`, `*core.hooksPath*` (оба регистра), `git push --force*`/`-f`; `mcp__runpod-key__*`. Пометка в комментарии рядом (или в документе): защита от ошибок, не граница.
+- `.claude/settings.json` `permissions.deny`: чтение `~/.config/**`, `~/.ssh/**`, `~/.codex/**`, `.mcp.json`; Bash `*--no-verify*`, `git commit -n*`, `*core.hooksPath*` (оба регистра), `git push --force*`/`-f`;. Пометка в комментарии рядом (или в документе): защита от ошибок, не граница. (запрет Runpod убран по решению владельца #633)
 - `.claude/hooks/guard_shots.py:55-56`: при исключении разрешение не действует (fail closed).
 - `client_permit.py grant` из субагента — отказ (хук guard_bash по agent_id во входе хука, или проверка в самом grant); выдаёт только основная сессия по ответу владельца.
 - CI: шаг gitleaks в .github/workflows (дополнительно к защите GitHub, уже включённой 2026-11-30).
@@ -43,7 +44,7 @@ created: 2026-11-29
 [Факт] Все пункты сделаны на ветке developer; тесты — `tools/development/test_leak_guards.py` (16 тестов).
 - **gitleaks в хуках.** Новый `.githooks/leak_scan.py` (режимы `staged`, `pre-push REMOTE`, `range`), как `tools/llm_worker/gitleaks.py`: явный конфиг по умолчанию, `gitleaks:allow` и `.gitleaksignore` не действуют, секрет в выводе скрыт (правило, файл, строка, коммит). Без gitleaks или при его сбое — отказ. `.githooks/pre-commit`: сначала предел 5 МиБ на файл в индексе и gitleaks по индексу, потом прежние проверки. Новый `.githooks/pre-push`: сканирует только коммиты, которые добавляет отправка (`remote..local`; для новой ветки `local --not --remotes=REMOTE`); удаление ветки не сканируется. Полную историю не сканируем: в ней 3 ложных срабатывания `generic-api-key` (2026-11-30, `gitleaks git` по всему репозиторию).
 - **CI.** В задаче `registry` (`.github/workflows/ci.yml`) шаг «Secret scan (gitleaks)»: gitleaks 8.30.1 с проверкой sha256, тот же `leak_scan.py range` по `before..sha` (push) или `base..head` (PR), иначе `origin/main..sha`; на расписании не запускается.
-- **`permissions.deny`** в `.claude/settings.json`: `Read(~/.config/**)`, `Read(~/.ssh/**)`, `Read(~/.codex/**)`, `Read(/.mcp.json)`, `Read(**/.mcp.json)`; Bash: `*--no-verify*`, `git commit -n*`, `*core.hooksPath*`, `*core.hookspath*`, `git push*--force*`, `git push -f*`, `git push * -f[ *]`; `mcp__runpod-key`, `mcp__runpod-key__*`. Синтаксис сверен с документацией Claude Code (code.claude.com/docs/en/permissions, 2026-11-30).
+- **`permissions.deny`** в `.claude/settings.json`: `Read(~/.config/**)`, `Read(~/.ssh/**)`, `Read(~/.codex/**)`, `Read(/.mcp.json)`, `Read(**/.mcp.json)`; Bash: `*--no-verify*`, `git commit -n*`, `*core.hooksPath*`, `*core.hookspath*`, `git push*--force*`, `git push -f*`, `git push * -f[ *]`;. Синтаксис сверен с документацией Claude Code (code.claude.com/docs/en/permissions, 2026-11-30). (запрет Runpod убран по решению владельца #633)
 - **Пометка:** всё это — защита от ошибок, а не граница безопасности. JSON без комментариев, поэтому пометка здесь и в докстрингах `leak_scan.py`, `guard_bash.py`. Правила deny ловят только текст команды Bash: `git -C . push -f`, `+ref`, `git commit -an` и `-n` после других опций (`git commit -m x -n`; правило на это ловило бы сообщения с «nice -n 10»), вызов из Python-скрипта ими не ловятся.
 - **guard_shots.** `permit_live()`: при исключении в `client_permit` разрешение не действует (раньше `return True`), в stderr — причина.
 - **Разрешение на клиент.** `guard_bash.py --deny-db` (уже стоит на каждом Bash) при `agent_id` во входе отказывает команде `client_permit.py ... grant` (в том числе внутри `bash -c`), вызову `client_permit.grant` / `permit_set` в тексте команды и записи `>`/`tee` в `client-launch-ok`. `status`, `revoke`, grep, чтение — проходят; основная сессия не проверяется. [Факт] команды `$` из REPL проходят через этот хук (проба `psql --version` из REPL субагента получила отказ #597).
