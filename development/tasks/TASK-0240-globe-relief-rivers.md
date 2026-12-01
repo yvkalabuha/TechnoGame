@@ -2,7 +2,7 @@
 id: TASK-0240
 title: "Globe relief and rivers: draw baked terrain (mountains, swamps, forests) and Natural Earth rivers on the globe in the paper style - Gemini design, then client (#528, #642)"
 tags: [task, platform, active]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: APPROVED         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer         # ответственный агент
