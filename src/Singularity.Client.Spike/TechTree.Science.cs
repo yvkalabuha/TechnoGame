@@ -75,13 +75,34 @@ public sealed partial class TechTree
         Redraw();
     }
 
+    // Where the badge of step k wants to stand: above and right of its node.
+    PlateBox WantBadge(int k) { var p = PosOf(_pathRows[k]); float r = NR; return new PlateBox(p.X + r * 0.5f, p.Y - r - 22f, 22f, 22f); }
+
+    // The wanted boxes of the badges that fit the area, written into dst; returns how many (the summaries keep off them).
+    int PathBadgeBoxes(PlateBox[] dst)
+    {
+        int n = 0; var a = Area;
+        for (int k = 0; k < _pathRows.Length && n < dst.Length; k++)
+        {
+            var b = WantBadge(k);
+            if (a.Encloses(new Rect2(b.X, b.Y, b.W, b.H))) dst[n++] = b;
+        }
+        return n;
+    }
+
     void DrawPathNumbers()
     {
+        int nb = 0; var area = new PlateBox(Area.Position.X, Area.Position.Y, Area.Size.X, Area.Size.Y);
         for (int k = 0; k < _pathRows.Length; k++)
         {
-            var p = PosOf(_pathRows[k]); float r = NR;
-            var box = new Rect2(p.X + r * 0.5f, p.Y - r - 22f, 22f, 22f);
-            if (!Area.Encloses(box)) continue;
+            var want = WantBadge(k);
+            if (!Area.Encloses(new Rect2(want.X, want.Y, want.W, want.H))) continue;
+            // At least 4 du from the other badges and outside the summary plates; a badge that finds no place is not drawn.
+            int cnt = nb;
+            for (int q = 0; q < _sumPlates.Count && cnt < _blk.Length; q++) _blk[cnt++] = new PlateBox(_sumPlates[q].Position.X, _sumPlates[q].Position.Y, _sumPlates[q].Size.X, _sumPlates[q].Size.Y);
+            if (!PlateFit.TryPlace(want, _blk.AsSpan(0, cnt), area, 4f, out var fit)) continue;
+            if (nb < _blk.Length) _blk[nb++] = fit;
+            var box = new Rect2(fit.X, fit.Y, fit.W, fit.H);
             _cv.DrawRect(box, Ui.Command); _cv.DrawRect(box, Ui.Ink, false, 1f);
             Text(new Vector2(box.Position.X + 11f - 4.2f * _pathNum[k].Length, box.Position.Y + 17f), _pathNum[k], 14, Colors.White, FontKind.Mono);
         }

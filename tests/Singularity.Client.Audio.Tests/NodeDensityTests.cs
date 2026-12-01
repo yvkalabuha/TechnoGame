@@ -62,4 +62,44 @@ public class NodeDensityTests
         Assert.Equal(48f, NodeDensity.SummaryHeight(3, 10f));
         Assert.Equal(60f, NodeDensity.SummaryHeight(3, 20f));
     }
+
+    static readonly PlateBox Area = new(0, 0, 400, 300);
+
+    [Fact]
+    public void A_plate_stays_where_it_wants_when_nothing_is_near()
+    {
+        Assert.True(PlateFit.TryPlace(new PlateBox(100, 100, 22, 22), new PlateBox[0], Area, 4f, out var p));
+        Assert.Equal(new PlateBox(100, 100, 22, 22), p);
+    }
+
+    [Fact]
+    public void Three_badges_wanted_on_top_of_each_other_end_at_least_4_du_apart()
+    {
+        var placed = new System.Collections.Generic.List<PlateBox>();
+        var want = new[] { new PlateBox(100, 100, 22, 22), new PlateBox(110, 105, 22, 22), new PlateBox(120, 110, 22, 22) };
+        foreach (var w in want)
+        {
+            Assert.True(PlateFit.TryPlace(w, placed.ToArray(), Area, 4f, out var p));
+            foreach (var o in placed) Assert.False(p.Near(o, 4f));
+            placed.Add(p);
+        }
+    }
+
+    [Fact]
+    public void A_summary_moves_off_a_badge_and_a_badge_off_the_summary_and_none_overlap()
+    {
+        var badge = new PlateBox(90, 90, 22, 22);
+        Assert.True(PlateFit.TryPlace(new PlateBox(80, 80, 72, 60), new[] { badge }, Area, 4f, out var summary));
+        Assert.False(summary.Near(badge, 4f));
+        Assert.True(PlateFit.TryPlace(badge, new[] { summary }, Area, 4f, out var badge2));
+        Assert.False(badge2.Near(summary, 4f));
+    }
+
+    [Fact]
+    public void A_plate_stays_inside_the_area_and_is_dropped_when_nothing_is_free()
+    {
+        Assert.True(PlateFit.TryPlace(new PlateBox(380, 280, 22, 22), new PlateBox[0], Area, 4f, out var p) ? p.Right <= 400 && p.Bottom <= 300 : true);
+        var wall = new PlateBox(0, 0, 400, 300);
+        Assert.False(PlateFit.TryPlace(new PlateBox(100, 100, 22, 22), new[] { wall }, Area, 4f, out _));
+    }
 }

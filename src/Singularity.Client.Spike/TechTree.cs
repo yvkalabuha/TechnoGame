@@ -799,9 +799,12 @@ public sealed partial class TechTree : Control
     // The summary of a crowded sector: one line per state with nodes, a mark of that state and the count, on a paper plate at the centre of the sector's nodes.
     static readonly string[] _countText = new string[256];
     static string CountText(int n) => n is >= 0 and < 256 ? _countText[n] ??= n.ToString(System.Globalization.CultureInfo.InvariantCulture) : n.ToString(System.Globalization.CultureInfo.InvariantCulture);   // cached: no allocation per frame (a text table, no world state)
+    readonly List<Rect2> _sumPlates = new();   // the summary plates drawn this frame: names and badges keep off them
+    PlateBox[] _blk = new PlateBox[64];
     void DrawSectorSummaries()
     {
         var nodes = _host.Data.Nodes; int n = nodes.Count;
+        _sumPlates.Clear();
         for (int w = 0; w < _nSec; w++) { _sumSum[w] = Vector2.Zero; _sumN[w] = 0; }
         for (int w = 0; w < _nSec; w++)
         {
@@ -819,6 +822,12 @@ public sealed partial class TechTree : Control
             var mid = _sumSum[w] / _sumN[w];
             var rc = new Rect2(mid - new Vector2(bw * 0.5f, bh * 0.5f), new Vector2(bw, bh));
             var da = Area; rc.Position = new Vector2(Math.Clamp(rc.Position.X, da.Position.X + 2, da.End.X - bw - 2), Math.Clamp(rc.Position.Y, da.Position.Y + 2, da.End.Y - bh - 2));
+            // Keep off the route badges and the plates already placed; no free place: no plate (the nodes of the route stay drawn).
+            int nb = PathBadgeBoxes(_blk);
+            for (int q = 0; q < _sumPlates.Count && nb < _blk.Length; q++) _blk[nb++] = new PlateBox(_sumPlates[q].Position.X, _sumPlates[q].Position.Y, _sumPlates[q].Size.X, _sumPlates[q].Size.Y);
+            if (!PlateFit.TryPlace(new PlateBox(rc.Position.X, rc.Position.Y, bw, bh), _blk.AsSpan(0, nb), new PlateBox(da.Position.X, da.Position.Y, da.Size.X, da.Size.Y), 4f, out var fit)) continue;
+            rc = new Rect2(fit.X, fit.Y, fit.W, fit.H);
+            _sumPlates.Add(rc);
             _cv.DrawRect(rc, Ui.Sheet); _cv.DrawRect(rc, Ui.DiscText[w % Ui.DiscText.Length], false, 1.5f);
             for (int k = 0; k < lines; k++)
             {
@@ -981,6 +990,7 @@ public sealed partial class TechTree : Control
         occupied.AddRange(_countRects);   // the count tags of the cells are drawn first; labels keep off them
         if (_nowRect.Size.X > 0f) occupied.Add(_nowRect.Grow(2));
         foreach (var pl in _plates) occupied.Add(pl.Grow(2));   // decade years: names keep off them
+        foreach (var sp in _sumPlates) occupied.Add(sp.Grow(2));   // the summaries: the goal callout and the names stand outside their frames
         var barKeepOut = ZoomKeepOut;   // 40 du above the zoom buttons and the step label
         occupied.Add(barKeepOut); occupied.Add(new Rect2(_legendBtn.Position - new Vector2(0, 6), _legendBtn.Size + new Vector2(6, 12)));
         if (Step >= ZoomSteps.Effects) for (int i = 0; i < nodes.Count; i++) if (Area.Grow(40).HasPoint(PosOf(i))) { occupied.Add(YearRect(i).Grow(1)); }
@@ -1001,6 +1011,7 @@ public sealed partial class TechTree : Control
         hard.AddRange(_countRects);
         hard.Add(_hdrRect.Grow(2));
         hard.Add(barKeepOut);
+        foreach (var sp in _sumPlates) hard.Add(sp.Grow(2));
         if (_nowRect.Size.X > 0f) hard.Add(_nowRect.Grow(2));
         var placed = _lbPlaced; placed.Clear();
         bool Place(int i, string text, FontKind kind, bool far = false, bool force = false)
