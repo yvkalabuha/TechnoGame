@@ -566,7 +566,6 @@ sci.cmp.same.price,the same price,цена одинаковая
 sci.cmp.same.time,the same time,срок одинаковый
 sci.cmp.swap,Swap A and B,Поменять местами
 sci.cmp.close,Close the comparison,Закрыть сравнение
-sci.money.m,"$"{0} M (1990 prices)
 sci.money.m,${0} M,${0} млн
 sci.money.bn,${0} bn,${0} млрд
 sci.money.rate,{0}/mo.,{0}/мес.
