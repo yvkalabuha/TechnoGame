@@ -441,14 +441,14 @@ class ChainTest(unittest.TestCase):
                             state_dir=self.tmp / "other-state")  # the first call remembered the Codex limit here
         self.assertEqual(cm.exception.code, "codex_failed")
 
-    def test_auto_order_is_deepseek_codex_sonnet_gemini_and_sonnet_is_flagged_for_claude_code(self):
+    def test_auto_order_starts_with_gemini_neon_and_it_is_used_first(self):  # owner #652
         self.use_agy_chain()
         ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
         prompts = []
         _, _, rec = self.run_review("auto", payload=ok, make_provider=lambda: FakeProvider([RuntimeError("down")]),
-                                    codex_runner=self.codex_failing, agy_runner=self.agy_ok(prompts, "gemini-4-neon-high"))
-        self.assertEqual((rec["provider"], rec["fallback"], rec["same_family"]), ("agy-sonnet", "codex_failed", True))  # owner #627
-        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
+                                    codex_runner=self.codex_never, agy_runner=self.agy_ok(prompts, "gemini-4-neon-high"))
+        self.assertEqual((rec["provider"], "same_family" in rec, "fallbacks" in rec), ("agy-gemini", False, False))
+        self.assertEqual(rec["route"]["order"], ["agy-gemini", "deepseek", "codex", "agy-sonnet"])
         self.assertNotIn("/work", prompts[0])
 
     def test_same_family_reviewer_is_last_and_flagged(self):
@@ -491,20 +491,20 @@ class ChainTest(unittest.TestCase):
         self.use_agy_chain()
         ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
 
-        # Gemini wrote the code: Sonnet is independent and goes first, Gemini (the author's family) last and flagged
+        # Gemini wrote the code: it keeps its first place (#652) but is flagged; its quota is out, the others fail, Sonnet answers
         calls = []
 
         def runner(prompt, wt):
             calls.append(1)
             if len(calls) == 1:
                 raise agyreview.AgyLimit("quota")
-            return json.dumps(GOOD), {}, "gemini-4-neon-high"
+            return json.dumps(GOOD), {}, "claude-sonnet-5-5-medium"
 
         _, _, rec = self.run_review("auto", payload=ok, author="gemini", codex_runner=self.codex_failing,
                                     make_provider=lambda: FakeProvider([RuntimeError("down")]), agy_runner=runner,
                                     state_dir=self.tmp / "s2")
-        self.assertEqual((rec["provider"], rec["same_family"], [f["reason"] for f in rec["fallbacks"]]),
-                         ("agy-gemini", True, ["deepseek_failed", "codex_failed", "agy_limit"]))
+        self.assertEqual((rec["provider"], "same_family" in rec, [f["reason"] for f in rec["fallbacks"]]),
+                         ("agy-sonnet", False, ["agy_limit", "deepseek_failed", "codex_failed"]))
         for exc, code in ((agyreview.AgyTimeout("slow"), "agy_timeout"), (agyreview.AgyViolation("run_command"), "agent_tool_violation")):
             def raising(prompt, wt, exc=exc):
                 raise exc
@@ -516,21 +516,21 @@ class ChainTest(unittest.TestCase):
 
     def test_the_real_chain_is_walked_to_the_last_link(self):
         self.use_agy_chain()
-        self.assertEqual(self.real_chain, ["deepseek", "codex", "agy-sonnet", "agy-gemini"])  # owner #627
+        self.assertEqual(self.real_chain, ["agy-gemini", "deepseek", "codex", "agy-sonnet"])  # owner #652
         ok = payload(gemini=[win("gemini-models:7d", 60, "2026-12-01T00:00:00Z"), win("claude-and-gpt-models:7d", 60, "2026-12-01T00:00:00Z")])
         calls = []
 
         def agy(prompt, wt):
             calls.append(1)
             if len(calls) == 1:
-                raise agyreview.AgyFailed("boom")  # Sonnet (the author's family, flagged) is tried first and fails
-            return json.dumps(GOOD), {}, "gemini-4-neon-high"
+                raise agyreview.AgyFailed("boom")  # Gemini is tried first and fails; Sonnet (the author's family, flagged) is last
+            return json.dumps(GOOD), {}, "claude-sonnet-5-5-medium"
 
         _, _, rec = self.run_review("auto", payload=ok, codex_runner=self.codex_failing, agy_runner=agy,
                                     make_provider=lambda: FakeProvider([RuntimeError("down")]))
-        self.assertEqual(rec["route"]["order"], ["deepseek", "codex", "agy-sonnet", "agy-gemini"])
-        self.assertEqual((rec["provider"], "same_family" in rec, [f["reason"] for f in rec["fallbacks"]]),
-                         ("agy-gemini", False, ["deepseek_failed", "codex_failed", "agy_failed"]))
+        self.assertEqual(rec["route"]["order"], ["agy-gemini", "deepseek", "codex", "agy-sonnet"])
+        self.assertEqual((rec["provider"], rec.get("same_family"), [f["reason"] for f in rec["fallbacks"]]),
+                         ("agy-sonnet", True, ["agy_failed", "deepseek_failed", "codex_failed"]))
 
     def test_deepseek_input_too_large_falls_through_to_codex(self):
         repo, base, head = make_repo(changed={"tools/a.py": "x = 2\n" + "# padding line\n" * 200})
