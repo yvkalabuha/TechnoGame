@@ -49,7 +49,7 @@ def main(argv=None):
     p.add_argument("reservation_id", nargs="?")
     p.add_argument("usd", nargs="?")
     p.add_argument("--source", default="", help="reconcile: where the amount comes from (billing page, date)")
-    p = sub.add_parser("review", help="second review of base...head (auto: the router orders DeepSeek, Codex, agy Gemini first, then DeepSeek, Codex, agy Sonnet; #652)")
+    p = sub.add_parser("review", help="second review of base...head (auto: the router orders agy Gemini, DeepSeek, Codex, agy Sonnet; #652)")
     p.add_argument("--task", required=True)
     p.add_argument("--base", required=True)
     p.add_argument("--head", required=True)

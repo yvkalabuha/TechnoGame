@@ -206,8 +206,9 @@ class CliTest(unittest.TestCase):
         a, out = self.run_cli(full())
         self.assertEqual((a.returncode, out["pick"]), (0, "agy-gemini"))
 
-    def test_gemini_lift_and_nothing_to_pick(self):
-        self.assertEqual(self.run_cli(full(gem=5))[1]["pick"], "agy-gemini")
+    def test_gemini_first_even_when_idle_and_nothing_to_pick(self):  # a lift of the first link is a no-op: reorder stays empty
+        out = self.run_cli(full(gem=5))[1]
+        self.assertEqual((out["pick"], out["reorder"]), ("agy-gemini", []))
         a, out = self.run_cli(payload(deepseek=[win("balance", None, value=0)], gemini=[win(G7, 0, WEEK_END), win(S7, 0, WEEK_END)],
                                       codex=[win("7d", 0, WEEK_END)]))
         self.assertEqual((a.returncode, out["pick"]), (3, None))
