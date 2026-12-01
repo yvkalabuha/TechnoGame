@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Singularity.Core.Commands;
 using Singularity.Core.Data;
 using Singularity.Kernel;
@@ -164,6 +165,37 @@ public static class ScienceMapLogic
             b.Add(new QueuePlan(q.Slot, keep.ToImmutable()));
         }
         return b.MoveToImmutable();
+    }
+
+    /// <summary>The plan as the session must receive it: apply_queues replaces the whole list of every institute it names, so each list is built from what the institute holds now
+    /// (the topic in work first, then its other queued topics) with only the plan's topics added; an institute that holds a plan topic is named so that the topic leaves it,
+    /// and an institute the plan does not touch is not sent. An empty result means nothing to send.</summary>
+    public static ImmutableArray<QueuePlan> MergePlan(ImmutableArray<QueuePlan> plan, ImmutableArray<InstituteView> views)
+    {
+        var all = new HashSet<int>(); var slotOf = new Dictionary<int, int>();
+        foreach (var q in plan) foreach (int n in q.Nodes) { all.Add(n); slotOf[n] = q.Slot; }
+        if (all.Count == 0) return ImmutableArray<QueuePlan>.Empty;
+        var slots = new SortedSet<int>();
+        foreach (var q in plan) if (q.Nodes.Length > 0) slots.Add(q.Slot);
+        foreach (var v in views)
+        {
+            bool holds = all.Contains(v.Active) || (!v.Queue.IsDefault && v.Queue.Any(all.Contains));
+            if (v.Standing && holds) slots.Add(v.Slot);
+        }
+        var res = ImmutableArray.CreateBuilder<QueuePlan>();
+        foreach (int slot in slots)
+        {
+            var v = views.FirstOrDefault(x => x.Slot == slot);
+            int active = v?.Active ?? 0;
+            var cur = new List<int>(); if (active > 0) cur.Add(active);
+            if (v != null && !v.Queue.IsDefault) cur.AddRange(v.Queue);
+            var list = new List<int>();
+            if (active > 0 && (!all.Contains(active) || slotOf[active] == slot)) list.Add(active);   // the topic in work stays in work
+            foreach (int n in cur) if (!all.Contains(n) && !list.Contains(n)) list.Add(n);                                  // unrelated queued topics stay
+            foreach (var q in plan) if (q.Slot == slot) foreach (int n in q.Nodes) if (!list.Contains(n)) list.Add(n);
+            if (!list.SequenceEqual(cur)) res.Add(new QueuePlan(slot, ImmutableArray.CreateRange(list)));
+        }
+        return res.ToImmutable();
     }
 
     /// <summary>The edges of the route: for every path node, the requirement members that are on the path too (one source: the session's path; no graph search of the client).</summary>

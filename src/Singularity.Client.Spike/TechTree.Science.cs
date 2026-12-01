@@ -574,7 +574,9 @@ public sealed partial class TechTree
         {
             _planOpen = false;
             var live = ScienceMapLogic.LivePlan(_draft, _host.Snap?.Science?.Path);   // a topic finished while the sheet was open is not sent
-            Send(new ApplyQueues(Player, live), new ApplyQueues(Player, live, true));
+            var merged = ScienceMapLogic.MergePlan(live, _host.Snap.View.Actors[_actor].Institutes);   // only the plan's topics are added; work and other queued topics stay
+            if (merged.IsEmpty) { _insetDirty = true; return; }
+            Send(new ApplyQueues(Player, merged), new ApplyQueues(Player, merged, true));
         }, true, true));
         _inset.AddChild(Act("sci.plan.cancel", () => { _planOpen = false; _insetDirty = true; }));
     }

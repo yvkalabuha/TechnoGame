@@ -307,4 +307,38 @@ public class ScienceMapLogicTests
         var edges = ScienceMapLogic.PathEdges(new[] { 1, 2, 3 }, r => r switch { 2 => new[] { 1 }, 3 => new[] { 2, 9 }, _ => System.Array.Empty<int>() });
         Assert.Equal(new[] { (1, 2), (2, 3) }, edges.ToArray());
     }
+
+    static InstituteView Inst(int slot, int active, params int[] queue) =>
+        new(slot, "i" + slot, true, 0, default, 0, 0, default, 0, 0, Active: active, Queue: System.Collections.Immutable.ImmutableArray.Create(queue));
+
+    [Fact]
+    public void ApplyingAPlan_KeepsTheTopicInWorkAndTheOtherQueuedTopics()
+    {
+        var views = System.Collections.Immutable.ImmutableArray.Create(Inst(0, 10, 11, 12), Inst(1, 20));
+        var plan = System.Collections.Immutable.ImmutableArray.Create(new QueuePlan(0, System.Collections.Immutable.ImmutableArray.Create(30)), new QueuePlan(1, System.Collections.Immutable.ImmutableArray.Create(31, 32)));
+        var m = ScienceMapLogic.MergePlan(plan, views);
+        Assert.Equal(new[] { 10, 11, 12, 30 }, m.First(q => q.Slot == 0).Nodes.ToArray());   // work and queue kept, the plan's topic added
+        Assert.Equal(new[] { 20, 31, 32 }, m.First(q => q.Slot == 1).Nodes.ToArray());
+    }
+
+    [Fact]
+    public void AnInstituteWithNoPlanTopics_IsNotSent_AndAnEmptyPlanSendsNothing()
+    {
+        var views = System.Collections.Immutable.ImmutableArray.Create(Inst(0, 10, 11), Inst(1, 20));
+        var plan = System.Collections.Immutable.ImmutableArray.Create(new QueuePlan(0, System.Collections.Immutable.ImmutableArray<int>.Empty), new QueuePlan(1, System.Collections.Immutable.ImmutableArray.Create(31)));
+        var m = ScienceMapLogic.MergePlan(plan, views);
+        Assert.Single(m);
+        Assert.Equal(1, m[0].Slot);
+        Assert.True(ScienceMapLogic.MergePlan(System.Collections.Immutable.ImmutableArray.Create(new QueuePlan(0, System.Collections.Immutable.ImmutableArray<int>.Empty)), views).IsEmpty);
+    }
+
+    [Fact]
+    public void ATopicMovedFromAnInstituteThePlanDoesNotName_LeavesItsList()
+    {
+        var views = System.Collections.Immutable.ImmutableArray.Create(Inst(0, 10, 11, 12), Inst(1, 20));
+        var plan = System.Collections.Immutable.ImmutableArray.Create(new QueuePlan(1, System.Collections.Immutable.ImmutableArray.Create(12)));
+        var m = ScienceMapLogic.MergePlan(plan, views);
+        Assert.Equal(new[] { 10, 11 }, m.First(q => q.Slot == 0).Nodes.ToArray());
+        Assert.Equal(new[] { 20, 12 }, m.First(q => q.Slot == 1).Nodes.ToArray());
+    }
 }
