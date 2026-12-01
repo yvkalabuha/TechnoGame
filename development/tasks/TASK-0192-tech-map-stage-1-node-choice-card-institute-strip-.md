@@ -16,7 +16,7 @@ shots:
 approved_by: owner
 approved_at: 2026-11-25
 approval_ref: "#561, #563, #576, #578"
-write_paths: ["development/FACTS.yaml"]   # O-120: api-version fact edited by the Orchestrator on the branch
+write_paths: ["development/FACTS.yaml", "src/Singularity.Lab/Models/Slice/JetSliceModel.cs"]   # O-120, O-123: api-version fact; SurfaceVersion 28 -> 29 (one line, follows TestApiVersion 29)
 created: 2026-11-25
 tags: [task, ui, science, active]
 ---
