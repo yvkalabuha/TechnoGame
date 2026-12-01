@@ -2,7 +2,7 @@
 id: TASK-0241
 title: "Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639)"
 tags: [task, platform, draft]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS
+status: DONE
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer
@@ -14,6 +14,7 @@ related: [TASK-0235]
 approved_by: owner
 approved_at: 2026-12-01
 approval_ref: "#639; владелец 2026-12-01: «задачу на тесты postgresql»"
+review_ref: "reviewer: APPROVE 9d15bd33 (recheck of 811564d9); deepseek second review accept, 0 findings; owner #651 влей; landed 3184585"
 created: 2026-12-01
 ---
 

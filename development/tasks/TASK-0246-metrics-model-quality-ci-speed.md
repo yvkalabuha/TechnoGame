@@ -2,7 +2,7 @@
 id: TASK-0246
 title: "Metrics in the database: second-review model quality, GitHub CI and CodeQL runs, game speed at landing (#653)"
 tags: [task, platform, draft]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: APPROVED
+status: IN_PROGRESS
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer

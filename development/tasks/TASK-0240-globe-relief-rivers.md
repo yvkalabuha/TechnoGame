@@ -11,6 +11,8 @@ priority: high         # high | medium | low
 needs_owner: false       # true = ждёт решения владельца
 depends_on: []
 related: [TASK-0168, TASK-0163, TASK-0167]
+shots:
+  - {branch: worktree-agent-ac66ee3f7ebf1cca0, only: "map1945_*", flags: "--map-frames"}
 approved_by: owner       # owner | orchestrator (orchestrator — только level: light)
 approved_at: 2026-11-30
 approval_ref: "владелец 2026-11-30 #642 (AskUserQuestion): «сейчас, отдельной задачей»"

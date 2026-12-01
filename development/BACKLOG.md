@@ -256,12 +256,12 @@
 | [TASK-0238](../development/tasks/TASK-0238-tools-low-audit-items.md) | DONE | Security debt: low code audit items in tools - map download size limit, provider answer size limit, command line kept out of Redis locks (DEBT-0147 part) | MS-M0 |
 | [TASK-0239](../development/tasks/TASK-0239-zone-gate-write-paths-only.md) | DONE | Security debt: zone gate for tasks of agents without an agent file uses write_paths only (DEBT-0153) | MS-M0 |
 | [TASK-0240](../development/tasks/TASK-0240-globe-relief-rivers.md) | IN_PROGRESS | Globe relief and rivers: draw baked terrain (mountains, swamps, forests) and Natural Earth rivers on the globe in the paper style - Gemini design, then client (#528, #642) | MS-M0 |
-| [TASK-0241](../development/tasks/TASK-0241-verify-db-step.md) | IN_PROGRESS | Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639) | MS-M0 |
+| [TASK-0241](../development/tasks/TASK-0241-verify-db-step.md) | DONE | Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639) | MS-M0 |
 | [TASK-0242](../development/tasks/TASK-0242-mods-saves-input-limits.md) | DONE | Security debt: mods and saves input limits - YAML depth and size, symlinks in mod folders, enum range checks in CommandCodec (DEBT-0146) | MS-M0 |
 | [TASK-0243](../development/tasks/TASK-0243-tooling-debt-sketch-quota.md) | DONE | Tooling debt: agy image quota in llm_limits, Codex sketch fallback, MapBuilder download test cleanup (DEBT-0152, 0154, 0155) | MS-M0 |
 | [TASK-0244](../development/tasks/TASK-0244-top-bar-standard-layout.md) | IN_PROGRESS | Top bar in the common strategy layout: flag and budget on the left with a budget tooltip, time controls and date on the right (#647) - Gemini sketch, then client | MS-M0 |
 | [TASK-0245](../development/tasks/TASK-0245-review-chain-gemini-first.md) | IN_PROGRESS | Review chain starts with agy Gemini (gemini-4-neon) per owner #652, route tests updated; Gemini neon used where it fits | MS-M0 |
-| [TASK-0246](../development/tasks/TASK-0246-metrics-model-quality-ci-speed.md) | APPROVED | Metrics in the database: second-review model quality, GitHub CI and CodeQL runs, game speed at landing (#653) | MS-M0 |
+| [TASK-0246](../development/tasks/TASK-0246-metrics-model-quality-ci-speed.md) | IN_PROGRESS | Metrics in the database: second-review model quality, GitHub CI and CodeQL runs, game speed at landing (#653) | MS-M0 |
 
 ## Гипотезы
 
