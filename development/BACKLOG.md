@@ -176,13 +176,13 @@
 | [TASK-0158](../development/tasks/TASK-0158-silent-filtered-shots.md) | DONE | Client shot runs: silent by default and a frame filter (only the frames a task needs) | MS-M05 |
 | [TASK-0159](../development/tasks/TASK-0159-review-rejections-visual-dir.md) | DONE | llm_worker: Codex review sees earlier rejected findings; visual accepts frames from the client shots-out | MS-M05 |
 | [TASK-0160](../development/tasks/TASK-0160-intelligence-v1-core.md) | DONE | Intelligence v1 core: security budget share, targets and modes, theft channel in CEff, counterintelligence, disinformation, confidence of estimates (#515) | MS-M05 |
-| [TASK-0161](../development/tasks/TASK-0161-tree-year-rings.md) | REVIEW | Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) | MS-M05 |
+| [TASK-0161](../development/tasks/TASK-0161-tree-year-rings.md) | DONE | Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473) | MS-M05 |
 | [TASK-0162](../development/tasks/TASK-0162-k0-kernel-primitives.md) | DONE | K0: Kernel primitives for the daily tick (DaySlice, Apportion, DayRate) per ADR-0027 §5 | MS-M1 |
-| [TASK-0163](../development/tasks/TASK-0163-globe-country-labels.md) | IN_PROGRESS | Globe country names: no plate, size by country extent with a minimum, hide when not fitting until zoomed (#523) | MS-M05 |
+| [TASK-0163](../development/tasks/TASK-0163-globe-country-labels.md) | DONE | Globe country names: no plate, size by country extent with a minimum, hide when not fitting until zoomed (#523) | MS-M05 |
 | [TASK-0164](../development/tasks/TASK-0164-m0-slice-tag.md) | DONE | M1: tag the M0 slice where EXP-0002 goldens still match (K6, T-M1-02) | MS-M1 |
 | [TASK-0165](../development/tasks/TASK-0165-kernel-entity-tables.md) | DONE | M1: Kernel entity tables mechanism (ADR-0029, T-M1-03), no golden change | MS-M1 |
 | [TASK-0166](../development/tasks/TASK-0166-owners-1945-check.md) | IN_PROGRESS | M1: verify 1945 owners of 379 regions against sources (T-M1-10) | MS-M1 |
-| [TASK-0167](../development/tasks/TASK-0167-political-map-palette.md) | IN_PROGRESS | Globe colours by political-map traditions (#527): fixed tones for great powers, colony = metropolis tint | MS-M05 |
+| [TASK-0167](../development/tasks/TASK-0167-political-map-palette.md) | DONE | Globe colours by political-map traditions (#527): fixed tones for great powers, colony = metropolis tint | MS-M05 |
 | [TASK-0168](../development/tasks/TASK-0168-terrain-bake.md) | DONE | Terrain M1: download sources, bake per-province terrain and rivers, 1945 corrections (#528, #533-#536) | MS-M1 |
 | [TASK-0169](../development/tasks/TASK-0169-red-ci-sketch-order.md) | DONE | Red CI: sketch validates task id and count before opening the sandbox Box | MS-M0 |
 | [TASK-0170](../development/tasks/TASK-0170-alliances-friend-pairs.md) | DONE | Data: friend pairs FRA-SUN 1945-1955 and GBR-FRA from 1947 in alliances.yaml, checked against treaty texts | MS-M0 |
@@ -207,9 +207,9 @@
 | [TASK-0189](../development/tasks/TASK-0189-data-node-and-institute-directions-into-mods-12-di.md) | DONE | Data: node and institute directions into mods (12 directions, O-091) | MS-M0 |
 | [TASK-0190](../development/tasks/TASK-0190-tooling-gemini-visual-review-through-agy-subscript.md) | DONE | Tooling: Gemini visual review through agy (subscription) instead of the AI Studio key | MS-M0 |
 | [TASK-0191](../development/tasks/TASK-0191-tooling-llm-worker-research-deepseek-checks-claims.md) | DONE | Tooling: llm_worker research — DeepSeek checks claims against fetched source pages (#577) | MS-M0 |
-| [TASK-0192](../development/tasks/TASK-0192-tech-map-stage-1-node-choice-card-institute-strip-.md) | IN_PROGRESS | Tech map stage 1: node choice card, institute strip, queue, path to goal — Gemini design, then client (#561, #578) | MS-M0 |
+| [TASK-0192](../development/tasks/TASK-0192-tech-map-stage-1-node-choice-card-institute-strip-.md) | DONE | Tech map stage 1: node choice card, institute strip, queue, path to goal — Gemini design, then client (#561, #578) | MS-M0 |
 | [TASK-0193](../development/tasks/TASK-0193-research-data-knowledge-tree-1990-2030-avionics-st.md) | DONE | Research + data: knowledge tree 1990-2030 (avionics, stealth, composites, computing, space, missiles) so leaders' institutes do not idle after 1990 | MS-M0 |
-| [TASK-0194](../development/tasks/TASK-0194-air-power-goal-565-session-goal-state-parity-super.md) | IN_PROGRESS | Air power goal (#565): Session goal state parity/superiority/dominance and a header indicator in the client | MS-M0 |
+| [TASK-0194](../development/tasks/TASK-0194-air-power-goal-565-session-goal-state-parity-super.md) | DONE | Air power goal (#565): Session goal state parity/superiority/dominance and a header indicator in the client | MS-M0 |
 | [TASK-0195](../development/tasks/TASK-0195-era-node-price.md) | IN_PROGRESS | Era price of research nodes: node cost grows with era so leaders spend science money after 1990 (#579) | MS-M0 |
 | [TASK-0196](../development/tasks/TASK-0196-tech-map-stage2-design.md) | IN_PROGRESS | Tech map stage 2 design: immersive volumetric map, free mouse travel, compact institute cards with emblems and icons (#582) | MS-M0 |
 | [TASK-0197](../development/tasks/TASK-0197-autopilot-tooling.md) | DONE | Autopilot tooling: watch acts on silent and finished-unsubmitted agents, shared shot batch collector, autopilot stop flag (#583) | MS-M0 |

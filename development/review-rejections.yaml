@@ -347,3 +347,138 @@ rejections:
   ref: ''
   date: '2026-11-30'
   source: review-TASK-0235-008899b1-deepseek.json#1
+- id: codex|src/Singularity.Client.Spike/Main.cs|acceleration assignment checks client live paid pass screenshot
+    through verifying without
+  provider: codex
+  area: src/Singularity.Client.Spike/Main.cs
+  summary: The live screenshot checks can pass without verifying assignment or paid acceleration through the client.
+  reason: DEBT-0156
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-8c7d6b14-codex.json#8
+- id: codex|development/tasks/TASK-0192-tech-map-stage-1-node-choice-card-institute-strip-.md|approval owner required
+    sketch unverified visibility
+  provider: codex
+  area: development/tasks/TASK-0192-tech-map-stage-1-node-choice-card-institute-strip-.md
+  summary: The required sketch approval and owner visibility are unverified.
+  reason: 'owner #641: stage-1 look lands as interim without a sketch approval; visual acceptance = docs/ui/reviews/task-0192-visual.md
+    round 3 PASS interim, frames shown to the owner 2026-11-30'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-f319315f-codex.json#2
+- id: codex|src/Singularity.Session/Views/SlotPlanner.cs|already assigned goal moves plan player rejected suggested
+    topic
+  provider: codex
+  area: src/Singularity.Session/Views/SlotPlanner.cs
+  summary: The suggested goal plan can be rejected when it moves a topic the player already assigned.
+  reason: DEBT-0157
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-f319315f-codex.json#3
+- id: codex|src/Singularity.Client.Spike/TechTree.cs|ability existing focus inspector mastery new order player process
+    removes science submit
+  provider: codex
+  area: src/Singularity.Client.Spike/TechTree.cs
+  summary: The new science inspector removes the player's ability to submit the existing process mastery focus order.
+  reason: DEBT-0157
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-f319315f-codex.json#4
+- id: codex|src/Singularity.Client.Spike/TechTree.Science.cs|assignment destination full institute offered topic
+    valid workable
+  provider: codex
+  area: src/Singularity.Client.Spike/TechTree.Science.cs
+  summary: A full institute with no workable topic is offered as a valid assignment destination.
+  reason: DEBT-0157
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-f319315f-codex.json#5
+- id: codex|src/Singularity.Client.Spike/TechTree.Science.cs|funding having institute left months shown stalled
+    zero
+  provider: codex
+  area: src/Singularity.Client.Spike/TechTree.Science.cs
+  summary: An institute stalled by zero funding is shown as having zero months left.
+  reason: DEBT-0157
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-f319315f-codex.json#6
+- id: codex|src/Singularity.Session/Slice/SliceWorld.cs|changes existing layout schema science slot snapshot under
+    version
+  provider: codex
+  area: src/Singularity.Session/Slice/SliceWorld.cs
+  summary: The slot-science snapshot layout changes under the existing schema version.
+  reason: DEBT-0157
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-f319315f-codex.json#7
+- id: codex|src/Singularity.Client.Spike/TechTree.Science.cs|applying erase goal just order plan player research
+    silently submitted unrelated
+  provider: codex
+  area: src/Singularity.Client.Spike/TechTree.Science.cs
+  summary: Applying a goal plan can silently erase an unrelated research order that the player just submitted.
+  reason: 'stop rule #592 after three Codex rounds (reviewer APPROVE); DEBT-0157'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-49abaaa0-codex.json#1
+- id: codex|src/Singularity.Client.Spike/ScienceMapLogic.cs|apply capacity editor even exceeds institute layout
+    plan present ready though
+  provider: codex
+  area: src/Singularity.Client.Spike/ScienceMapLogic.cs
+  summary: The plan editor can present a layout as ready to apply even though it exceeds an institute's capacity.
+  reason: 'stop rule #592 after three Codex rounds (reviewer APPROVE); DEBT-0157'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-49abaaa0-codex.json#2
+- id: codex|src/Singularity.Client.Spike/Main.cs|action apply capture fails goal live pass plan player
+  provider: codex
+  area: src/Singularity.Client.Spike/Main.cs
+  summary: The live goal-plan capture can pass when the player's Apply action fails.
+  reason: 'stop rule #592 after three Codex rounds (reviewer APPROVE); DEBT-0157'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-49abaaa0-codex.json#3
+- id: codex|src/Singularity.Client.Spike/Overlay.cs|check collision different drawn globe label leader line one
+    reserves
+  provider: codex
+  area: src/Singularity.Client.Spike/Overlay.cs
+  summary: The globe label collision check reserves a different leader line from the one drawn.
+  reason: 'stop rule #592 after three Codex rounds (reviewer APPROVE); DEBT-0157'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-49abaaa0-codex.json#4
+- id: codex|src/Singularity.Client.Spike/TechTree.cs|1080 150 1920 aerodynamics cannot even maximum mouse off planisphere
+    route scale selected topics zoom
+  provider: codex
+  area: src/Singularity.Client.Spike/TechTree.cs
+  summary: Off-route Aerodynamics topics cannot be selected with the mouse on the planisphere at 1920×1080 and 150%
+    UI scale, even at maximum zoom.
+  reason: 'stop rule #592 (fifth Codex round, reviewer APPROVE); DEBT-0157'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-d9948f75-codex.json#1
+- id: codex|src/Singularity.Client.Spike/TechTree.Science.cs|after choosing clears clicking free idle institute
+    leaves topic
+  provider: codex
+  area: src/Singularity.Client.Spike/TechTree.Science.cs
+  summary: Clicking a free institute after choosing a topic clears the topic and leaves the institute idle.
+  reason: 'stop rule #592 (fifth Codex round, reviewer APPROVE); DEBT-0157'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-d9948f75-codex.json#2
+- id: codex|src/Singularity.Client.Spike/TechTree.Science.cs|another block draft full institute moving room topic
+  provider: codex
+  area: src/Singularity.Client.Spike/TechTree.Science.cs
+  summary: A full institute can block a draft topic from moving to another institute that has room.
+  reason: 'stop rule #592 (fifth Codex round, reviewer APPROVE); DEBT-0157'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-d9948f75-codex.json#3
+- id: codex|src/Singularity.Session/Views/ViewBuilder.cs|air enabled exact exposes full intelligence power rival
+    still view
+  provider: codex
+  area: src/Singularity.Session/Views/ViewBuilder.cs
+  summary: The full view still exposes the rival's exact air power when intelligence is enabled.
+  reason: 'stop rule #592 (fifth Codex round, reviewer APPROVE); DEBT-0157'
+  ref: ''
+  date: '2026-12-01'
+  source: review-TASK-0192-d9948f75-codex.json#4

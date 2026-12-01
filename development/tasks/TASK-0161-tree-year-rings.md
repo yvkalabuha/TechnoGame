@@ -1,7 +1,7 @@
 ---
 id: TASK-0161
 title: "Design pass 2 B: knowledge tree by year rings and direction sectors, 6 zoom steps, icons, node menu, prominent close (#473)"
-status: REVIEW         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light             # light | gate | gate+research
 milestone: MS-M05
 agent: developer         # ответственный агент
@@ -13,6 +13,7 @@ related: [TASK-0132, TASK-0156, TASK-0157]
 approved_by: orchestrator
 approved_at: 2026-11-25
 approval_ref: "owner #473 (layout), #453, #466; owner request 2026-11-25 to start; light client task inside approved design"
+review_ref: "reviewer: APPROVE (branch review + recheck 5a7bf3db, orchestrator read 49b7bb49); ui-art-director PASS interim round 3 (#641); codex 5 rounds, fixes 8c7d6b14, f319315f, 49abaaa0, tails DEBT-0156/0157 by #592; landed 46c1429"
 created: 2026-11-25
 tags: [task, ui, science, active]
 ---

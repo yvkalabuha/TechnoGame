@@ -1,7 +1,7 @@
 ---
 id: TASK-0192
 title: "Tech map stage 1: node choice card, institute strip, queue, path to goal — Gemini design, then client (#561, #578)"
-status: IN_PROGRESS         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
+status: DONE         # PROPOSED | APPROVED | IN_PROGRESS | REVIEW | DONE | BLOCKED | REJECTED | DEFERRED
 level: light
 milestone: MS-M0
 agent: developer
@@ -17,6 +17,7 @@ approved_by: owner
 approved_at: 2026-11-25
 approval_ref: "#561, #563, #576, #578"
 write_paths: ["development/FACTS.yaml", "src/Singularity.Lab/Models/Slice/JetSliceModel.cs"]   # O-120, O-123: api-version fact; SurfaceVersion 28 -> 29 (one line, follows TestApiVersion 29)
+review_ref: "reviewer: APPROVE (branch review + recheck 5a7bf3db, orchestrator read 49b7bb49); ui-art-director PASS interim round 3 (#641); codex 5 rounds, fixes 8c7d6b14, f319315f, 49abaaa0, tails DEBT-0156/0157 by #592; landed 46c1429"
 created: 2026-11-25
 tags: [task, ui, science, active]
 ---
