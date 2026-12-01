@@ -1,4 +1,6 @@
 """verify.py selects steps without resolving tools the selected steps do not need."""
+import contextlib
+import io
 import sys
 import unittest
 from pathlib import Path
@@ -117,6 +119,26 @@ class SandboxedTestStep(unittest.TestCase):
              mock.patch.object(sys, "argv", ["verify.py", "--only", "build", "--sandbox-test"]):
             self.assertEqual(verify.main(), 0)
         self.assertEqual(ran, ["restore", "build"])
+
+    def test_a_failing_bench_step_does_not_fail_verify_and_has_its_own_timeout(self) -> None:  # #653
+        out = io.StringIO()
+        calls = []
+
+        def fake(name, cmd, env, sb):
+            calls.append(name)
+            return (1, "  6 monthly system(s): empty days 2,5 ms\nAssert failed") if name == "bench" else (0, "")
+        with mock.patch.object(verify, "dotnet", lambda: "dn"), mock.patch.object(verify, "execute", fake), \
+             mock.patch.object(sys, "argv", ["verify.py", "--only", "bench"]), contextlib.redirect_stdout(out):
+            rc = verify.run()
+        self.assertEqual((rc, calls), (0, ["bench"]))
+        self.assertIn("bench tick_us=2500.0", out.getvalue())
+        self.assertIn("verify: OK", out.getvalue())
+        sb = mock.Mock()
+        sb.run.return_value = (0, "")
+        with mock.patch.object(verify, "make_sandbox", return_value=sb):
+            verify.execute("bench", ["dn"], {}, True)
+            verify.execute("test", ["dn"], {}, True)
+        self.assertEqual([c.kwargs["timeout"] for c in sb.run.call_args_list], [300, 3600])
 
     def test_a_failed_restore_stops_the_run(self) -> None:
         ran: list[str] = []

@@ -168,14 +168,22 @@ def dotnet_for(cmd: list[str]) -> str:
     return found if Path(found).exists() else cmd[0]
 
 
+STEP_TIMEOUT_S = {"bench": 300}  # a measurement must not hold a landing for the default hour
+DEFAULT_TIMEOUT_S = 3600
+
+
 def execute(name: str, cmd: list[str], env: dict, sandbox_test: bool) -> tuple[int, str]:
     """(returncode, output) of one step. With the sandbox asked, every step not in UNSANDBOXED goes through it."""
     if sandbox_test and name not in UNSANDBOXED:
         try:
-            return make_sandbox(dotnet_for(cmd)).run(cmd, timeout=3600, network=name in NETWORK_STEPS)
+            return make_sandbox(dotnet_for(cmd)).run(cmd, timeout=STEP_TIMEOUT_S.get(name, DEFAULT_TIMEOUT_S), network=name in NETWORK_STEPS)
         except Exception as ex:  # no bwrap, no namespaces: fail, never fall back to an unsandboxed run
             return 1, f"sandboxed {name} step unavailable: {type(ex).__name__}: {ex}"
-    r = subprocess.run(cmd, cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        r = subprocess.run(cmd, cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           timeout=STEP_TIMEOUT_S.get(name))
+    except subprocess.TimeoutExpired as ex:
+        return 1, f"step {name} timed out after {ex.timeout} s"
     return r.returncode, r.stdout
 
 
