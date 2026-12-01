@@ -688,7 +688,7 @@ def run_review(task_id, base, head, provider_name="codex", root=config.REPO_ROOT
         record["codex_reset_at"] = reset.isoformat(timespec="seconds")
     if model:
         record["model"] = model
-    if route.same_family(used, author):  # the reviewer shares the author's model family (#626): ordered last and flagged
+    if route.same_family(used, author):  # the reviewer shares the author's model family (#626): keeps its chain place and is flagged
         record["same_family"] = True
     if route_rec:
         record["route"] = route_rec

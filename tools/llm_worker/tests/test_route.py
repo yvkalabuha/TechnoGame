@@ -176,6 +176,15 @@ class RealOrderTest(unittest.TestCase):
         r = route.pick("review-diff", "claude", full(gem=100), NOW)
         self.assertEqual((r["pick"], r["skipped"][0]["link"]), ("deepseek", "agy-gemini"))
 
+    def test_idle_codex_is_lifted_on_the_real_chain_and_gemini_never_moves(self):
+        r = route.pick("review-diff", "claude", full(codex=5), NOW)
+        self.assertEqual(r["order"], ["agy-gemini", "codex", "deepseek", "agy-sonnet"])
+        self.assertEqual((r["reorder"][0]["link"], r["reorder"][0]["from"], r["reorder"][0]["to"]), ("codex", 2, 1))
+        r = route.pick("review-diff", "claude", full(gem=100, codex=5), NOW)
+        self.assertEqual(r["pick"], "codex")
+        for case in (full(codex=5), full(gem=100, codex=5), full(gem=5, codex=5), full()):
+            self.assertNotIn("agy-gemini", [x["link"] for x in route.pick("review-diff", "claude", case, NOW)["reorder"]])
+
     def test_gemini_author_keeps_gemini_first_but_flagged(self):
         r = route.pick("review-diff", "gemini", full(), NOW)
         self.assertEqual((r["order"][0], r["same_family"]), ("agy-gemini", ["agy-gemini"]))
