@@ -2,7 +2,7 @@
 id: TASK-0246
 title: "Metrics in the database: second-review model quality, GitHub CI and CodeQL runs, game speed at landing (#653)"
 tags: [task, platform, draft]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS
+status: DONE
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer
@@ -14,6 +14,7 @@ related: [TASK-0225, TASK-0226]
 approved_by: owner
 approved_at: 2026-12-01
 approval_ref: "#653"
+review_ref: "reviewer: APPROVE f6ec5cac (rechecks of 1b41daad, 8595a54a); agy-gemini second review accept with 1 medium, 3 low to DEBT-0161; owner #656; landed 7cacf39"
 created: 2026-12-01
 ---
 
