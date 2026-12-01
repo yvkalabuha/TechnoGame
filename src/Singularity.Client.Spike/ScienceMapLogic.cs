@@ -139,6 +139,41 @@ public static class ScienceMapLogic
         return r;
     }
 
+    /// <summary>The «start anyway» button belongs to one refused command: the last result is that command's own, a science order and a refusal for confirmation, and its acknowledged twin is kept.</summary>
+    public static bool ConfirmBelongs(string labelKey, string reason, object? lastCommand, object? sentCommand, bool haveAck) =>
+        haveAck && labelKey == "cmd.sci" && reason == "NeedsConfirmation" && lastCommand != null && ReferenceEquals(lastCommand, sentCommand);
+
+    /// <summary>The coverage the session names in the warning of an accepted order ("accepted; the money covers only 45 % of ..."), or null when the order carried none.</summary>
+    public static string? WarnPercent(string message)
+    {
+        const string head = "accepted; the money covers only ";
+        if (!message.StartsWith(head, StringComparison.Ordinal)) return null;
+        int end = message.IndexOf(" of ", head.Length, StringComparison.Ordinal);
+        return end < 0 ? null : message[head.Length..end];
+    }
+
+    /// <summary>The draft without the topics that left the live path while the sheet was open (an institute finished them): the whole plan must not be refused for a row the player cannot see.</summary>
+    public static ImmutableArray<QueuePlan> LivePlan(ImmutableArray<QueuePlan> draft, PathView? path)
+    {
+        if (path == null) return draft;
+        var b = ImmutableArray.CreateBuilder<QueuePlan>(draft.Length);
+        foreach (var q in draft)
+        {
+            var keep = ImmutableArray.CreateBuilder<int>();
+            foreach (int node in q.Nodes) { bool live = false; foreach (var pn in path.Nodes) if (pn.Node == node) { live = true; break; } if (live) keep.Add(node); }
+            b.Add(new QueuePlan(q.Slot, keep.ToImmutable()));
+        }
+        return b.MoveToImmutable();
+    }
+
+    /// <summary>The edges of the route: for every path node, the requirement members that are on the path too (one source: the session's path; no graph search of the client).</summary>
+    public static List<(int From, int To)> PathEdges(IReadOnlyList<int> rows, Func<int, IEnumerable<int>> members)
+    {
+        var on = new HashSet<int>(rows); var res = new List<(int, int)>();
+        foreach (int row in rows) foreach (int m in members(row)) if (on.Contains(m)) res.Add((m, row));
+        return res;
+    }
+
     public enum Outcome { Unknown, Applied, Refused }
 
     /// <summary>What the session logged for the command with <paramref name="localN"/> of the player, from the entry <paramref name="from"/> on: the log reads

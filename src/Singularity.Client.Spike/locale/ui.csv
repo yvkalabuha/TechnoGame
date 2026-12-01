@@ -486,6 +486,7 @@ sci.months,{0} mo.,{0} мес.
 sci.notice,An institute is free: give it a node.,Институт свободен: назначьте ему тему.
 sci.notice.ok,Got it,Понятно
 sci.confirm,The money will cover less than 60 % of what the institutes ask. Start anyway?,Денег хватит меньше чем на 60 % от заявленного институтами. Начать всё равно?
+sci.warn.under,Accepted. The money covers only {0} of what the institutes ask: research will go slower,Принято. Денег хватает только на {0} от заявленного институтами: исследования пойдут медленнее
 sci.confirm.go,Start anyway,Начать всё равно
 sci.dirs,Directions: {0},Направления: {0}
 sci.main,main,осн.

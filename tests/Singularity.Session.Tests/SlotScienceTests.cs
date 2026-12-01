@@ -225,6 +225,24 @@ public class SlotScienceTests
     }
 
     [Fact]
+    public void FocusOff_QuotedForAnotherNode_DoesNotSwitchOffTheFocusOfTheActiveOne()
+    {
+        SliceSession s = Make(2, player: 0);
+        int[] f = Frontier(s, 0);
+        Assert.True(s.Submit(SourceClass.Player, 0, 0, new AssignNode(0, 0, f[0])).Accepted);
+        Assert.True(s.Submit(SourceClass.Player, 0, 1, new SetFocus(0, 0, 2, false, f[0])).Accepted);
+        s.StepThroughMonth(0);
+        var h = new InstituteHandle(0, 0);
+        Assert.Equal(2, s.World.SlotOrders!.FocusLevel(h));
+        Assert.True(s.Submit(SourceClass.Player, 0, 2, new SetFocus(0, 0, 0, false, f[1])).Accepted);   // the off order of a topic the slot left
+        s.StepThroughMonth(1);
+        Assert.Equal(2, s.World.SlotOrders.FocusLevel(h));
+        Assert.True(s.Submit(SourceClass.Player, 0, 3, new SetFocus(0, 0, 0, false, f[0])).Accepted);
+        s.StepThroughMonth(2);
+        Assert.Equal(0, s.World.SlotOrders.FocusLevel(h));
+    }
+
+    [Fact]
     public void Focus_SpeedsTheNodeUpAndCostsMore_ItCannotBeChangedAtOnce_AndLevelZeroIsOff()
     {
         SliceSession plain = Make(2, player: 0), focused = Make(2, player: 0);

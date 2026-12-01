@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Immutable;
 using Singularity.Client.Spike;
 using Singularity.Core.Commands;
@@ -265,5 +266,45 @@ public class ScienceMapLogicTests
         Assert.True(ScienceMapLogic.CanMove(plan, 5, -1, 3));
         var moved = ScienceMapLogic.Reassign(plan, 5, 1, 4);
         Assert.Contains(5, moved.First(q => q.Slot == 1).Nodes);
+    }
+
+    [Fact]
+    public void TheConfirmation_BelongsToTheExactRefusedCommand_Only()
+    {
+        var refused = new object(); var newer = new object();
+        Assert.True(ScienceMapLogic.ConfirmBelongs("cmd.sci", "NeedsConfirmation", refused, refused, true));
+        Assert.False(ScienceMapLogic.ConfirmBelongs("cmd.sci", "NeedsConfirmation", refused, newer, true));   // a newer plan was sent after the refusal
+        Assert.False(ScienceMapLogic.ConfirmBelongs("cmd.retire", "NeedsConfirmation", refused, refused, true));   // another command's refusal
+        Assert.False(ScienceMapLogic.ConfirmBelongs("cmd.sci", "NodeKnown", refused, refused, true));
+        Assert.False(ScienceMapLogic.ConfirmBelongs("cmd.sci", "NeedsConfirmation", null, null, true));
+        Assert.False(ScienceMapLogic.ConfirmBelongs("cmd.sci", "NeedsConfirmation", refused, refused, false));
+    }
+
+    [Fact]
+    public void AnAcceptedOrderKeepsItsUnderfundingWarning()
+    {
+        Assert.Equal("45 %", ScienceMapLogic.WarnPercent("accepted; the money covers only 45 % of what the institutes ask after the start"));
+        Assert.Equal("30 %", ScienceMapLogic.WarnPercent("accepted; the money covers only 30 % of what the institutes ask after the plan starts"));
+        Assert.Null(ScienceMapLogic.WarnPercent("accepted"));
+        Assert.Null(ScienceMapLogic.WarnPercent(""));
+    }
+
+    [Fact]
+    public void ThePlanSentIsTheLiveOne_ATopicThatLeftThePathIsDropped()
+    {
+        var plan = System.Collections.Immutable.ImmutableArray.Create(new QueuePlan(0, System.Collections.Immutable.ImmutableArray.Create(5, 6)), new QueuePlan(1, System.Collections.Immutable.ImmutableArray.Create(7)));
+        var path = new PathView(System.Collections.Immutable.ImmutableArray.Create(new PathNodeView(6, default, default, true), new PathNodeView(7, default, default, true)), default, default, 0);
+        var live = ScienceMapLogic.LivePlan(plan, path);
+        Assert.Equal(new[] { 6 }, live[0].Nodes.ToArray());
+        Assert.Equal(new[] { 7 }, live[1].Nodes.ToArray());
+        Assert.Equal(plan, ScienceMapLogic.LivePlan(plan, null));
+    }
+
+    [Fact]
+    public void TheRouteLine_ConnectsOnlyPathNodesThatRequireEachOther()
+    {
+        // rows 1, 2, 3 on the path; 2 requires 1; 3 requires 2 or 9 (9 is the alternative the session did not choose)
+        var edges = ScienceMapLogic.PathEdges(new[] { 1, 2, 3 }, r => r switch { 2 => new[] { 1 }, 3 => new[] { 2, 9 }, _ => System.Array.Empty<int>() });
+        Assert.Equal(new[] { (1, 2), (2, 3) }, edges.ToArray());
     }
 }

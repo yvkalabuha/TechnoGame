@@ -119,4 +119,13 @@ public class NodeDensityTests
         var full = new[] { new PlateBox(0, 0, 400, 300) };
         Assert.Equal(0, PlateFit.PlaceBadges(wants, full, Area, 4f, new PlateBox[16], placed, drawn));
     }
+
+    [Fact]
+    public void Marks_offset_by_15_du_on_both_axes_overlap_and_make_a_summary()
+    {
+        // B stands at (115, 15) from the origin, A at (100, 0): the squares of 16 du overlap although the centres are 21 du apart
+        float rb = MathF.Sqrt(115f * 115f + 15f * 15f) / 100f, ab = MathF.Atan2(15f, 115f) * 180f / MathF.PI;
+        var show = Run(new[] { 1f, rb }, new[] { 0f, ab }, new[] { 0, 0 }, 100f, 16f, 1);
+        Assert.Equal(SectorShow.Summary, show[0]);
+    }
 }

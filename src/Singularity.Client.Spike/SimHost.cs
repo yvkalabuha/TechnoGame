@@ -17,7 +17,7 @@ namespace Singularity.Client.Spike;
 public enum CmdStatus { None, Pending, Applied, Rejected, Error }
 
 /// <summary>Result of the last command, language-neutral (the UI formats it): <paramref name="Reason"/> and <paramref name="Message"/> are Session text, shown under F3 only.</summary>
-public sealed record CmdResult(CmdStatus Status, string LabelKey, int LabelArg, string Reason, string Message);
+public sealed record CmdResult(CmdStatus Status, string LabelKey, int LabelArg, string Reason, string Message, SliceCommand Command = null);
 
 /// <summary>What the UI thread reads: one immutable reference, replaced by the simulation thread (ADR-0014 п. 4).
 /// <paramref name="Pending"/> = accepted commands that no tick has applied yet (always so while paused); <paramref name="CmdSeq"/> counts handled commands.</summary>
@@ -112,13 +112,13 @@ public sealed class SimHost : IDisposable
             {
                 if (_pending == 0) _outcomeMark = _session.Outcomes.Count;   // the outcomes of this batch start here
                 CommandVerdict v = _session.Submit(SourceClass.Player, 0, ++_localN, command);
-                if (v.Accepted) { _pending++; _lastN = _localN; _last = new CmdResult(CmdStatus.Pending, labelKey, labelArg, "", ""); }
-                else _last = new CmdResult(CmdStatus.Rejected, labelKey, labelArg, v.Reason.ToString(), v.Message);
+                if (v.Accepted) { _pending++; _lastN = _localN; _last = new CmdResult(CmdStatus.Pending, labelKey, labelArg, "", v.Message == "accepted" ? "" : v.Message, command); }   // an accepted order may carry the underfunding warning
+                else _last = new CmdResult(CmdStatus.Rejected, labelKey, labelArg, v.Reason.ToString(), v.Message, command);
             }
             catch (Exception e)
             {
                 // The failure belongs to this command; it does not disturb commands that are still pending.
-                _last = new CmdResult(CmdStatus.Error, labelKey, labelArg, e.GetType().Name, e.Message);
+                _last = new CmdResult(CmdStatus.Error, labelKey, labelArg, e.GetType().Name, e.Message, command);
             }
             Publish();
         });

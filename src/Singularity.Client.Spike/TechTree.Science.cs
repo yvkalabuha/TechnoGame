@@ -35,7 +35,7 @@ public sealed partial class TechTree
     int _page, _selInst = -1, _goalNum, _noticeSeen, _cancelAsk = -1;
     bool _freeNotice, _planOpen, _fromReserve;
     ImmutableArray<QueuePlan> _draft = ImmutableArray<QueuePlan>.Empty;
-    SliceCommand _sentAck;
+    SliceCommand _sentAck, _sentFor;   // the refused command and its acknowledged twin: the confirmation belongs to exactly this one
     bool _shotAssignEnabled, _shotConfirm; string _shotReason; int _shotQueueRows = -1;
     int _cmpA = -1;                                   // node row marked as A of the comparison (Б is the selected node)
     int[] _pathRows = Array.Empty<int>(); string[] _pathNum = Array.Empty<string>(); object _pathRef;   // the path on the map, numbered once per new path
@@ -102,6 +102,9 @@ public sealed partial class TechTree
     {
         if (_state == null || _routeBase == null || _pathRows.Length == 0 || _goalNum <= 0) return;
         _route = ScienceMapLogic.RouteWithPath(_routeBase, _pathRows);
+        var rq = _host.Data.Nodes.Requires;
+        _pathEdges.Clear();
+        _pathEdges.AddRange(ScienceMapLogic.PathEdges(_pathRows, row => { var l = new List<int>(); for (int g = rq.GroupStart[row]; g < rq.GroupStart[row + 1]; g++) foreach (int m in rq.GroupMembers(g)) l.Add(m); return l; }));
     }
 
     void DrawPathNumbers()
@@ -278,7 +281,7 @@ public sealed partial class TechTree
     // ---- commands ----
     void Send(SliceCommand command, SliceCommand acknowledged = null, string key = "cmd.sci")
     {
-        _sentAck = acknowledged;
+        _sentAck = acknowledged; _sentFor = command;
         _host.Submit(command, key);
         _insetDirty = true;
     }
@@ -311,8 +314,10 @@ public sealed partial class TechTree
             string why = s.Last.Status == CmdStatus.Rejected ? Loc.TOr("refusal." + s.Last.Reason, s.Last.Reason) : s.Last.Status == CmdStatus.Error ? s.Last.Reason : "";
             var lab = Ui.Wrap(Loc.T("cmd." + s.Last.Status, Loc.T("cmd.sci"), why), 14, Ui.Ink2);
             _inset.AddChild(s.Last.Status is CmdStatus.Rejected or CmdStatus.Error ? Ui.MarkedRow(Ui.Alarm, lab) : lab);
+            if (s.Last.Status is CmdStatus.Pending or CmdStatus.Applied && ScienceMapLogic.WarnPercent(s.Last.Message) is { } pct)
+                _inset.AddChild(Ui.MarkedRow(Ui.Warn, Ui.Wrap(Loc.T("sci.warn.under", pct), 14, Ui.Ink)));   // accepted, but the money covers less than 60 %
         }
-        if (s.Last.Status == CmdStatus.Rejected && s.Last.Reason == nameof(CommandRefusal.NeedsConfirmation) && _sentAck != null)
+        if (s.Last.Status == CmdStatus.Rejected && ScienceMapLogic.ConfirmBelongs(s.Last.LabelKey, s.Last.Reason, s.Last.Command, _sentFor, _sentAck != null))
         {
             _inset.AddChild(new HSeparator());
             _shotConfirm = true;
@@ -565,8 +570,12 @@ public sealed partial class TechTree
                 if (next != from && !room) _inset.AddChild(Ui.Wrap(Loc.T("sci.plan.full", next + 1), 14, Ui.Ink));   // the refusal is visible: the topic stays where it is
             }
         }
-        var plan = _draft;
-        _inset.AddChild(Act("sci.plan.apply", () => { _planOpen = false; Send(new ApplyQueues(Player, plan), new ApplyQueues(Player, plan, true)); }, true, true));
+        _inset.AddChild(Act("sci.plan.apply", () =>
+        {
+            _planOpen = false;
+            var live = ScienceMapLogic.LivePlan(_draft, _host.Snap?.Science?.Path);   // a topic finished while the sheet was open is not sent
+            Send(new ApplyQueues(Player, live), new ApplyQueues(Player, live, true));
+        }, true, true));
         _inset.AddChild(Act("sci.plan.cancel", () => { _planOpen = false; _insetDirty = true; }));
     }
 }

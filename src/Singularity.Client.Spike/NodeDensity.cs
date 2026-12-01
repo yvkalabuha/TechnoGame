@@ -21,7 +21,7 @@ public static class NodeDensity
     public static void Pick(ReadOnlySpan<float> ring, ReadOnlySpan<float> degrees, ReadOnlySpan<int> sector, float unit, float markSide, Span<SectorShow> show)
     {
         show.Fill(SectorShow.Marks);
-        float need = markSide + MinGapDu, need2 = need * need;
+        float need = markSide + MinGapDu;
         for (int i = 0; i < ring.Length; i++)
         {
             if (sector[i] < 0 || sector[i] >= show.Length || show[sector[i]] == SectorShow.Summary) continue;
@@ -30,8 +30,8 @@ public static class NodeDensity
             {
                 if (sector[j] != sector[i]) continue;
                 float aj = degrees[j] * (MathF.PI / 180f), dx = MathF.Cos(aj) * ring[j] * unit - xi, dy = MathF.Sin(aj) * ring[j] * unit - yi;
-                // the marks are squares of a side: they keep the gap when either axis is far enough
-                if (MathF.Abs(dx) < need && MathF.Abs(dy) < need && dx * dx + dy * dy < need2) { show[sector[i]] = SectorShow.Summary; break; }
+                // the marks are squares: they keep the gap when either axis is far enough (a diagonal offset of 15 du still overlaps)
+                if (MathF.Abs(dx) < need && MathF.Abs(dy) < need) { show[sector[i]] = SectorShow.Summary; break; }
             }
         }
     }

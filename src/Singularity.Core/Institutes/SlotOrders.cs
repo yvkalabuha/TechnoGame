@@ -311,6 +311,9 @@ public sealed class SlotOrders
         int active = _probe.ActiveNode(c.Actor, c.Slot, month);
         if (c.Level == 0)
         {
+            // An off order quoted for another topic is stale (the slot moved on, the focus there is a new purchase): nothing to switch off.
+            if (c.Node > 0 && FocusNode(h) != c.Node)
+                return CommandVerdict.Ok;
             // Off is allowed at any time, but it counts as a choice: switching on again waits out the period like any other change.
             if (FocusLevel(h) == 0)
                 return CommandVerdict.Ok;

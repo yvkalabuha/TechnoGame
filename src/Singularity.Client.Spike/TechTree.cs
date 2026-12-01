@@ -39,6 +39,7 @@ public sealed partial class TechTree : Control
     int _selected = -1;                              // node row
     int _lastSciNode, _lastSciGoal; long _sciSig;
     St[] _state; bool[] _route, _routeBase; int _root = -1, _goal = -1;
+    readonly List<(int From, int To)> _pathEdges = new();   // the route line: one source, the session's path when a goal is set
     List<int> _path = new();                         // root -> goal chain (route line)
     NodeView[] _nv; int[] _depth;
     readonly Dictionary<int, int> _rowOfNumber = new();
@@ -277,7 +278,6 @@ public sealed partial class TechTree : Control
             var cl = Closure(pg, known);
             for (int k = 0; k < n; k++) _route[k] |= cl[k];
         }
-        ApplyPathRoute();
         _dep = new List<int>[n];
         for (int i = 0; i < n; i++) _dep[i] = new List<int>();
         var rqd = nodes.Requires;
@@ -287,6 +287,9 @@ public sealed partial class TechTree : Control
         _depth = new int[n];
         for (int i = 0; i < n; i++) _depth[i] = Depth(i, known, new Dictionary<int, int>());
         _path = RoutePath(n);
+        _pathEdges.Clear();
+        for (int k = 0; k + 1 < _path.Count; k++) _pathEdges.Add((_path[k], _path[k + 1]));   // without the session's path (no goal): the root-to-goal chain of the why-not
+        ApplyPathRoute();   // with it, the path of the session replaces both the route and the line
         Layout();
     }
 
@@ -541,8 +544,8 @@ public sealed partial class TechTree : Control
                     }
         // the continuous route from the root of «why not» to the goal
         // A5: the route is a wide band with a dashed light centre (a double dashed line); the links of the selected node are a thin solid line, so the two differ in grey too.
-        for (int k = 0; k + 1 < _path.Count; k++) { var ch = Channel(_path[k], _path[k + 1]); _cv.DrawPolyline(ch, Ui.Paper, 9f, true); _cv.DrawPolyline(ch, Ui.Command, 5f, true); }
-        for (int k = 0; k + 1 < _path.Count; k++) { var ch = Channel(_path[k], _path[k + 1]); for (int j = 0; j + 1 < ch.Length; j++) _cv.DrawDashedLine(ch[j], ch[j + 1], Ui.Sheet, 1.8f, 5f, true); }
+        foreach (var (pa, pb) in _pathEdges) { var ch = Channel(pa, pb); _cv.DrawPolyline(ch, Ui.Paper, 9f, true); _cv.DrawPolyline(ch, Ui.Command, 5f, true); }
+        foreach (var (pa, pb) in _pathEdges) { var ch = Channel(pa, pb); for (int j = 0; j + 1 < ch.Length; j++) _cv.DrawDashedLine(ch[j], ch[j + 1], Ui.Sheet, 1.8f, 5f, true); }
 
         for (int i = 0; i < nodes.Count; i++) if (Shown(i)) DrawNode(i);
         DrawSectorSummaries();
@@ -997,7 +1000,7 @@ public sealed partial class TechTree : Control
         occupied.Add(barKeepOut); occupied.Add(new Rect2(_legendBtn.Position - new Vector2(0, 6), _legendBtn.Size + new Vector2(6, 12)));
         if (Step >= ZoomSteps.Effects) for (int i = 0; i < nodes.Count; i++) if (Area.Grow(40).HasPoint(PosOf(i))) { occupied.Add(YearRect(i).Grow(1)); }
         // The route is an obstacle too, so that no label sits on it.
-        for (int k = 0; k + 1 < _path.Count; k++) { var ch = Channel(_path[k], _path[k + 1]); for (int j = 0; j + 1 < ch.Length; j++) AddSegment(occupied, ch[j], ch[j + 1], 3f); }
+        foreach (var (pa, pb) in _pathEdges) { var ch = Channel(pa, pb); for (int j = 0; j + 1 < ch.Length; j++) AddSegment(occupied, ch[j], ch[j + 1], 3f); }
         if (_labelText == null || _labelText.Length != nodes.Count) _labelText = new string[nodes.Count]; else Array.Clear(_labelText);
         var order = _lbOrder; order.Clear();
         void Add(int i) { if (i >= 0 && !order.Contains(i)) order.Add(i); }
