@@ -18,9 +18,8 @@
 - TASK-0240 [IN_PROGRESS] Globe relief and rivers: draw baked terrain (mountains, swamps, forests) and Natural Earth rivers on the globe in the paper style - Gemini design, then client (#528, #642) (developer)
 - TASK-0241 [IN_PROGRESS] Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639) (developer)
 - TASK-0242 [IN_PROGRESS] Security debt: mods and saves input limits - YAML depth and size, symlinks in mod folders, enum range checks in CommandCodec (DEBT-0146) (developer)
-- TASK-0243 [IN_PROGRESS] Tooling debt: agy image quota in llm_limits, Codex sketch fallback, MapBuilder download test cleanup (DEBT-0152, 0154, 0155) (developer)
+- TASK-0244 [IN_PROGRESS] Top bar in the common strategy layout: flag and budget on the left with a budget tooltip, time controls and date on the right (#647) - Gemini sketch, then client (developer)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
-- TASK-0244 [APPROVED] Top bar in the common strategy layout: flag and budget on the left with a budget tooltip, time controls and date on the right (#647) - Gemini sketch, then client (developer)
 <!-- registry:active:end -->
 
 ## Блокеры

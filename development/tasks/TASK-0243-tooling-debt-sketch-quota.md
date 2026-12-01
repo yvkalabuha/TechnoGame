@@ -2,7 +2,7 @@
 id: TASK-0243
 title: "Tooling debt: agy image quota in llm_limits, Codex sketch fallback, MapBuilder download test cleanup (DEBT-0152, 0154, 0155)"
 tags: [task, platform, draft]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS
+status: DONE
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer
@@ -14,6 +14,7 @@ related: [TASK-0238, TASK-0240]
 approved_by: owner
 approved_at: 2026-12-01
 approval_ref: "владелец 2026-12-01: «делай долги»"
+review_ref: "reviewer: APPROVE 926274b1 (recheck); deepseek second review 2 rounds, fixes 15016fd6, accept with 1 medium to DEBT-0158; landed 3dbc32c"
 created: 2026-12-01
 ---
 
