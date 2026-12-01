@@ -67,7 +67,7 @@ public sealed class AllianceTable
         return false;
     }
 
-    public static AllianceTable Load(string path) => Parse(File.ReadAllText(path), path);
+    public static AllianceTable Load(string path) => Parse(ModFiles.ReadLimited(path), path);
 
     public static AllianceTable Parse(string text, string file)
     {

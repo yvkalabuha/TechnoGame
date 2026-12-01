@@ -24,8 +24,16 @@ public static class StrictYaml
         "~", "null", "Null", "NULL",
     ];
 
+    /// <summary>Largest accepted YAML text in characters (hostile or broken input guard, DEBT-0146).</summary>
+    public const int MaxTextLength = 8 * 1024 * 1024;
+
+    /// <summary>Deepest accepted nesting of sequences and mappings.</summary>
+    public const int MaxDepth = 64;
+
     public static YNode Parse(string text, string file)
     {
+        if (text.Length > MaxTextLength)
+            throw new DataLoadException($"{file}: YAML text is larger than {MaxTextLength} characters");
         // A mod written on Windows may use CRLF; scalars (block text) must not depend on the line ending (DEBT-0017).
         var parser = new Parser(new StringReader(text.Replace("\r\n", "\n", StringComparison.Ordinal)));
         try
@@ -35,7 +43,7 @@ public static class StrictYaml
             if (first is not DocumentStart)
                 throw new DataLoadException($"{file}: empty document");
 
-            YNode root = Read(parser, Next(parser, file), file);
+            YNode root = Read(parser, Next(parser, file), file, 0);
 
             Next<DocumentEnd>(parser, file);
             if (Next(parser, file) is not StreamEnd)
@@ -93,7 +101,7 @@ public static class StrictYaml
         return i < s.Length && (char.IsAsciiDigit(s[i]) || s[i] == '.');
     }
 
-    private static YNode Read(IParser parser, ParsingEvent ev, string file)
+    private static YNode Read(IParser parser, ParsingEvent ev, string file, int depth)
     {
         long line = ev.Start.Line;
         string where = string.Create(CultureInfo.InvariantCulture, $"{file}:{line}");
@@ -107,19 +115,21 @@ public static class StrictYaml
                 return new YScalar(file, line, s.Value, kind);
             case SequenceStart seq:
                 CheckNodeProperties(seq.Anchor, seq.Tag, where);
+                CheckDepth(depth + 1, where);
                 var items = new List<YNode>();
                 for (ParsingEvent next = Next(parser, file); next is not SequenceEnd; next = Next(parser, file))
-                    items.Add(Read(parser, next, file));
+                    items.Add(Read(parser, next, file, depth + 1));
                 return new YSeq(file, line, items);
             case MappingStart map:
                 CheckNodeProperties(map.Anchor, map.Tag, where);
-                return new YMap(file, line, ReadEntries(parser, file));
+                CheckDepth(depth + 1, where);
+                return new YMap(file, line, ReadEntries(parser, file, depth + 1));
             default:
                 throw new DataLoadException($"{where}: unexpected YAML event {ev.GetType().Name}");
         }
     }
 
-    private static List<KeyValuePair<string, YNode>> ReadEntries(IParser parser, string file)
+    private static List<KeyValuePair<string, YNode>> ReadEntries(IParser parser, string file, int depth)
     {
         var entries = new List<KeyValuePair<string, YNode>>();
         for (ParsingEvent next = Next(parser, file); next is not MappingEnd; next = Next(parser, file))
@@ -141,9 +151,15 @@ public static class StrictYaml
                 if (string.Equals(entries[i].Key, key.Value, StringComparison.Ordinal))
                     throw new DataLoadException($"{where}: duplicate key '{key.Value}'");
             }
-            entries.Add(new(key.Value, Read(parser, Next(parser, file), file)));
+            entries.Add(new(key.Value, Read(parser, Next(parser, file), file, depth)));
         }
         return entries;
+    }
+
+    private static void CheckDepth(int depth, string where)
+    {
+        if (depth > MaxDepth)
+            throw new DataLoadException($"{where}: nesting is deeper than {MaxDepth} levels");
     }
 
     private static void CheckNodeProperties(AnchorName anchor, TagName tag, string where)

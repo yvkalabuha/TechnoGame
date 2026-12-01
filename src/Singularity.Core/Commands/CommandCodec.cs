@@ -163,7 +163,7 @@ public static class CommandCodec
     {
         using JsonDocument doc = JsonDocument.Parse(line);
         JsonElement r = doc.RootElement;
-        var key = new CommandKey(r.GetProperty("apply_tick").GetInt64(), (SourceClass)r.GetProperty("source").GetInt32(),
+        var key = new CommandKey(r.GetProperty("apply_tick").GetInt64(), ReadEnum<SourceClass>(r.GetProperty("source")),
             r.GetProperty("source_id").GetInt32(), r.GetProperty("local_n").GetInt32());
         int actor = r.GetProperty("actor").GetInt32();
         string kind = r.GetProperty("kind").GetString() ?? "";
@@ -182,7 +182,7 @@ public static class CommandCodec
             "cancel_mastery_programme" => new CancelMasteryProgramme(actor, r.GetProperty("process").GetInt32()),
             "refuse_proposal" => new RefuseProposal(actor, ReadHandle(r, "design"), r.GetProperty("close").GetBoolean()),
             "buy_licence" => new BuyLicence(actor, r.GetProperty("seller").GetInt32(), r.GetProperty("gen").GetInt32()),
-            "offer_licence" => new OfferLicence(actor, r.GetProperty("gen").GetInt32(), ReadRaw(r.GetProperty("m")), (SaleCircle)r.GetProperty("circle").GetInt32()),
+            "offer_licence" => new OfferLicence(actor, r.GetProperty("gen").GetInt32(), ReadRaw(r.GetProperty("m")), ReadEnum<SaleCircle>(r.GetProperty("circle"))),
             "fund_programme" => new FundProgramme(actor, r.GetProperty("node").GetInt32(), ReadRaw(r.GetProperty("amount"))),
             "set_priority_node" => new SetPriorityNode(actor, r.GetProperty("slot").GetInt32(), r.GetProperty("node").GetInt32()),
             "build_institute" => new BuildInstitute(actor, r.GetProperty("slot").GetInt32()),
@@ -283,6 +283,14 @@ public static class CommandCodec
         sb.Append(']');
     }
 
+    // A cast alone accepts any int; an undefined value is a format error (DEBT-0146).
+    private static T ReadEnum<T>(JsonElement e) where T : struct, Enum
+    {
+        int value = e.GetInt32();
+        var result = (T)Enum.ToObject(typeof(T), value);
+        return Enum.IsDefined(result) ? result : throw new FormatException($"{typeof(T).Name} value {value} is not defined.");
+    }
+
     private static ImmutableArray<int> ReadInts(JsonElement e)
     {
         var b = ImmutableArray.CreateBuilder<int>();
@@ -305,7 +313,7 @@ public static class CommandCodec
         {
             var b = ImmutableArray.CreateBuilder<IntelTarget>();
             foreach (JsonElement pair in tg.EnumerateArray())
-                b.Add(new IntelTarget(pair[0].GetInt32(), (IntelMode)pair[1].GetInt32()));
+                b.Add(new IntelTarget(pair[0].GetInt32(), ReadEnum<IntelMode>(pair[1])));
             targets = b.ToImmutable();
         }
         return new SetBudgetShares(actor, new BudgetShares(v[0], v[1], v[2], v[3], v[4], security), targets);
