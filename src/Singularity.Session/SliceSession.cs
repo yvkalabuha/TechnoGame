@@ -19,8 +19,8 @@ namespace Singularity.Session;
 /// </summary>
 public sealed partial class SliceSession
 {
-    /// <summary>Version of the public surface of the session (ADR-0014 п. 6): raised with every change of the views or of <see cref="SliceRunConfig"/>; the surface test pins it. 28 (TASK-0187) adds the slot science model: <c>SliceRunConfig.ScienceSlots</c>, the commands <c>AssignNode</c>/<c>Unassign</c>/<c>ReorderQueue</c>/<c>SetFocus</c>, <c>ActorView.Slots</c> (<c>SlotScienceView</c>) and the slot fields of <c>InstituteView</c>; 27 (TASK-0171) turns the five levers of wave 1 on by default (<c>Reserve</c>, <c>Institutes</c>, <c>Intelligence</c>, <c>LicenceMarket</c> and the new <c>AdviserForPlayer</c>), adds <c>SliceRunConfig.Legacy</c> (all off) and <c>GameData.Alliances</c>; 26 (TASK-0151) adds the research institutes (see session-surface.v26.txt): <c>SliceRunConfig.Institutes</c>, <c>ActorView.Institutes</c> (<c>InstituteView</c>) and the commands <c>SetPriorityNode</c>/<c>BuildInstitute</c>; 25 (TASK-0153) adds <c>SliceRunConfig.AdviserActors</c>, <c>AdviserRefuseYears</c>, <c>AdviserMaxLines</c>, <c>PolicyDecisionView.Proposals</c>, <c>ProposalView</c> and the command <c>RefuseProposal</c>; 24 (TASK-0160) adds <c>SliceRunConfig.Intelligence</c>, <c>ActorInputsView.Intel</c> (<c>IntelView</c>, <c>IntelTargetView</c>), the seventh item <c>BudgetShares.Security</c> and <c>SetBudgetShares.Targets</c> with their refusals; 23 (TASK-0152) adds the licence market: <see cref="SliceRunConfig.LicenceMarket"/>, <c>LicenceExternalActors</c>, <c>Alliances</c>, the commands <c>BuyLicence</c>/<c>OfferLicence</c> (<c>CommandVerdict.Licence</c>, <c>Offer</c>), <c>ActorView.Market</c> (<c>LicenceMarketView</c>) and <c>DesignView.LicensedFrom</c>; 22 (TASK-0150) adds <c>SliceRunConfig.Reserve</c>, <c>ActorInputsView.Reserve</c> (<c>ReserveView</c>) and the command <c>FundProgramme</c> with its refusals; 21 (TASK-0119) adds <c>ActorView.Alloy</c> (<c>AlloyCoverage</c>) and <c>ActorView.Research</c> (<c>ResearchView</c>); 20 (TASK-0147) adds <c>SliceRunConfig.ResearchWeightByDiscipline</c> and <c>DisciplineWeight</c>; 19 (TASK-0147) adds <c>SliceRunConfig.AheadCostK</c>, <c>AheadCostPow</c>, <c>AheadCostMax</c> (ahead-of-time cost of a node, #458); 18 (TASK-0134) adds <c>SliceRunConfig.HcapGrowthPerYear</c>, <c>HcapGrowthMax</c>, <c>MasteryXProg</c>, <c>MasteryUpkeepMult</c>, <c>MasteryRules</c> and the commands <c>StartMasteryProgramme</c>/<c>CancelMasteryProgramme</c> (<c>CommandVerdict.Mastery</c> carries the <c>why_not</c> code); 17 (TASK-0131) adds <c>SliceRunConfig.CostMultG5</c> and <c>CostMultG6</c> (c_n multipliers of generations 5 and 6, a calibration parameter); 16 (TASK-0131) makes <c>LicenceView.Mask</c> and <c>OfferMask</c> a two-word <c>LicenceMask</c> (nodes 1…127); 15 (TASK-0130, ADR-0025) adds <c>SliceRunConfig.ViewScope</c>, <c>SetViewSubscription</c>, <c>RebuildView</c> and <c>NodeList.IsPresent</c>; 14 (TASK-0122) adds <c>SliceRunConfig.BudgetRule</c> (a Lab measurement switch); 13 (TASK-0115) makes <c>DesignHandle(Slot, Generation)</c> mandatory: <c>Submit</c> takes commands about a design by handle, <c>WhyNotTarget.Design</c> takes a handle, <c>DesignView.Handle</c>; 12 (TASK-0113) renames <c>DesignView.Generation</c> to <c>SlotGeneration</c>; 11 (TASK-0103 R1) replaces <c>ActorView.Nodes</c> (an <c>ImmutableArray</c> of record-class <c>NodeView</c>) by the compact <c>NodeList</c> of record-struct <c>NodeView</c>; 10 (TASK-0099) adds <c>DesignView.Generation</c> (slot generation, ADR-0005 p. 3); 9 (TASK-0078, ADR-0017) adds <c>HashCheckpoints</c>/<c>HashEveryTick</c>, makes <c>SliceView.StateHash</c> nullable and <c>LastHash</c> lazy (owner thread only); 0 was the surface before the read views; 8 (TASK-0063) adds the execution-only <c>SliceRunConfig.DailyTickProbe</c>; 7 (TASK-0058 step 5) drops <c>PilotChoice</c>/<c>IntroChannel</c> (I-OC and A41 SLOT are the build; <c>PilotForm</c>, <c>PilotProfiles</c> stay as options) and adds <c>RequirementView.PilotSlots</c>; 6 added <c>PilotForm</c>/<c>PilotProfiles</c>; 5 adds <c>PilotChoice</c> (HYP-0004 sketch); 4 adds the «К» parameters and <c>CapabilityTables</c> (L_C/L_P) to <c>SliceRunConfig</c>; 3 adds <c>LicenceView.Active</c>; 2 adds the step traces, <c>t_known</c> and the Requirement variants (SLICE_COMPOSITION §13.7).</summary>
-    public const int TestApiVersion = 28;
+    /// <summary>Version of the public surface of the session (ADR-0014 п. 6): raised with every change of the views or of <see cref="SliceRunConfig"/>; the surface test pins it. 29 (TASK-0194) adds <c>GoalView</c>/<c>GoalStage</c> and <c>SlotScienceView.Goal</c> (the air power goal, #565); 29 (TASK-0192) adds <c>MoneyDisplay</c> (the factor to 1990 dollars), <c>SlotScienceView.QueueLength</c> and the <c>Acknowledged</c> flag of <c>ApplyQueues</c>; 28 (TASK-0187) adds the slot science model: <c>SliceRunConfig.ScienceSlots</c>, the commands <c>AssignNode</c>/<c>Unassign</c>/<c>ReorderQueue</c>/<c>SetFocus</c>, <c>ActorView.Slots</c> (<c>SlotScienceView</c>) and the slot fields of <c>InstituteView</c>; 27 (TASK-0171) turns the five levers of wave 1 on by default (<c>Reserve</c>, <c>Institutes</c>, <c>Intelligence</c>, <c>LicenceMarket</c> and the new <c>AdviserForPlayer</c>), adds <c>SliceRunConfig.Legacy</c> (all off) and <c>GameData.Alliances</c>; 26 (TASK-0151) adds the research institutes (see session-surface.v26.txt): <c>SliceRunConfig.Institutes</c>, <c>ActorView.Institutes</c> (<c>InstituteView</c>) and the commands <c>SetPriorityNode</c>/<c>BuildInstitute</c>; 25 (TASK-0153) adds <c>SliceRunConfig.AdviserActors</c>, <c>AdviserRefuseYears</c>, <c>AdviserMaxLines</c>, <c>PolicyDecisionView.Proposals</c>, <c>ProposalView</c> and the command <c>RefuseProposal</c>; 24 (TASK-0160) adds <c>SliceRunConfig.Intelligence</c>, <c>ActorInputsView.Intel</c> (<c>IntelView</c>, <c>IntelTargetView</c>), the seventh item <c>BudgetShares.Security</c> and <c>SetBudgetShares.Targets</c> with their refusals; 23 (TASK-0152) adds the licence market: <see cref="SliceRunConfig.LicenceMarket"/>, <c>LicenceExternalActors</c>, <c>Alliances</c>, the commands <c>BuyLicence</c>/<c>OfferLicence</c> (<c>CommandVerdict.Licence</c>, <c>Offer</c>), <c>ActorView.Market</c> (<c>LicenceMarketView</c>) and <c>DesignView.LicensedFrom</c>; 22 (TASK-0150) adds <c>SliceRunConfig.Reserve</c>, <c>ActorInputsView.Reserve</c> (<c>ReserveView</c>) and the command <c>FundProgramme</c> with its refusals; 21 (TASK-0119) adds <c>ActorView.Alloy</c> (<c>AlloyCoverage</c>) and <c>ActorView.Research</c> (<c>ResearchView</c>); 20 (TASK-0147) adds <c>SliceRunConfig.ResearchWeightByDiscipline</c> and <c>DisciplineWeight</c>; 19 (TASK-0147) adds <c>SliceRunConfig.AheadCostK</c>, <c>AheadCostPow</c>, <c>AheadCostMax</c> (ahead-of-time cost of a node, #458); 18 (TASK-0134) adds <c>SliceRunConfig.HcapGrowthPerYear</c>, <c>HcapGrowthMax</c>, <c>MasteryXProg</c>, <c>MasteryUpkeepMult</c>, <c>MasteryRules</c> and the commands <c>StartMasteryProgramme</c>/<c>CancelMasteryProgramme</c> (<c>CommandVerdict.Mastery</c> carries the <c>why_not</c> code); 17 (TASK-0131) adds <c>SliceRunConfig.CostMultG5</c> and <c>CostMultG6</c> (c_n multipliers of generations 5 and 6, a calibration parameter); 16 (TASK-0131) makes <c>LicenceView.Mask</c> and <c>OfferMask</c> a two-word <c>LicenceMask</c> (nodes 1…127); 15 (TASK-0130, ADR-0025) adds <c>SliceRunConfig.ViewScope</c>, <c>SetViewSubscription</c>, <c>RebuildView</c> and <c>NodeList.IsPresent</c>; 14 (TASK-0122) adds <c>SliceRunConfig.BudgetRule</c> (a Lab measurement switch); 13 (TASK-0115) makes <c>DesignHandle(Slot, Generation)</c> mandatory: <c>Submit</c> takes commands about a design by handle, <c>WhyNotTarget.Design</c> takes a handle, <c>DesignView.Handle</c>; 12 (TASK-0113) renames <c>DesignView.Generation</c> to <c>SlotGeneration</c>; 11 (TASK-0103 R1) replaces <c>ActorView.Nodes</c> (an <c>ImmutableArray</c> of record-class <c>NodeView</c>) by the compact <c>NodeList</c> of record-struct <c>NodeView</c>; 10 (TASK-0099) adds <c>DesignView.Generation</c> (slot generation, ADR-0005 p. 3); 9 (TASK-0078, ADR-0017) adds <c>HashCheckpoints</c>/<c>HashEveryTick</c>, makes <c>SliceView.StateHash</c> nullable and <c>LastHash</c> lazy (owner thread only); 0 was the surface before the read views; 8 (TASK-0063) adds the execution-only <c>SliceRunConfig.DailyTickProbe</c>; 7 (TASK-0058 step 5) drops <c>PilotChoice</c>/<c>IntroChannel</c> (I-OC and A41 SLOT are the build; <c>PilotForm</c>, <c>PilotProfiles</c> stay as options) and adds <c>RequirementView.PilotSlots</c>; 6 added <c>PilotForm</c>/<c>PilotProfiles</c>; 5 adds <c>PilotChoice</c> (HYP-0004 sketch); 4 adds the «К» parameters and <c>CapabilityTables</c> (L_C/L_P) to <c>SliceRunConfig</c>; 3 adds <c>LicenceView.Active</c>; 2 adds the step traces, <c>t_known</c> and the Requirement variants (SLICE_COMPOSITION §13.7).</summary>
+    public const int TestApiVersion = 29;
 
     private SliceView _view = null!;
     private long _month = -1;
@@ -55,6 +55,7 @@ public sealed partial class SliceSession
         _knowsProcess = KnowsProcess;
         _subscribed = world.Config.ViewScope == ViewScope.Subscribed ? new bool[world.Scenario.ActorCount] : null;
         world.RefreshAirPower(0);   // the index the AI of month 0 reads
+        world.RefreshGoal(0);
         _hash = ComputeHash();
         Layout = ViewBuilder.Layout(world);
         _view = ViewBuilder.Snapshot(world, Tick, _hash, _month, null, null, _subscribed);
@@ -192,6 +193,14 @@ public sealed partial class SliceSession
             if (before >= _world.Institutes.SlotParameters.UnderfundedBelow && !assign.Acknowledged)
                 return CommandVerdict.Refuse(CommandRefusal.NeedsConfirmation, $"after the start the money covers {percent} of what the institutes ask (now {before.Raw * 100 / Fx6.Scale} %): send the command with Acknowledged to start anyway");
             slotWarning = $"accepted; the money covers only {percent} of what the institutes ask after the start";
+        }
+
+        if (command is ApplyQueues plan && PlanCoverage(plan, NextStepMonth, out Fx6 planBefore) is { } planAfter && planAfter < _world.Institutes!.SlotParameters.UnderfundedBelow)
+        {
+            string percent = $"{planAfter.Raw * 100 / Fx6.Scale} %";
+            if (planBefore >= _world.Institutes.SlotParameters.UnderfundedBelow && !plan.Acknowledged)
+                return CommandVerdict.Refuse(CommandRefusal.NeedsConfirmation, $"after the plan starts its nodes the money covers {percent} of what the institutes ask (now {planBefore.Raw * 100 / Fx6.Scale} %): send the command with Acknowledged to apply anyway");
+            slotWarning = $"accepted; the money covers only {percent} of what the institutes ask after the plan starts";
         }
 
         int at = _pending.FindIndex(p => p.Key > logged.Key);
@@ -611,6 +620,7 @@ public sealed partial class SliceSession
         if (monthly)
         {
             _world.RefreshAirPower(_month + 1);   // between ticks, once per actor: the index the next step reads
+            _world.RefreshGoal(_month + 1);
             _world.SettleBorrowed();
         }
         SliceRunConfig config = _world.Config;
@@ -727,6 +737,32 @@ public sealed partial class SliceSession
         return _world.Knowledge.CoverageWith(a.Actor, month, [mine]);
     }
 
+    // The coverage after an ApplyQueues plan: a dry run of the institutes' own decision with the plan's lists (what each institute would work on next month), compared with what they work on
+    // now. Null when no node starts that is not worked on already (a plan that only drops or reorders cannot cross the line).
+    private Fx6? PlanCoverage(ApplyQueues plan, long month, out Fx6 before)
+    {
+        before = Fx6.One;
+        if (!_world.SlotsOn || (uint)plan.Actor >= (uint)_world.Scenario.ActorCount)
+            return null;
+        InstituteSystem inst = _world.Institutes!;
+        Span<SlotWork> now = stackalloc SlotWork[InstituteSystem.MaxSlotsLimit];
+        Span<SlotWork> next = stackalloc SlotWork[InstituteSystem.MaxSlotsLimit];
+        int nowN = inst.Work(plan.Actor, month, now);
+        int nextN = inst.Work(plan.Actor, month, plan.Plan, next);
+        bool starts = false;
+        for (int i = 0; i < nextN && !starts; i++)
+        {
+            bool known = false;
+            for (int j = 0; j < nowN; j++)
+                known |= now[j].NodeRow == next[i].NodeRow;
+            starts = !known;
+        }
+        if (!starts)
+            return null;
+        before = _world.Knowledge.CoverageOf(plan.Actor, month, now[..nowN]);
+        return _world.Knowledge.CoverageOf(plan.Actor, month, next[..nextN]);
+    }
+
     // The slot work an AssignNode would begin in the month (a free institute, the node in the frontier, not worked on elsewhere), or null.
     private SlotWork? StartOf(AssignNode a, long month)
     {
@@ -823,6 +859,9 @@ public sealed partial class SliceSession
         if (command is AssignNode { Acknowledged: false } start && StartCoverage(start, month, out Fx6 before) is { } after
             && before >= institutes.SlotParameters.UnderfundedBelow && after < institutes.SlotParameters.UnderfundedBelow)
             return CommandVerdict.Refuse(CommandRefusal.NeedsConfirmation, $"after the start the money covers {after.Raw * 100 / Fx6.Scale} % of what the institutes ask (it was {before.Raw * 100 / Fx6.Scale} %): send the command with Acknowledged to start anyway");
+        if (command is ApplyQueues { Acknowledged: false } queued && PlanCoverage(queued, month, out Fx6 planBefore) is { } planAfter
+            && planBefore >= institutes.SlotParameters.UnderfundedBelow && planAfter < institutes.SlotParameters.UnderfundedBelow)
+            return CommandVerdict.Refuse(CommandRefusal.NeedsConfirmation, $"after the plan starts its nodes the money covers {planAfter.Raw * 100 / Fx6.Scale} % of what the institutes ask (it was {planBefore.Raw * 100 / Fx6.Scale} %): send the command with Acknowledged to apply anyway");
         if (command is SetFocus f && f.Level > 0 && !institutes.Standing(new InstituteHandle(f.Actor, f.Slot)))
             return CommandVerdict.Refuse(CommandRefusal.NoActiveNode, $"the institute in slot {f.Slot} is not built");
         return CommandVerdict.Ok;

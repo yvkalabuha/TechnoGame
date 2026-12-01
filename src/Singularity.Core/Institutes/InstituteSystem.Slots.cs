@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using Singularity.Core.Commands;
 using Singularity.Core.Knowledge;
 using Singularity.Kernel;
 
@@ -129,21 +131,35 @@ public sealed partial class InstituteSystem
         return false;
     }
 
-    private int ListCount(int a, int slot)
+    // The entry j of the list of a slot: the stored list, or the one a plan would write (the dry run of ApplyQueues, `plan` default = no plan).
+    private int Entry(int a, int slot, int j, ImmutableArray<QueuePlan> plan)
+    {
+        if (!plan.IsDefaultOrEmpty)
+        {
+            foreach (QueuePlan q in plan)
+            {
+                if (q.Slot == slot)
+                    return j < q.Nodes.Length ? q.Nodes[j] : 0;
+            }
+        }
+        return _inputs.QueueEntry(new InstituteHandle(a, slot), j);
+    }
+
+    private int ListCount(int a, int slot, ImmutableArray<QueuePlan> plan)
     {
         int n = 0;
         for (int j = 0; j <= _slots!.QueueLength; j++)
-            n += _inputs.QueueEntry(new InstituteHandle(a, slot), j) != 0 ? 1 : 0;
+            n += Entry(a, slot, j, plan) != 0 ? 1 : 0;
         return n;
     }
 
     // The node stands in the list of the institute itself. A node taken from another queue moves into the list of the one that works on it before the next month (§4.1), so this is
     // also the rule for a borrowed node; a plan that gives the node to another institute takes it from this one.
-    private bool InOwnList(int a, int slot, int number)
+    private bool InOwnList(int a, int slot, int number, ImmutableArray<QueuePlan> plan)
     {
         for (int j = 0; j <= _slots!.QueueLength; j++)
         {
-            if (_inputs.QueueEntry(new InstituteHandle(a, slot), j) == number)
+            if (Entry(a, slot, j, plan) == number)
                 return true;
         }
         return false;
@@ -154,7 +170,13 @@ public sealed partial class InstituteSystem
     /// A pure function of the snapshot (the table state after the previous month and the player's columns). Order: keep a valid node; the player's list
     /// (first element in the frontier, else an unstarted node borrowed from another slot's queue, O-089c); the AI picks (PATH, then any node of the frontier).
     /// </summary>
-    public void Resolve(int a, long t, Span<int> node, Span<byte> focus)
+    public void Resolve(int a, long t, Span<int> node, Span<byte> focus) => Resolve(a, t, default, node, focus);
+
+    /// <summary>
+    /// The same decision as <see cref="Resolve(int,long,Span{int},Span{byte})"/> as it would be after an <c>ApplyQueues</c> plan wrote its lists: a dry run, nothing is written
+    /// (the client confirms a plan that starts nodes the money does not cover, O-096). The slots outside the plan keep their lists.
+    /// </summary>
+    public void Resolve(int a, long t, ImmutableArray<QueuePlan> plan, Span<int> node, Span<byte> focus)
     {
         int slots = _l.SlotCount(a);
         bool player = _inputs.PlayerControlled(a);
@@ -170,7 +192,7 @@ public sealed partial class InstituteSystem
             if (node[k] != 0)
                 continue;
             int cur = _act[k].Current[a];
-            if (cur != 0 && Workable(a, cur, out _) && !Taken(node, cur) && (!player || InOwnList(a, k, cur)))
+            if (cur != 0 && Workable(a, cur, out _) && !Taken(node, cur) && (!player || InOwnList(a, k, cur, plan)))
                 node[k] = cur;
         }
         if (player)
@@ -181,7 +203,7 @@ public sealed partial class InstituteSystem
                     continue;
                 for (int j = 0; j <= _slots!.QueueLength && node[k] == 0; j++)
                 {
-                    int e = _inputs.QueueEntry(new InstituteHandle(a, k), j);
+                    int e = Entry(a, k, j, plan);
                     if (e != 0 && Workable(a, e, out _) && !Taken(node, e))
                         node[k] = e;
                 }
@@ -189,13 +211,13 @@ public sealed partial class InstituteSystem
             for (int k = 0; k < slots; k++)
             {
                 // A node moves into the list of the institute that works on it (§4.1): an institute whose list is full cannot take one over.
-                if (node[k] != 0 || ListCount(a, k) >= ListLength)
+                if (node[k] != 0 || ListCount(a, k, plan) >= ListLength)
                     continue;
                 for (int m = 0; m < slots && node[k] == 0; m++)
                 {
                     for (int j = 0; j <= _slots!.QueueLength && node[k] == 0; j++)
                     {
-                        int e = _inputs.QueueEntry(new InstituteHandle(a, m), j);
+                        int e = Entry(a, m, j, plan);
                         if (m != k && e != 0 && Workable(a, e, out int row) && !Taken(node, e) && _inputs.Progress(a, row) == Fx6.Zero)
                             node[k] = e;
                     }
@@ -274,12 +296,15 @@ public sealed partial class InstituteSystem
     }
 
     /// <summary>The working slots of the month for the knowledge layer: node row, institute multiplier and focus, in slot order; returns the count.</summary>
-    public int Work(int a, long t, Span<SlotWork> work)
+    public int Work(int a, long t, Span<SlotWork> work) => Work(a, t, default, work);
+
+    /// <summary>The working slots as they would be after the plan (a dry run, see <see cref="Resolve(int,long,ImmutableArray{QueuePlan},Span{int},Span{byte})"/>).</summary>
+    public int Work(int a, long t, ImmutableArray<QueuePlan> plan, Span<SlotWork> work)
     {
         int slots = _l.SlotCount(a);
         Span<int> node = stackalloc int[slots];
         Span<byte> focus = stackalloc byte[slots];
-        Resolve(a, t, node, focus);
+        Resolve(a, t, plan, node, focus);
         int n = 0;
         for (int k = 0; k < slots && n < work.Length; k++)
         {

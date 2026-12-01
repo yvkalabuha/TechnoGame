@@ -99,7 +99,46 @@ internal static class ViewBuilder
             standing += node[k] >= 0 ? 1 : 0;
             free += node[k] == 0 ? 1 : 0;
         }
-        return new SlotScienceView(standing, free, w.Knowledge.Coverage(a), w.Knowledge.ReturnedToBudget(a), w.Mpi(a), w.AirPowerRatio(a), inst.SlotParameters.SpeedCap, w.Config.PlayerActor == a ? inst.FreeNoticeMonth(a) : -1);
+        bool hidden = HiddenFromPlayer(w, a);   // a rival seen through intelligence: no air power numbers, they would give the exact ratio (O-109)
+        GoalView? goal = hidden ? null : Goal(w, a, month);   // under intelligence the exact ratio is not in the view (O-109): MpiRatio is zero then, read GoalView
+        return new SlotScienceView(standing, free, w.Knowledge.Coverage(a), w.Knowledge.ReturnedToBudget(a), hidden ? Fx6.Zero : w.Mpi(a), hidden || goal!.Estimated ? Fx6.Zero : w.AirPowerRatio(a), inst.SlotParameters.SpeedCap, w.Config.PlayerActor == a ? inst.FreeNoticeMonth(a) : -1, inst.ListLength - 1, goal);
+    }
+
+    // The air power goal (#565) from the columns of the last refresh; with intelligence the player's rival is an estimate (a range widened like the node estimate), never the exact value.
+    private static GoalView Goal(SliceWorld w, int a, long month)
+    {
+        w.GoalSince(a, out long s1, out long s2, out long s3);
+        Fx6 ratio = w.AirPowerRatio(a);
+        int rival = w.BestRival(a);
+        bool estimated = w.Intel is { } intel && w.Config.PlayerActor == a && rival >= 0;
+        bool known = true;
+        Fx6 low = ratio, high = ratio, conf = Fx6.One;
+        if (estimated)
+        {
+            IntelEstimate e = w.Intel!.Estimate(a, rival);
+            known = e.Visible;
+            conf = e.Confidence;
+            // The rival's air power is read through the estimate of its known nodes [Low, High] (O-109): the ratio at the ends of that range, not a band around the exact ratio.
+            int exact = w.Knowledge.KnownCount(rival);
+            Fx6 cap = Fx6.FromInt(100);
+            low = known && e.High > 0 ? IntelMath.Min(cap, ratio * Fx6.FromInt(exact) / Fx6.FromInt(e.High)) : Fx6.Zero;
+            high = known ? (e.Low > 0 ? IntelMath.Min(cap, ratio * Fx6.FromInt(exact) / Fx6.FromInt(e.Low)) : cap) : Fx6.Zero;
+        }
+        GoalStage stage = GoalMath.Standing(s1, s2, s3);
+        int held = GoalMath.Held(stage switch { GoalStage.Dominance => s3, GoalStage.Superiority => s2, _ => s1 }, month);
+        GoalStage previous = w.GoalPrevious(a);
+        long change = w.GoalChange(a);
+        if (estimated)
+        {
+            // O-109: what the intelligence cannot see the player must not read from the step word, the hold or the date of a change (they follow the exact ratio): the step is that of the
+            // confirmed lower bound of the estimate, and the exact hold and change are not published. The result of the game (Achieved) is the end line and stays.
+            stage = known ? GoalMath.StageOf(low, low > Fx6.Zero) : GoalStage.None;
+            held = 0;
+            previous = stage;
+            change = -1;
+            ratio = known ? low : Fx6.Zero;
+        }
+        return new GoalView(ratio, stage, held, previous, change, GoalMath.Achieved(w.GoalBest(a), s1, s2, s3, month), rival, estimated, known, low, high, conf);
     }
 
     // The market as the actor sees it at the month of the next step: pure reads of the policy, built only when the market is on.

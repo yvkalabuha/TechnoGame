@@ -37,7 +37,9 @@ public sealed partial class TechTree : Control
     bool _modelDirty = true, _insetDirty = true;
     SliceView _lastView; CmdResult _lastCmd; long _drawnTick = -1; CivilDate _date;
     int _selected = -1;                              // node row
-    St[] _state; bool[] _route; int _root = -1, _goal = -1;
+    int _lastSciNode, _lastSciGoal; long _sciSig;
+    St[] _state; bool[] _route, _routeBase; int _root = -1, _goal = -1;
+    readonly List<(int From, int To)> _pathEdges = new();   // the route line: one source, the session's path when a goal is set
     List<int> _path = new();                         // root -> goal chain (route line)
     NodeView[] _nv; int[] _depth;
     readonly Dictionary<int, int> _rowOfNumber = new();
@@ -123,6 +125,7 @@ public sealed partial class TechTree : Control
         AddChild(_closeBtn);
         _menu = new MenuLayer(this); AddChild(_menu);
         VisibilityChanged += () => { if (!Visible) CloseMenu(); };
+        BuildStrip();
         _legendOpen = true;   // the legend is visible by default (Gemini finding, TASK-0149)
         Loc.Changed += Invalidate;
         TreeExiting += () => Loc.Changed -= Invalidate;
@@ -179,12 +182,12 @@ public sealed partial class TechTree : Control
 
     public void ShowFor(int actor, int mode)
     {
-        _actor = actor; _modelDirty = true; _insetDirty = true; _mode = mode; _viewSwitch.Select(mode, false); _focus.Clear(); _selected = -1; _kb = -1; _kbActive = false; CloseMenu(); Visible = true; CallDeferred(Control.MethodName.GrabFocus);   // Tab and the arrows work at once
+        _actor = actor; _modelDirty = true; _insetDirty = true; _mode = mode; _viewSwitch.Select(mode, false); _focus.Clear(); _selected = -1; _cmpA = -1; _kb = -1; _kbActive = false; CloseMenu(); Visible = true; CallDeferred(Control.MethodName.GrabFocus);   // Tab and the arrows work at once
     }
     public void SetMode(int mode) { _mode = mode; _viewSwitch.Select(mode, false); Redraw(); }
     /// <summary>Lowest edge of the goal panel: above the open legend sheet, else the bottom margin.</summary>
     public float InsetLimit => LegendOpen ? Size.Y - (6 + StampH + StampGap + LegendH + 14) : Size.Y - 100;
-    public void Select(int row) { _selected = row; _insetDirty = true; Redraw(); }
+    public void Select(int row) { _selected = row; if (row >= 0) { _selInst = -1; _planOpen = false; } _insetDirty = true; AskScience(); Redraw(); }
 
     // ---------------- model ----------------
     public override void _Process(double delta)
@@ -217,9 +220,17 @@ public sealed partial class TechTree : Control
             Rebuild(s);
             _insetDirty = true; _drawnTick = -1;
         }
-        if (_insetDirty || !ReferenceEquals(s.Last, _lastCmd))
+        if (SlotsUi)
         {
-            _insetDirty = false; _lastCmd = s.Last;
+            // The strip, the card table, the queue panel and the banner all read this one view: when anything they show changes, they are rebuilt together.
+            long sig = ScienceMapLogic.Signature(s.View.Actors[_actor].Institutes);
+            if (sig != _sciSig) { _sciSig = sig; _insetDirty = true; _stripKey = ""; }
+        }
+        UpdateStrip(s);
+        if (_state != null) SyncPathRows(s);
+        if (_insetDirty || !ReferenceEquals(s.Last, _lastCmd) || (SlotsUi && ScienceMapLogic.InspectorStale(s.Science.Node, _lastSciNode, s.Science.Goal, _lastSciGoal)))
+        {
+            _insetDirty = false; _lastCmd = s.Last; _lastSciNode = s.Science?.Node ?? 0; _lastSciGoal = s.Science?.Goal ?? 0;
             BuildInset(s);
         }
         if (s.Tick != _drawnTick) { _drawnTick = s.Tick; _date = s.Date; Redraw(); }   // the clock follows the session date
@@ -260,6 +271,13 @@ public sealed partial class TechTree : Control
                     for (int k = 0; k < n; k++) _route[k] |= cl[k];
                 }
         }
+        _routeBase = (bool[])_route.Clone();   // the route without the goal closure: the session's path replaces it once it is known
+        if (_goalNum > 0 && _rowOfNumber.TryGetValue(_goalNum, out int pg) && !known[pg])
+        {
+            _goal = pg;
+            var cl = Closure(pg, known);
+            for (int k = 0; k < n; k++) _route[k] |= cl[k];
+        }
         _dep = new List<int>[n];
         for (int i = 0; i < n; i++) _dep[i] = new List<int>();
         var rqd = nodes.Requires;
@@ -269,6 +287,9 @@ public sealed partial class TechTree : Control
         _depth = new int[n];
         for (int i = 0; i < n; i++) _depth[i] = Depth(i, known, new Dictionary<int, int>());
         _path = RoutePath(n);
+        _pathEdges.Clear();
+        for (int k = 0; k + 1 < _path.Count; k++) _pathEdges.Add((_path[k], _path[k + 1]));   // without the session's path (no goal): the root-to-goal chain of the why-not
+        ApplyPathRoute();   // with it, the path of the session replaces both the route and the line
         Layout();
     }
 
@@ -344,7 +365,7 @@ public sealed partial class TechTree : Control
     }
 
     // ---------------- drawing ----------------
-    Rect2 Area => new(0, 44, Size.X * 0.6f - 8, Size.Y - 52);
+    Rect2 Area => new(0, 44, Size.X * 0.6f - 8, Size.Y - 52 - (_stripShown ? StripH + 6 : 0));
     // The legend never takes room from the disc (spec task-0117-rail-and-legend §3): it docks in the right column above the sheet stamp.
     Vector2 BaseCentre => Area.Position + new Vector2(Area.Size.X * 0.5f, (Area.Size.Y - 76) * 0.5f + 4);
     Vector2 Centre => BaseCentre + _pan;
@@ -487,7 +508,7 @@ public sealed partial class TechTree : Control
     void DrawPlanisphere()
     {
         _countRects.Clear(); _labelRects.Clear(); _plates.Clear(); _plateText.Clear();
-        CountCells();
+        CountCells(); PickSectors();
         var c = Centre; float u = Unit;
         DrawSectors(c, u);
         DrawDecades(c, u);
@@ -503,9 +524,8 @@ public sealed partial class TechTree : Control
         }
         // The node counter stands on its own paper plate: the hatch never runs through the digits (C5).
         var hsz = Fonts.Mono.GetStringSize(_hdrText, HorizontalAlignment.Left, -1, 14);
-        _hdrRect = new Rect2(Area.Position.X + 14 - TreeLabelRules.PlateField, Area.Position.Y + 20 - hsz.Y * 0.8f - TreeLabelRules.PlateField, hsz.X + 2 * TreeLabelRules.PlateField, hsz.Y + 2 * TreeLabelRules.PlateField);
-        _cv.DrawRect(_hdrRect, Ui.Paper);
-        Text(new Vector2(Area.Position.X + 14, Area.Position.Y + 20), _hdrText, 14, Ui.Ink, FontKind.Mono);
+        var hb = TreeLabelRules.CounterPlate(Area.Position.X, Area.Position.Y, hsz.X, hsz.Y);
+        _hdrRect = new Rect2(hb.X, hb.Y, hb.W, hb.H);   // drawn by DrawCounter, on the last layer
         DrawNowRing(c, u);   // after the counter plate: the label keeps off it
 
         var nodes = _host.Data.Nodes; var rq = nodes.Requires;
@@ -524,16 +544,19 @@ public sealed partial class TechTree : Control
                     }
         // the continuous route from the root of «why not» to the goal
         // A5: the route is a wide band with a dashed light centre (a double dashed line); the links of the selected node are a thin solid line, so the two differ in grey too.
-        for (int k = 0; k + 1 < _path.Count; k++) { var ch = Channel(_path[k], _path[k + 1]); _cv.DrawPolyline(ch, Ui.Paper, 9f, true); _cv.DrawPolyline(ch, Ui.Command, 5f, true); }
-        for (int k = 0; k + 1 < _path.Count; k++) { var ch = Channel(_path[k], _path[k + 1]); for (int j = 0; j + 1 < ch.Length; j++) _cv.DrawDashedLine(ch[j], ch[j + 1], Ui.Sheet, 1.8f, 5f, true); }
+        foreach (var (pa, pb) in _pathEdges) { var ch = Channel(pa, pb); _cv.DrawPolyline(ch, Ui.Paper, 9f, true); _cv.DrawPolyline(ch, Ui.Command, 5f, true); }
+        foreach (var (pa, pb) in _pathEdges) { var ch = Channel(pa, pb); for (int j = 0; j + 1 < ch.Length; j++) _cv.DrawDashedLine(ch[j], ch[j + 1], Ui.Sheet, 1.8f, 5f, true); }
 
-        for (int i = 0; i < nodes.Count; i++) DrawNode(i);
+        for (int i = 0; i < nodes.Count; i++) if (Shown(i)) DrawNode(i);
+        DrawSectorSummaries();
         if (Step >= ZoomSteps.Effects) for (int i = 0; i < nodes.Count; i++) DrawYearAndChips(i);
         DrawLabels(c);
         if (Step >= ZoomSteps.EdgeLabels) DrawEdgeLabels();
         // Last layer: the "now" plate and the decade years, over links and hatch, whole or not at all.
         DrawNowLabel();
+        DrawCounter();
         DrawYearPlates();
+        DrawPathNumbers();
         DrawKeyFocus();
     }
 
@@ -632,6 +655,12 @@ public sealed partial class TechTree : Control
         if (!TreeLabelRules.PlateFits(B(pl), B(Area), B(ZoomKeepOut))) return;
         for (int i = 0; i < _rad.Length; i++) if (!TreeLabelRules.Clear(B(pl), B(NodeBox(i).Grow(2)))) return;
         _plates.Add(pl); _plateText.Add(text);
+    }
+    // The node counter on a paper plate over links and hatch (art director: an edge crossed it).
+    void DrawCounter()
+    {
+        _cv.DrawRect(_hdrRect, Ui.Sheet);
+        Text(new Vector2(Area.Position.X + 14, Area.Position.Y + 20), _hdrText, 14, Ui.Ink, FontKind.Mono);
     }
     void DrawYearPlates()
     {
@@ -753,7 +782,70 @@ public sealed partial class TechTree : Control
     float NR => CurLod switch { Lod.Overview => 8f, Lod.Nodes => 12.5f, _ => GlyphGeometry.IconsPlateMin + Math.Min(6f, (_zoom - PlanisphereMath.IconsFrom) * 2f) };
     static readonly float[] MarkR = BuildMarkR();
     static float[] BuildMarkR() { var r = new float[6]; for (int k = 0; k < 6; k++) r[k] = GlyphGeometry.LegendRadius(LegendData.Types[k].Code); return r; }
-    float MarkRadius(NodeType t) => CurLod == Lod.Icons ? NR : MarkR[(int)t] * (CurLod == Lod.Nodes ? 1.25f : CurLod == Lod.Overview ? 0.65f : 1f);   // overview: 10 du marks, so that the crowded centre keeps a gap
+    float MarkRadius(NodeType t) => CurLod == Lod.Icons ? NR : MarkR[(int)t] * (CurLod == Lod.Nodes ? 1.25f : 1f);   // A2: never below 16 du; a crowded sector shows a summary instead (NodeDensity)
+
+    // Per sector: marks or a summary of counts by state (NodeDensity). Recomputed only when the zoom or the unit changes (distances do not depend on the pan).
+    readonly SectorShow[] _show = new SectorShow[TreeYearLayout.MaxSectors];
+    readonly int[] _sumCount = new int[NodeDensity.SummaryStates], _sumSt = new int[NodeDensity.SummaryStates];
+    readonly Vector2[] _sumSum = new Vector2[TreeYearLayout.MaxSectors];
+    readonly int[] _sumN = new int[TreeYearLayout.MaxSectors];
+    float _showKey = -1f;
+    float MarkSide => CurLod == Lod.Icons ? NR * 2f : TreeClarity.MarkDu * (CurLod == Lod.Nodes ? 1.25f : 1f);
+    void PickSectors()
+    {
+        float key = Unit * 1000f + NR + (int)CurLod * 100000f;
+        if (key == _showKey) return;
+        _showKey = key;
+        NodeDensity.Pick(_rad, _ang, _sec, Unit, MarkSide, _show.AsSpan(0, _nSec));
+    }
+    // A node stays drawn in a summarised sector when it is the focus of the player (selected, goal, root, hover, route).
+    bool Shown(int i) => _show[_sec[i]] == SectorShow.Marks || _route[i] || i == _selected || i == _goal || i == _root || i == _hover;
+
+    // The summary of a crowded sector: one line per state with nodes, a mark of that state and the count, on a paper plate at the centre of the sector's nodes.
+    static readonly string[] _countText = new string[256];
+    static string CountText(int n) => n is >= 0 and < 256 ? _countText[n] ??= n.ToString(System.Globalization.CultureInfo.InvariantCulture) : n.ToString(System.Globalization.CultureInfo.InvariantCulture);   // cached: no allocation per frame (a text table, no world state)
+    readonly List<Rect2> _sumPlates = new();   // the summary plates drawn this frame: names and badges keep off them
+    PlateBox[] _blk = new PlateBox[64];
+    void DrawSectorSummaries()
+    {
+        var nodes = _host.Data.Nodes; int n = nodes.Count;
+        _sumPlates.Clear();
+        for (int w = 0; w < _nSec; w++) { _sumSum[w] = Vector2.Zero; _sumN[w] = 0; }
+        for (int w = 0; w < _nSec; w++)
+        {
+            if (_show[w] != SectorShow.Summary) continue;
+            Array.Clear(_sumCount);
+            for (int i = 0; i < n; i++)
+            {
+                if (_sec[i] != w) continue;
+                _sumCount[(int)TreeClarity.StateOf(_state[i] == St.Known, _state[i] == St.Frontier, _nv[i].Process is { Mastered: true })]++;
+                _sumSum[w] += PosOf(i); _sumN[w]++;
+            }
+            int lines = NodeDensity.SummaryLines(_sumCount, _sumSt);
+            if (lines == 0 || _sumN[w] == 0) continue;
+            float lh = TreeClarity.MarkDu + 4f, bw = 72f, bh = NodeDensity.SummaryHeight(lines, lh) + 8f;
+            var mid = _sumSum[w] / _sumN[w];
+            var rc = new Rect2(mid - new Vector2(bw * 0.5f, bh * 0.5f), new Vector2(bw, bh));
+            var da = Area; rc.Position = new Vector2(Math.Clamp(rc.Position.X, da.Position.X + 2, da.End.X - bw - 2), Math.Clamp(rc.Position.Y, da.Position.Y + 2, da.End.Y - bh - 2));
+            // Keep off the route badges and the plates already placed; no free place: no plate (the nodes of the route stay drawn).
+            int nb = PathBadgeBoxes(_blk);
+            for (int q = 0; q < _sumPlates.Count && nb < _blk.Length; q++) _blk[nb++] = new PlateBox(_sumPlates[q].Position.X, _sumPlates[q].Position.Y, _sumPlates[q].Size.X, _sumPlates[q].Size.Y);
+            if (!PlateFit.TryPlace(new PlateBox(rc.Position.X, rc.Position.Y, bw, bh), _blk.AsSpan(0, nb), new PlateBox(da.Position.X, da.Position.Y, da.Size.X, da.Size.Y), 4f, out var fit)) continue;
+            rc = new Rect2(fit.X, fit.Y, fit.W, fit.H);
+            _sumPlates.Add(rc);
+            _cv.DrawRect(rc, Ui.Sheet); _cv.DrawRect(rc, Ui.DiscText[w % Ui.DiscText.Length], false, 1.5f);
+            for (int k = 0; k < lines; k++)
+            {
+                int s = _sumSt[k]; float y = rc.Position.Y + 4 + k * lh + lh * 0.5f;
+                var ms = (MarkState)s; var col = Ui.DiscText[w % Ui.DiscText.Length];
+                var mk = TreeClarity.Mark(ms);
+                var p = new Vector2(rc.Position.X + 4 + TreeClarity.MarkDu * 0.5f, y);
+                if (mk.Backing) _cv.DrawCircle(p, TreeClarity.BackingDu * 0.5f, Ui.Sheet);
+                Shape(NodeType.PRN, p, TreeClarity.MarkDu * 0.5f, mk.Filled ? col : Colors.Transparent, col, mk.Dashed, mk.StrokeDu);
+                Text(new Vector2(p.X + TreeClarity.MarkDu * 0.5f + 6, y + 5), CountText(_sumCount[s]), 14, Ui.Ink, FontKind.Mono);
+            }
+        }
+    }
 
     // Counts per sector, filled once per draw into fields (no allocation); the sector summaries are the always-visible counts.
     readonly int[] _wTot = new int[TreeYearLayout.MaxSectors], _wKn = new int[TreeYearLayout.MaxSectors], _sumShown = { -1, -1, -1, -1, -1, -1, -1, -1 };
@@ -903,11 +995,12 @@ public sealed partial class TechTree : Control
         occupied.AddRange(_countRects);   // the count tags of the cells are drawn first; labels keep off them
         if (_nowRect.Size.X > 0f) occupied.Add(_nowRect.Grow(2));
         foreach (var pl in _plates) occupied.Add(pl.Grow(2));   // decade years: names keep off them
+        foreach (var sp in _sumPlates) occupied.Add(sp.Grow(2));   // the summaries: the goal callout and the names stand outside their frames
         var barKeepOut = ZoomKeepOut;   // 40 du above the zoom buttons and the step label
         occupied.Add(barKeepOut); occupied.Add(new Rect2(_legendBtn.Position - new Vector2(0, 6), _legendBtn.Size + new Vector2(6, 12)));
         if (Step >= ZoomSteps.Effects) for (int i = 0; i < nodes.Count; i++) if (Area.Grow(40).HasPoint(PosOf(i))) { occupied.Add(YearRect(i).Grow(1)); }
         // The route is an obstacle too, so that no label sits on it.
-        for (int k = 0; k + 1 < _path.Count; k++) { var ch = Channel(_path[k], _path[k + 1]); for (int j = 0; j + 1 < ch.Length; j++) AddSegment(occupied, ch[j], ch[j + 1], 3f); }
+        foreach (var (pa, pb) in _pathEdges) { var ch = Channel(pa, pb); for (int j = 0; j + 1 < ch.Length; j++) AddSegment(occupied, ch[j], ch[j + 1], 3f); }
         if (_labelText == null || _labelText.Length != nodes.Count) _labelText = new string[nodes.Count]; else Array.Clear(_labelText);
         var order = _lbOrder; order.Clear();
         void Add(int i) { if (i >= 0 && !order.Contains(i)) order.Add(i); }
@@ -923,6 +1016,7 @@ public sealed partial class TechTree : Control
         hard.AddRange(_countRects);
         hard.Add(_hdrRect.Grow(2));
         hard.Add(barKeepOut);
+        foreach (var sp in _sumPlates) hard.Add(sp.Grow(2));
         if (_nowRect.Size.X > 0f) hard.Add(_nowRect.Grow(2));
         var placed = _lbPlaced; placed.Clear();
         bool Place(int i, string text, FontKind kind, bool far = false, bool force = false)
@@ -980,10 +1074,11 @@ public sealed partial class TechTree : Control
         }
         // Pass 0: the goal, the selected node and the root are named first, so that every lower-priority label yields to their plates (spec 2.5; TASK-0136 review).
         int calloutNode = _selected >= 0 ? _selected : _goal;
-        foreach (int i in order) if (NamedNode(i)) Place(i, Names.Node(nodes.Id[i]), FontKind.Text, true, i == calloutNode);
+        foreach (int i in order) if (Shown(i) && NamedNode(i)) Place(i, Names.Node(nodes.Id[i]), FontKind.Text, true, i == calloutNode);
         // Names where there is room; a node without room stays a bare marker (no «№N» tags on the map, #482).
         foreach (int i in order)
         {
+            if (!Shown(i)) continue;
             if (NamedNode(i) && placed.ContainsKey(i)) continue;
             if (!(_route[i] || i == _selected || i == _goal || i == _root || i == _hover || (Step >= ZoomSteps.Names && (_state[i] != St.Unavailable || Step >= ZoomSteps.Icons)) || (CurLod == Lod.Nodes && _state[i] == St.Frontier))) continue;   // the «nodes» level names the frontier
             Place(i, Names.Node(nodes.Id[i]), FontKind.Text, NamedNode(i));
@@ -1435,7 +1530,7 @@ public sealed partial class TechTree : Control
         if (_mode == 1) { foreach (var (rect, row) in _rowRects) if (rect.HasPoint(pos)) return row; return -1; }
         if (!Area.HasPoint(pos)) return -1;
         int hit = -1; float best = Math.Max(radius, NR + 3);
-        for (int i = 0; i < _rad.Length; i++) { float d = PosOf(i).DistanceTo(pos); if (d < best) { best = d; hit = i; } }
+        for (int i = 0; i < _rad.Length; i++) { if (!Shown(i)) continue; float d = PosOf(i).DistanceTo(pos); if (d < best) { best = d; hit = i; } }
         return hit;
     }
 
@@ -1523,6 +1618,7 @@ public sealed partial class TechTree : Control
                 break;
             case Key.Enter or Key.KpEnter:
                 if (!KbFocusLive) { _kbActive = false; Redraw(); return false; }   // the focus left the view: Enter does not act on a node nobody can see
+                if (shift && SlotsUi) { CompareWith(_kb); return true; }   // Shift+Enter: the selected node becomes A, this one B
                 Select(_kb); return true;
             case Key.Equal or Key.Plus or Key.KpAdd: KeyZoom(1); return true;
             case Key.Minus or Key.KpSubtract: KeyZoom(-1); return true;
@@ -1724,6 +1820,7 @@ public sealed partial class TechTree : Control
         var nodes = _host.Data.Nodes;
         string id = _host.Layout.ActorIds[_actor];
         _inset.AddChild(Ui.Lbl(Loc.T("inset.title", Names.Actor(id)), 20, null, FontKind.Draft));
+        if (SlotsUi) { BuildScienceInset(s); return; }
         if (_selected >= 0)
         {
             Sec("inset.node");

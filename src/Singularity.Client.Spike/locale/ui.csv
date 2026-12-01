@@ -148,7 +148,7 @@ ntype.5,product,изделие
 state.known,known,известно
 state.unknown,unknown,неизвестно
 state.licence,by licence,по лицензии
-state.frontier,frontier,фронтир
+state.frontier,can be opened,можно открыть
 state.unavail,unavailable,недоступно
 legend.b,"Squares: filled = known, outline = frontier, dot = unavailable   (generations 0–4)   ┃ blue: the longest chain","Квадраты: закрашен — известно, контур — фронтир, точка — недоступно   (поколения 0–4)   ┃ синий — самая длинная цепочка"
 stmt.title,GOAL STATEMENT,ВЕДОМОСТЬ ЦЕЛИ
@@ -451,3 +451,135 @@ fx.more,"{0} more","ещё {0}"
 inset.why.node,"What blocks «{0}»:","Что мешает узлу «{0}»:"
 inset.why.node.free,"Nothing blocks it: all requirements are known, it can be opened.","Ничего не мешает: все требования известны, узел можно открыть."
 tree.effects.none,effects: no data,эффекты: нет данных
+refusal.NeedsConfirmation,the money would cover less than 60 % of what the institutes ask: confirm to start anyway,"денег хватит меньше чем на 60 % от заявленного институтами: подтвердите, чтобы начать всё равно"
+refusal.NodeTaken,the node is in a list of an institute already,узел уже стоит в списке одного из институтов
+refusal.QueueFull,the list of this institute is full,список этого института заполнен
+refusal.NotInList,the node is not in this list,узла нет в этом списке
+refusal.NodeKnown,the node is known already,узел уже освоен
+refusal.BadSlot,no such institute,нет такого института
+refusal.FocusTooSoon,the focus was changed a short time ago,"фокус меняли недавно, подождите"
+refusal.NoActiveNode,the institute works on no node: nothing to focus on,институт не ведёт узел: фокусировать нечего
+refusal.BuildRefused,the institute cannot be built now,институт сейчас нельзя построить
+refusal.PriorityNotAvailable,the institute is not built,институт не построен
+cmd.sci,research order,заказ исследований
+sci.hint,Pick a node on the map or an institute in the strip below.,Выберите узел на карте или институт в полосе внизу.
+sci.strip.head,Built {0} of {1} institutes · free {2},Построено {0} из {1} институтов · свободно {2}
+sci.strip.page,{0}–{1} of {2},{0}–{1} из {2}
+sci.strip.name,I{0} · {1},И{0} · {1}
+sci.strip.progress,{0} % · {1} mo. left,{0} % · ост. {1} мес.
+sci.strip.queue,Queue {0} / {1},Очередь {0} / {1}
+sci.strip.free,FREE — assign,СВОБОДЕН — назначить
+sci.strip.building,Building: {0} mo. left,Строится: ост. {0} мес.
+sci.strip.buildprog,{0} / {1} mo.,{0} / {1} мес.
+sci.strip.unavail,Slot not built,Слот не построен
+sci.strip.tip.0,Free institute: it works on nothing yet.,Свободный институт: пока ничего не исследует.
+sci.strip.tip.1,The institute works on a node.,Институт ведёт узел.
+sci.strip.tip.2,The institute is being built.,Институт строится.
+sci.strip.tip.3,The slot is not built.,Слот не построен.
+sci.focus.0,No focus,Без фокуса
+sci.focus.1,Focus 1,Фокус 1
+sci.focus.2,Focus 2,Фокус 2
+sci.focus.head,FOCUS (paid acceleration),ФОКУС (платное ускорение)
+sci.focus.when,The focus is bought when an institute works on the node.,"Фокус покупается, когда институт ведёт этот узел."
+sci.reserve,From the reserve,Из резерва
+sci.months,{0} mo.,{0} мес.
+sci.notice,An institute is free: give it a node.,Институт свободен: назначьте ему тему.
+sci.notice.ok,Got it,Понятно
+sci.confirm,The money will cover less than 60 % of what the institutes ask. Start anyway?,Денег хватит меньше чем на 60 % от заявленного институтами. Начать всё равно?
+sci.warn.under,Accepted. The money covers only {0} of what the institutes ask: research will go slower,Принято. Денег хватает только на {0} от заявленного институтами: исследования пойдут медленнее
+sci.confirm.go,Start anyway,Начать всё равно
+sci.dirs,Directions: {0},Направления: {0}
+sci.main,main,осн.
+sci.wait,Waiting for the figures…,Ждём расчёт…
+sci.known,Known already.,Уже освоено.
+sci.nodata,No figures: no institute is built.,Нет данных: нет построенного института.
+sci.numbers,Price: {0} ({1}) · Time: ≈ {2},Цена: {0} ({1}) · Срок: ≈ {2}
+sci.mil,Military value: {0},Военная ценность: {0}
+mil.direct,direct,прямая
+mil.prep,preparation,подготовка
+mil.base,base,база
+sci.assign,Research in an institute,Исследовать в институте
+sci.why.known,Already known.,Уже освоено.
+sci.why.none,No institute is built.,Нет построенного института.
+sci.why.held,Already assigned: institute {0}.,Уже назначено: институт {0}.
+sci.why.full,All queues are full ({0}).,Очереди полны ({0}).
+sci.why.need,Requires: {0},Требуется: {0}
+sci.why.need.unknown,Not on the frontier of discoveries yet.,Пока не на границе открытий.
+sci.table,INSTITUTES AGAINST THE NODE,ИНСТИТУТЫ ДЛЯ ЭТОГО УЗЛА
+sci.nobonus,no bonus: other directions,без бонуса: другие направления
+sci.match,{0} of {1}: {2},{0} из {1}: {2}
+sci.row.free,free,свободен
+sci.row.full,queue full ({0}),очередь полна ({0})
+sci.row.busy,"busy, free in {0}","занят, свободен через {0}"
+sci.best,best,лучший
+sci.row,I{0} · {1} · speed ×{2} · {3} · {4},И{0} · {1} · скорость ×{2} · {3} · {4}
+sci.blocks,WHAT BLOCKS IT,ЧТО МЕШАЕТ
+sci.blocks.none,Nothing.,Ничего.
+sci.opens,WHAT IT OPENS NEXT,ЧТО ОТКРОЕТ ДАЛЬШЕ
+sci.goal.set,Path to this node,Путь к этому узлу
+sci.goal.clear,Clear the goal,Убрать цель
+sci.build,Build the institute,Построить институт
+sci.build.cancel,Cancel the build,Отменить стройку
+sci.build.cancel.go,Cancel for sure,Отменить окончательно
+sci.build.lost,The money already spent is not returned.,Потраченные деньги не возвращаются.
+sci.panel.free,The institute is free. Pick a node on the map.,Институт свободен. Выберите узел на карте.
+sci.queue,QUEUE,ОЧЕРЕДЬ
+sci.queue.note,The queue does not reserve money.,Очередь не резервирует средства.
+sci.up,Up,Выше
+sci.down,Down,Ниже
+sci.remove,Remove,Убрать
+sci.path,PATH TO THE GOAL,ПУТЬ К ЦЕЛИ
+sci.path.goal,Goal: {0},Цель: {0}
+sci.path.sum,To the goal: {0} nodes · {1} · ≈ {2} with the institutes working in parallel · an estimate,К цели: {0} узлов · {1} · ≈ {2} с учётом параллельной работы институтов · оценка
+sci.path.nodata,The goal is not calculated.,Цель не посчитана.
+sci.path.done,The goal is reached.,Цель достигнута.
+sci.path.ready,available,доступен
+sci.path.waits,waits for an earlier node,ждёт предыдущего
+sci.path.next,Next on the path,Следующий на пути
+sci.path.layout,Spread over the institutes,Разложить по институтам
+sci.path.noplan,No layout: no institute is built.,Нет раскладки: нет построенного института.
+sci.plan.note,Queues do not reserve money. Nothing is applied until «Apply».,Очереди не резервируют средства. Ничего не применяется до «Применить».
+sci.plan.group,I{0} · total {1} · {2},И{0} · итого {1} · {2}
+sci.plan.waits,waits,ждёт
+sci.plan.move,To another institute,В другой институт
+sci.plan.full,"The list of institute {0} is full: the topic stays where it is","Список института {0} заполнен: тема остаётся на месте"
+sci.plan.apply,Apply,Применить
+sci.plan.cancel,Cancel,Отмена
+sci.summary,"Science: {0} institutes, {1} free. Research is run from the institute strip of the tech map.","Наука: институтов {0}, свободно {1}. Исследования ведутся в полосе институтов на карте технологий."
+sci.queue.keys,Alt+Up / Alt+Down moves an entry.,Alt+↑ / Alt+↓ двигает строку.
+sci.nodata.short,no data,нет данных
+sci.cmp,COMPARE NODES,СРАВНЕНИЕ УЗЛОВ
+sci.cmp.start,Compare with another node,Сравнить с другим узлом
+sci.cmp.pick,Pick the second node on the map (Shift+Enter on a node).,Выберите второй узел на карте (Shift+Enter на узле).
+sci.cmp.names,A: {0} · B: {1},А: {0} · Б: {1}
+sci.cmp.row,{0}: A {1} · B {2},{0}: А {1} · Б {2}
+sci.cmp.price,Price,Цена
+sci.cmp.time,Time,Срок
+sci.cmp.mil,Military value,Военная ценность
+sci.cmp.dirs,Directions,Направления
+sci.cmp.state,State,Состояние
+sci.cmp.cheaper.a,A is cheaper by {0},А дешевле на {0}
+sci.cmp.cheaper.b,B is cheaper by {0},Б дешевле на {0}
+sci.cmp.faster.a,A is quicker by {0},А быстрее на {0}
+sci.cmp.faster.b,B is quicker by {0},Б быстрее на {0}
+sci.cmp.same.price,the same price,цена одинаковая
+sci.cmp.same.time,the same time,срок одинаковый
+sci.cmp.swap,Swap A and B,Поменять местами
+sci.cmp.close,Close the comparison,Закрыть сравнение
+sci.money.m,${0} M,${0} млн
+sci.money.bn,${0} bn,${0} млрд
+sci.money.rate,{0}/mo.,{0}/мес.
+sci.money.tip,"Constant 1990 US dollars: inflation removed, amounts of different years compare.","Постоянные доллары 1990 года: инфляция убрана, суммы разных лет сравнимы."
+goal.label,Air power,Воздушная мощь
+goal.stage.0,below parity,ниже паритета
+goal.stage.1,parity,паритет
+goal.stage.2,superiority,превосходство
+goal.stage.3,dominance,господство
+goal.reached,step reached,ступень достигнута
+goal.lost,step lost,ступень потеряна
+goal.estimate,estimate,оценка
+goal.end.0,"Goal missed: no step held for 5 years. The game goes on; this is not a defeat screen.","Цель не достигнута: ни одна ступень не удержана 5 лет. Партия не прерывается."
+goal.end.1,"Parity with the best rival held for 5 years.","Паритет с лучшим соперником удержан 5 лет."
+goal.end.2,"Superiority over the best rival held for 5 years.","Превосходство над лучшим соперником удержано 5 лет."
+goal.end.3,"Dominance over the best rival held for 5 years.","Господство над лучшим соперником удержано 5 лет."
+tip.goal,"Air power: your fleet value divided by the best rival. Parity from 1.0, superiority from 1.5, dominance from 2.0; each step must be held for 5 years. With intelligence a rival is an estimate, so the number is a range.","Воздушная мощь: стоимость вашего парка, делённая на парк лучшего соперника. Паритет — от 1,0, превосходство — от 1,5, господство — от 2,0; ступень надо удержать 5 лет. С разведкой соперник виден как оценка, поэтому число — диапазон."

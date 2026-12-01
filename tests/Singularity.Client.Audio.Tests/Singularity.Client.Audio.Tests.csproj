@@ -2,6 +2,7 @@
   <ItemGroup>
     <!-- The client is outside the solution (ADR-0014); its Godot-free audio logic is compiled here as a source link. -->
     <Compile Include="../../src/Singularity.Client.Spike/AudioLogic.cs" Link="AudioLogic.cs" />
+    <Compile Include="../../src/Singularity.Client.Spike/GoalLogic.cs" Link="GoalLogic.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/ShotFilter.cs" Link="ShotFilter.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/GlobeLookLogic.cs" Link="GlobeLookLogic.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/CreditsData.cs" Link="CreditsData.cs" />
@@ -12,6 +13,7 @@
     <Compile Include="../../src/Singularity.Client.Spike/NodeSchematics.cs" Link="NodeSchematics.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/Palette.cs" Link="Palette.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/TreeClarity.cs" Link="TreeClarity.cs" />
+    <Compile Include="../../src/Singularity.Client.Spike/NodeDensity.cs" Link="NodeDensity.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/LegendData.cs" Link="LegendData.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/GlyphGeometry.cs" Link="GlyphGeometry.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/GlyphPrims.cs" Link="GlyphPrims.cs" />
@@ -26,6 +28,9 @@
     <Compile Include="../../src/Singularity.Client.Spike/TimeGlyphMetrics.cs" Link="TimeGlyphMetrics.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/TextureValidator.cs" Link="TextureValidator.cs" />
     <Compile Include="../../src/Singularity.Client.Spike/ViewSubscriptionSync.cs" Link="ViewSubscriptionSync.cs" />
+    <Compile Include="../../src/Singularity.Client.Spike/ScienceMapLogic.cs" Link="ScienceMapLogic.cs" />
+    <Compile Include="../../src/Singularity.Client.Spike/ShotRegistry.cs" Link="ShotRegistry.cs" />
+    <Compile Include="../../src/Singularity.Client.Spike/FtlNames.cs" Link="FtlNames.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Singularity.Session/Singularity.Session.csproj" />

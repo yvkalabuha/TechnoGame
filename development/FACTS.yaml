@@ -47,10 +47,10 @@ facts:
     probe: {file: "src/Singularity.Session/Slice/SliceWorld.cs", regex: 'const int SchemaVersion = (\d+);', expect: "15"}
     keywords: [SchemaVersion, схем, golden, хеш]
   - id: api-version
-    statement: "Версия тестового API сессии (TestApiVersion) в main — 28 (ветка карты TASK-0192/0194 — 29)."
+    statement: "Версия тестового API сессии (TestApiVersion) — 29 (ветка карты TASK-0192/0194)."
     source: "src/Singularity.Session/SliceSession.cs"
     reviewed: 2026-11-29
-    probe: {file: "src/Singularity.Session/SliceSession.cs", regex: 'const int TestApiVersion = (\d+);', expect: "28"}
+    probe: {file: "src/Singularity.Session/SliceSession.cs", regex: 'const int TestApiVersion = (\d+);', expect: "29"}
     keywords: [TestApiVersion, API, surface]
   - id: map-regions
     statement: "Карта мира 1945: 3124 провинции, 379 регионов. Предел предупреждения — 400 регионов (ADR-0022)."

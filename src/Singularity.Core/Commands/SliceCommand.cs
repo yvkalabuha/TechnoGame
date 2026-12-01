@@ -256,7 +256,8 @@ public sealed record ReorderQueue(int Actor, int Slot, ImmutableArray<int> Order
 /// <summary>
 /// <c>set_focus(slot, level, fromReserve)</c> (O-088, the slot model's paid acceleration, also called BuyFocus): level 0 off, 1 and 2 faster and dearer for the node the slot works on.
 /// </summary>
-public sealed record SetFocus(int Actor, int Slot, int Level, bool FromReserve) : SliceCommand(Actor)
+/// <c>Node</c> (0 = any) is the node the buyer was quoted: the order is refused when the slot works on another node when it applies.
+public sealed record SetFocus(int Actor, int Slot, int Level, bool FromReserve, int Node = 0) : SliceCommand(Actor)
 {
     public override CommandKind Kind => CommandKind.SetFocus;
 }
@@ -275,9 +276,10 @@ public readonly record struct QueuePlan(int Slot, ImmutableArray<int> Nodes);
 
 /// <summary>
 /// <c>apply_queues(plan)</c> (§4.3, #562): the player's lists of several institutes replaced at once by a plan the game proposed (<c>SuggestQueues</c>) and the player confirmed or edited.
-/// A node stands once in the plan; the institutes not in the plan keep their lists.
+/// A node stands once in the plan; the institutes not in the plan keep their lists. <paramref name="Acknowledged"/> confirms the starts the plan makes when the money will cover less than 60 %
+/// of what the institutes ask (as for <see cref="AssignNode"/>, O-096).
 /// </summary>
-public sealed record ApplyQueues(int Actor, ImmutableArray<QueuePlan> Plan) : SliceCommand(Actor)
+public sealed record ApplyQueues(int Actor, ImmutableArray<QueuePlan> Plan, bool Acknowledged = false) : SliceCommand(Actor)
 {
     public override CommandKind Kind => CommandKind.ApplyQueues;
 }

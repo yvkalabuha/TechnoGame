@@ -175,6 +175,13 @@ public sealed partial class KnowledgeSystem
         int n = _inputs.SlotWork(a, t, work[..InstituteSystem.MaxSlotsLimit]);
         foreach (SlotWork more in extras)
             work[n++] = more;
+        return CoverageOf(a, t, work[..n]);
+    }
+
+    /// <summary>The coverage <c>u</c> for exactly these working slots (a dry run of a plan, O-096).</summary>
+    public Fx6 CoverageOf(int a, long t, ReadOnlySpan<SlotWork> work)
+    {
+        int n = work.Length;
         Span<Fx6> speed = stackalloc Fx6[n], teff = stackalloc Fx6[n], ask = stackalloc Fx6[n], reserved = stackalloc Fx6[n];
         Fx6 total = PlanSlots(a, t, work[..n], speed, teff, ask, reserved);
         return SlotMath.Coverage(_inputs.ResearchBudget(a, t), total);

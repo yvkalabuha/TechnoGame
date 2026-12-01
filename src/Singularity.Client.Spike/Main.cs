@@ -141,6 +141,7 @@ public sealed partial class Main : Node3D
         layer.AddChild(_overlay);
         _overlay.Setup(_cam);
         _overlay.InRegion = (c, lon, lat) => _data.InLabelRegion(c, lon, lat);
+        _overlay.IsLand = (lon, lat) => _data.IsLandAt(lon, lat);
         _overlay.LegendOpen = Settings.Current.MapLegendOpen;
         _overlay.LegendToggled += open => { Settings.Current.MapLegendOpen = open; if (!_shots && !_mapFrames && !_bench) Settings.Save(); };
         foreach (var c in top) _overlay.AddLabel(c, false);
@@ -207,6 +208,16 @@ public sealed partial class Main : Node3D
         };
     }
 
+    // S12: a new «institute is free» notice of the session pauses the game through the speed control (the control and the host must agree, or Space toggles against a stale state).
+    // An unattended run (the adviser fills the institutes) has nobody to answer the pause and never stops.
+    int _noticeMain;
+    void WatchFreeNotice()
+    {
+        if (_host?.Snap?.Science is not { } sc || _signal == null || sc.NoticeSeq == _noticeMain) return;
+        _noticeMain = sc.NoticeSeq;
+        if (!_host.AutoFillFreeInstitutes) _signal.SetSpeed(0);
+    }
+
     void CloseGameMenu()
     {
         _mainMenu.Close(); GetViewport().GuiReleaseFocus();
@@ -243,7 +254,7 @@ public sealed partial class Main : Node3D
 
     void BuildClient(CanvasLayer layer, int seed, GameData data)
     {
-        _host = new SimHost(seed, data, _powerArg);
+        _host = new SimHost(seed, data, _powerArg) { AutoFillFreeInstitutes = _shots || _bench || _mapFrames };   // unattended runs have no player to choose (O-099, O-103)
         _host.Start();
         _loading = Ui.Lbl("ui.loading", 18);
         _loading.Position = new Vector2(20, 60);
@@ -678,6 +689,11 @@ public sealed partial class Main : Node3D
         ("map1945_africa_1920x1080.png", 20, 3, 2.25f, true),
         ("map1945_asia_1920x1080.png", 88, 38, 2.1f, true),
         ("map1945_limb_1920x1080.png", 118, 38, 2.1f, true),   // Europe near the limb
+        ("map1945_world_1920x1080.png", 20, 20, 3.2f, true),
+        ("map1945_namerica_1920x1080.png", -98, 42, 2.4f, true),
+        ("map1945_oceania_india_1920x1080.png", 105, -2, 3.0f, true),
+        ("map1945_africa_west_1920x1080.png", 2, 10, 1.55f, true),
+        ("map1945_europe_north_1920x1080.png", 12, 58, 1.5f, true),
     };
 
     // The globe alone on the lit side: the five slice powers keep an ink contour and every tone stays at full strength.
@@ -715,16 +731,29 @@ public sealed partial class Main : Node3D
         if (_mapStep >= MapViews.Length) { GetTree().Quit(_shotFailed ? 1 : 0); return; }
         var v = MapViews[_mapStep];
         if (_mapT < 0.3) { _yaw = v.Lon; _pitch = v.Lat; _dist = v.Dist; return; }
+        if (_mapT < 0.9) _overlay.MaxUpdateMs = 0;   // the pass is measured on the settled view, not on the first frame after loading
         if (_mapT < 1.2) return;
         // G4 on the live state: the big names of the frame stay on the map.
-        if (v.Name.Contains("europe")) GD.Print($"MAPCHECK europe LBN screen area {_overlay.AreaOf("LBN"):F0} du2 (callout < {LabelPlacement.CalloutBelow}, frame < {LabelPlacement.FramedBelow})");
-        string need = v.Name.Contains("europe") ? "SWE" : v.Name.Contains("africa") ? "C_FRENCH_ALGERIA" : v.Name.Contains("asia") ? "THA" : null;
+        if (v.Name.Contains("europe")) GD.Print($"MAPCHECK europe LBN screen area {_overlay.AreaOf("LBN"):F0} du2 (callout < {LabelPlacement.CalloutBelow})");
+        string need = v.Name.Contains("europe") ? "FRA" : v.Name.Contains("africa") ? "C_FRENCH_ALGERIA" : v.Name.Contains("asia") ? "THA" : v.Name.Contains("namerica") ? "C_GREENLAND" : null;
         if (need != null)
         {
             bool shown = _overlay.IsShown(need);
             GD.Print($"MAPCHECK {v.Name} label {need} shown: " + (shown ? "PASS" : "FAIL"));
+            _shotLog += $"MAPCHECK {v.Name} label {need} shown: {(shown ? "PASS" : "FAIL")}\n";   // the run log carries it, not only stdout
             if (!shown) _shotFailed = true;
         }
+        string[] list = v.Name.Contains("europe_north") ? new[] { "GBR", "IRL", "SWE", "NOR", "DNK", "FIN", "ISL" }
+            : v.Name.Contains("namerica") ? new[] { "USA", "CAN", "MEX", "C_GREENLAND" }
+            : v.Name.Contains("oceania") ? new[] { "AUS", "NZL", "C_BRITISH_INDIA", "C_DUTCH_EAST_INDIES", "C_BURMA", "C_BRITISH_MALAYA", "C_PHILIPPINES" }
+            : v.Name.Contains("europe") ? new[] { "GBR", "SWE", "NOR", "CSK", "AUT", "HUN", "BGR", "IRL", "PRT", "FRA", "ESP", "POL", "DEU", "ITA", "ROU", "YUG", "GRC", "TUR" }
+            : v.Name.Contains("africa_west") ? new[] { "C_FRENCH_WEST_AFRICA", "C_BRITISH_WEST_AFRICA", "C_FRENCH_ALGERIA", "C_FRENCH_MOROCCO", "C_FRENCH_EQUATORIAL_AFRICA", "LBR" }
+            : v.Name.Contains("africa") ? new[] { "C_FRENCH_WEST_AFRICA", "C_FRENCH_EQUATORIAL_AFRICA", "SDN_AE", "C_BRITISH_WEST_AFRICA", "C_BRITISH_EAST_AFRICA", "C_PORTUGUESE_ANGOLA", "C_PORTUGUESE_MOZAMBIQUE", "C_SOUTH_WEST_AFRICA", "ZAF", "C_BELGIAN_CONGO", "ETH", "EGY" }
+            : v.Name.Contains("asia") ? new[] { "SUN", "ROC", "MNG", "KOR", "JPN", "NPL", "SAU", "IRQ", "SYR", "IRN", "AFG", "TIB", "THA", "C_BRITISH_INDIA", "C_BURMA", "C_FRENCH_INDOCHINA" } : new string[0];
+        var sb = new System.Text.StringBuilder();
+        foreach (var code in list) sb.Append(code).Append(_overlay.IsShown(code) ? " yes, " : " NO, ");
+        GD.Print($"CHECKLIST {v.Name}: {sb}");
+        GD.Print($"MAPCHECK {v.Name} labels shown {_overlay.VisibleLabels}, slowest label pass {_overlay.MaxUpdateMs:F1} ms");
         SaveShot(v.Name, null, v.Grey);
         _mapStep++; _mapT = 0;
     }
@@ -757,6 +786,7 @@ public sealed partial class Main : Node3D
         }
         if (_helpBtn != null) { _helpBtn.Visible = !_tree.Visible && !_areaPanel.Visible && _titleHidden.Count == 0; if (_tree.Visible || _areaPanel.Visible || _titleHidden.Count > 0) _help.Visible = false; }   // never over an area panel; F1 still opens the help
         if (_rail != null) LayoutClient();
+        WatchFreeNotice();
         if (_shots && _tintsReady) ShotStep(delta);
         if (_bench) BenchStep(delta);
         if (_mapFrames) MapFramesStep(delta);
@@ -931,7 +961,9 @@ public sealed partial class Main : Node3D
     // The window is a real 1920x1080 render (SaveShot asserts it); other window sizes are not evidence and are not shot.
     readonly List<(double Wait, Action Act)> _sizeQ = new(); int _sizeI;
 
-    int _capRow;
+    int _capRow, _noticeBefore;
+    // What the size matrix will run and what --only skipped: printed at the start, so the first lines of a run prove the selection.
+    readonly List<(string Sfx, string Group, bool Run)> _shotPlan = new();
     Vector2I _largeSize;   // non-zero: the native-size run (map and tree frames at this window size)
     float _discClosed; Vector2 _panBefore;
 
@@ -966,9 +998,14 @@ public sealed partial class Main : Node3D
         {
             string sfx = "_1920x1080" + (scale == 150 ? "_s150" : scale == 125 ? "_s125" : "") + (lang == "en" ? "_en" : "");
             if (!OnlyWantsSuffix(sfx)) continue;
+            // --only: a group of steps runs only when one of its frames is wanted, and a live check that saves no frame runs only in a full run (the first batch walked the old finance checks before any tech map frame).
+            bool Wg(string id) { bool run = _only == null || _only.WantsGroup(sfx, ShotRegistry.Group(id)); _shotPlan.Add((sfx, id, run)); return run; }
             void Q(double wait, Action act) => _sizeQ.Add((wait, act));
-            Q(0.1, () => { Settings.Current.UiScale = scale; Settings.Apply(Settings.Current, GetWindow(), false); Loc.SetLang(lang); });
-            Q(1.0, () => { var cv = GetViewport().GetVisibleRect().Size; _shotLog += $"size shots {sfx}: window {DisplayServer.WindowGetSize().X}x{DisplayServer.WindowGetSize().Y}, canvas {cv.X}x{cv.Y} du, scale {scale} %, content scale {GetWindow().ContentScaleSize.X}x{GetWindow().ContentScaleSize.Y} {GetWindow().ContentScaleMode} {GetWindow().ContentScaleAspect}\n"; FitCheck(SettingsLogic.ScaleFloorOk(DisplayServer.WindowGetSize().X, DisplayServer.WindowGetSize().Y, scale)); CheckScaleApplied(sfx, scale); _mainMenu.Open(true); });
+            Q(0.1, () => { Settings.Current.UiScale = scale; Settings.Apply(Settings.Current, GetWindow(), false); Loc.SetLang(lang); CloseSheets(); });
+            Q(1.0, () => { var cv = GetViewport().GetVisibleRect().Size; _shotLog += $"size shots {sfx}: window {DisplayServer.WindowGetSize().X}x{DisplayServer.WindowGetSize().Y}, canvas {cv.X}x{cv.Y} du, scale {scale} %, content scale {GetWindow().ContentScaleSize.X}x{GetWindow().ContentScaleSize.Y} {GetWindow().ContentScaleMode} {GetWindow().ContentScaleAspect}\n"; FitCheck(SettingsLogic.ScaleFloorOk(DisplayServer.WindowGetSize().X, DisplayServer.WindowGetSize().Y, scale)); CheckScaleApplied(sfx, scale); });
+            if (Wg("menus_areas"))
+            {
+            Q(0.01, () => _mainMenu.Open(true));   // opened by the group that shoots it: a filtered run must not leave the pause menu over other frames
             Q(0.5, () => { SaveShot($"menu_ingame{sfx}.png"); _mainMenu.Close(); TitleScene(true); _mainMenu.Open(false); });
             Q(0.5, () => { SaveShot($"main_menu{sfx}.png"); _mainMenu.Close(); TitleScene(false); _credits.Open(); });   // the real title screen (no HUD) at every scale
 
@@ -985,8 +1022,9 @@ public sealed partial class Main : Node3D
             Q(0.6, () => { SaveShot($"area_forces{sfx}.png"); OpenArea(AreaId.Science); });
             Q(0.8, () => { SaveShot($"area_science{sfx}.png"); OpenArea(AreaId.Production); });
             Q(0.8, () => { SaveShot($"area_production{sfx}.png"); CloseArea(); if (Settings.Current.RailWide) ToggleRail(); _pinBadges = Array.Empty<(AreaId, int, int)>(); });
+            }
             // Level 0 keyboard check through the real route only: the Finance hotkey opens the panel and moves the focus into it, Tab and an arrow key move a share slider, Space still pauses, Esc returns to the rail button.
-            if (scale == 100 && lang == "ru")
+            if (_only == null && scale == 100 && lang == "ru")
             {
                 int levelBefore = InstrumentLogic.OrganLevel; int[] shareBefore = new int[5]; bool hotFocus = false; int slider = -1, speedBefore = 0;
                 Q(0.6, () => { InstrumentLogic.OrganLevel = 0; CloseArea(); });
@@ -1017,6 +1055,113 @@ public sealed partial class Main : Node3D
                     InstrumentLogic.OrganLevel = levelBefore; GetViewport().GuiReleaseFocus();
                 });
             }
+            // Tech map stage 1 (TASK-0192): the strip, the card, the queue, the path and the layout on the live session of the player; each frame comes with an assertion on what the session put on screen.
+            if (scale == 100 && lang == "ru" && Wg("tech_s1"))
+            {
+                int sciRow = -1; int[] extra = Array.Empty<int>(); bool sciDead = false;
+                void SciFail(string what) { sciDead = true; _shotLog += $"tech map stage 1 {sfx}: FAIL {what}\n"; InstFail($"tech map stage 1 {sfx}: {what}"); }
+                void SQ(double wait, Action act) => Q(wait, () => { if (!sciDead) act(); });   // after the first failure the rest of the group is skipped, so the log names the first cause only
+                void SciPass(string what) => _shotLog += $"tech map stage 1 {sfx}: PASS {what}\n";
+                SQ(0.4, () => { _tree.Player = _player; _host.WhyActor = _player; _host.AskScience(0, 0); _tree.ShowFor(_player, 0); });
+                SQ(1.2, () =>
+                {
+                    if (MenuOpen || _mainMenu.Visible) { SciFail($"a menu sheet is open over the tech map (new game {_newGame.Visible}, settings {_settings.Visible}, credits {_credits.Visible}, main menu {_mainMenu.Visible})"); return; }
+                    if (!_tree.ShotHasModel) { SciFail($"the tree has no model: shown actor {_tree.ShotActor}, player {_player}, snapshot why actor {_host.Snap.WhyActor}, nodes of the shown actor in the view present {_tree.ShotNodesPresent}, tree visible {_tree.Visible}"); return; }
+                    if (!_tree.ShotSlotsUi) { SciFail("the institute strip is not shown: the player has no slot science in the live view"); return; }
+                    int inst = _host.Snap.View.Actors[_player].Institutes.Length, cards = _tree.ShotStripCards;
+                    if (cards != Math.Min(6, inst)) { SciFail($"the strip shows {cards} cards for {inst} institutes"); return; }
+                    if (!_tree.ShotStripFits) { SciFail("the institute strip is wider than the map column"); return; }
+                    string lay = _tree.ShotLayoutOverlap(); if (lay != null) { SciFail(lay); return; }
+                    var vw = _host.Snap.View.Actors[_player].Institutes; int freeN = ScienceMapLogic.FreeCount(vw);
+                    SciPass($"strip shows {cards} of {inst} institutes, fits the map column and clears the legend and the stamp; {freeN} free by the one view the cards, the header and the banner read");
+                    _tree.Select(-1); SaveShot($"tech_s1_overview{sfx}.png", null, true);
+                    // The top bar with the air power goal (TASK-0194): the label must be there, with its number and step word, on the live session of the player.
+                    string goalText = _signal.ShotGoalText;
+                    if (string.IsNullOrEmpty(goalText) || !goalText.Contains(Loc.T("goal.label"))) { SciFail($"the air power goal label is missing in the top bar ('{goalText}')"); return; }
+                    SciPass($"top bar goal label '{goalText}'");
+                    SaveShot($"tech_s1_header{sfx}.png", new Rect2I(0, 0, DisplayServer.WindowGetSize().X, (int)(56 * PxPerDu())), true);
+                    sciRow = _tree.ShotRowByState(1); if (sciRow < 0) { SciFail("no frontier node"); return; }
+                    _tree.Select(sciRow);
+                });
+                SQ(1.2, () =>
+                {
+                    if (sciRow < 0) return;
+                    if (_host.Snap.Science.Node != _host.Data.Nodes.Number[sciRow]) { SciFail("the session answered for another node than the selected one"); return; }
+                    SciPass($"card of the node: assign enabled {_tree.ShotAssignEnabled}, reason '{_tree.ShotReason}', fit rows {_host.Snap.Science.Fit.Length}");
+                    SaveShot($"tech_s1_card{sfx}.png", null, true);
+                    int off = _tree.ShotRowByState(2); if (off < 0) off = _tree.ShotRowByState(0);
+                    if (off < 0) { SciFail("no node to show the disabled button"); return; }
+                    _tree.Select(off);
+                });
+                SQ(1.2, () =>
+                {
+                    if (_tree.ShotAssignEnabled || string.IsNullOrEmpty(_tree.ShotReason)) { SciFail($"a node that cannot be assigned shows the button enabled {_tree.ShotAssignEnabled} or no reason '{_tree.ShotReason}'"); return; }
+                    SciPass($"the button is off with the reason '{_tree.ShotReason}'");
+                    SaveShot($"tech_s1_card_disabled{sfx}.png", null, true);
+                    _tree.Select(-1);
+                    // A queue: more nodes than the institutes can take at once wait in the list of slot 0.
+                    extra = _tree.ShotFreeFrontier(8);
+                    foreach (int n in extra) _host.Submit(new Singularity.Core.Commands.AssignNode(_player, 0, n, true), "cmd.sci");
+                });
+                SQ(2.0, () =>
+                {
+                    var v0 = _host.Snap.View.Actors[_player].Institutes;
+                    int slot = -1; for (int k = 0; k < v0.Length && slot < 0; k++) if (!v0[k].Queue.IsDefault && v0[k].Queue.Length > 0) slot = k;
+                    if (slot < 0) { SciFail($"no institute has a queue after assigning {extra.Length} nodes"); return; }
+                    _tree.ShotSelectInstitute(slot);
+                });
+                SQ(0.8, () =>
+                {
+                    int slot = _tree.ShotSelectedInstitute; var q = _host.Snap.View.Actors[_player].Institutes[slot].Queue;
+                    if (_tree.ShotQueueRows != q.Length) { SciFail($"the queue panel shows {_tree.ShotQueueRows} rows, the view has {q.Length}"); return; }
+                    SciPass($"queue panel shows the {q.Length} queued nodes of institute {slot + 1}");
+                    SaveShot($"tech_s1_queue{sfx}.png", null, true);
+                    int g = _tree.ShotGoalRow(); if (g < 0) { SciFail("no unknown product node to take as a goal"); return; }
+                    _tree.Select(-1); _tree.ShotSetGoal(g);
+                });
+                SQ(1.5, () =>
+                {
+                    var p = _host.Snap.Science.Path;
+                    if (p == null || p.Nodes.Length == 0) { SciFail("the session gave no path to the goal"); return; }
+                    if (_tree.ShotPathSquares != p.Nodes.Length) { SciFail($"the map shows {_tree.ShotPathSquares} numbered squares for {p.Nodes.Length} path nodes"); return; }
+                    SciPass($"path of {p.Nodes.Length} nodes numbered on the map, plan of {_host.Snap.Science.Plan.Length} institutes");
+                    SaveShot($"tech_s1_path{sfx}.png", null, true);
+                    _tree.ShotOpenPlan();
+                });
+                SQ(1.0, () =>
+                {
+                    if (!_tree.ShotPlanOpen || _tree.ShotPlanLines == 0) { SciFail("the layout sheet did not open with lines"); return; }
+                    SciPass($"layout sheet with {_tree.ShotPlanLines} lines");
+                    SaveShot($"tech_s1_plan{sfx}.png", null, true);
+                    _tree.ShotApplyPlan();
+                });
+                SQ(1.5, () =>
+                {
+                    // The 60 % refusal comes only when the layout really moves the coverage from 60 % or more to less; the frame is taken only then.
+                    if (!_tree.ShotConfirmShown) { _shotLog += $"tech map stage 1 {sfx}: tech_s1_confirm60 not taken: the layout did not cross 60 % in this state (the session accepted it)\n"; return; }
+                    SciPass("confirmation of a start the money does not cover");
+                    SaveShot($"tech_s1_confirm60{sfx}.png", null, true);
+                });
+                SQ(0.4, () =>
+                {
+                    // The notice: free an institute for real (unassign its work, the adviser fill is off) and let a month pass; the banner shows only if the session raised the notice.
+                    _host.AutoFillFreeInstitutes = false; int before = _host.Snap.Science.NoticeSeq;
+                    var v0 = _host.Snap.View.Actors[_player].Institutes; int slot = -1; for (int k = 0; k < v0.Length && slot < 0; k++) if (v0[k].Active > 0) slot = k;
+                    if (slot >= 0) _host.Submit(new Singularity.Core.Commands.Unassign(_player, slot, v0[slot].Active), "cmd.sci");
+                    _host.StepTicks(70);
+                    _noticeBefore = before;
+                });
+                SQ(1.5, () =>
+                {
+                    _host.AutoFillFreeInstitutes = true;
+                    if (_host.Snap.Science.NoticeSeq == _noticeBefore || !_tree.ShotNoticeShown) { _shotLog += $"tech map stage 1 {sfx}: tech_s1_notice not taken: the session raised no notice (yearly rule or 25 s throttle)\n"; _tree.ShotClearNotice(); _tree.Visible = false; _signal.SetSpeed(1); return; }
+                    SciPass("the free-institute notice paused the game and shows its banner");
+                    SaveShot($"tech_s1_notice{sfx}.png", null, true);
+                    _tree.ShotClearNotice(); _tree.Select(-1); _tree.ShotSetGoal(-1); _tree.Visible = false; _signal.SetSpeed(1);
+                });
+            }
+            if (Wg("goal_statement"))
+            {
             // The goal statement with the legend flag left open in the chart view: the hidden sheet must reserve no space and the first Esc must close the tree (category D).
             Q(0.3, () => { OpenTree(1); _tree.ToggleLegend(true); });
             Q(0.8, () =>
@@ -1033,6 +1178,9 @@ public sealed partial class Main : Node3D
                 _shotLog += $"goal statement {sfx}: first Esc closed the tree with a hidden legend flag: {(ok ? "PASS" : "FAIL")}\n"; if (!ok) InstFail($"Esc was consumed by a hidden legend {sfx}");
                 _tree.ToggleLegend(false); _tree.Visible = false;
             });
+            }
+            if (Wg("icons_all"))
+            {
             // The Icons level with all six node types in one view (FND, PRN, ENG, CMP, PRC, APP): the in-node glyphs the legend shows.
             string allTypes = null;
             Q(0.4, () => OpenTree(0));
@@ -1044,6 +1192,9 @@ public sealed partial class Main : Node3D
                 _shotLog += $"tree glyph probe {sfx}: {(probe == null ? "PASS" : "FAIL " + probe)}\n"; if (probe != null) { InstFail($"glyph probe {sfx}: {probe}"); return; }
                 SaveShot($"tree_zoom_icons_all{sfx}.png", null, scale == 100); _tree.ShotProbe = false; _tree.ResetView(); _tree.Visible = false;
             });
+            }
+            if (Wg("captions"))
+            {
             // Captions the art director asked to see (TASK-0126): the nodes are centred at the Nodes level, the named ones selected, a frontier node left alone (its number tag or name).
             {   // every scale and language: the coverage rule wants each 100 % frame at 125 % and 150 % too
                 Q(0.4, () => OpenTree(0));
@@ -1054,6 +1205,9 @@ public sealed partial class Main : Node3D
                 }
                 Q(0.2, () => { _tree.Select(-1); _tree.ResetView(); _tree.Visible = false; });
             }
+            }
+            if (Wg("keyboard_walk"))
+            {
             // Keyboard walk (TASK-0132, A6-A8) on the live session: real Tab key events reach the focused tree; the ring and the key tip show, Enter opens the node panel.
             {
                 int kbRow = -1;
@@ -1075,6 +1229,9 @@ public sealed partial class Main : Node3D
                     _tree.Select(-1); _tree.ResetView(); _tree.Visible = false;
                 });
             }
+            }
+            if (Wg("year_rings"))
+            {
             // Year rings (TASK-0161, #473): radius = year, sectors = disciplines; the six zoom steps, the node menu with a hatched item, the keyboard ring; on the live session state.
             {
                 int yrRow = -1;
@@ -1108,6 +1265,9 @@ public sealed partial class Main : Node3D
                 Q(0.4, () => { SaveShot($"tree_year_focus_plus{sfx}.png", null, scale == 100); bool ok = _tree.ShotFocusTab(1); _shotLog += $"tree focus on a tab {sfx}: {(ok ? "PASS" : "FAIL")}\n"; if (!ok) InstFail("tree view tab is not focusable"); });
                 Q(0.4, () => { SaveShot($"tree_year_focus_tab_b{sfx}.png", null, scale == 100); _tree.Select(-1); _tree.ResetView(); _tree.Visible = false; });
             }
+            }
+            if (Wg("rail_tree_journal"))
+            {
             // The rail in its states: all normal, then an alarm on Finance and a warning "9+" on Production, narrow and wide (spec task-0117-rail-and-legend §4).
             Q(0.5, () => { SaveShot($"rail_narrow_normal{sfx}.png"); RunT6($"rail narrow normal{sfx}", true); _pinBadges = new[] { (AreaId.Finance, 1, 2), (AreaId.Production, 10, 1) }; });
             Q(0.5, () => { SaveShot($"rail_narrow_badges{sfx}.png"); RunT6($"rail narrow badges{sfx}", true); LogCheck(_rail.BadgeFitLog()); _pinBadges = Array.Empty<(AreaId, int, int)>(); ToggleRail(); });
@@ -1170,8 +1330,25 @@ public sealed partial class Main : Node3D
                 SaveShot($"tree_legend_sel{sfx}.png", null, scale == 100 && lang == "ru"); _tree.ToggleLegend(false); _tree.ResetView(); _tree.Visible = false; _journal.Visible = true;
             });
             Q(0.6, () => { SaveShot($"journal{sfx}.png"); _journal.Visible = false; });
+            }
         }
         _sizeQ.Add((0.5, () => { Settings.Current.UiScale = 100; Settings.Apply(Settings.Current, GetWindow(), false); Loc.SetLang("ru"); }));
+        PrintShotPlan();
+    }
+
+    // A filtered run skips the groups that used to close the title and game menus: no sheet may stay open over a frame (the first tech map frames had the pause menu in the middle).
+    void CloseSheets()
+    {
+        CloseGameMenu(); _credits.Visible = false; _newGame.Close(); _settings.Close();
+        if (_host.Speed == 0) _signal.SetSpeed(1);   // the game menu pauses the run; the shot steps need the simulation going
+    }
+
+    void PrintShotPlan()
+    {
+        string plan = $"[shot plan] --only {(_only == null ? "(none: full set)" : _only.Describe)}: legacy stage {(OnlyWantsLegacy ? "RUNS" : "skipped")}; steps queued {_sizeQ.Count}; groups run: "
+            + string.Join(", ", _shotPlan.Where(p => p.Run).Select(p => p.Group + p.Sfx).DefaultIfEmpty("none")) + "; skipped: " + string.Join(", ", _shotPlan.Where(p => !p.Run).Select(p => p.Group + p.Sfx).DefaultIfEmpty("none"));
+        GD.Print(plan);
+        _shotLog = plan + "\n" + _shotLog;
     }
     void ShotStep(double dt)
     {
@@ -1189,6 +1366,8 @@ public sealed partial class Main : Node3D
         {
             case 0:
                 _shotLog += $"session start: seed {_host.Seed} start_hash {_host.StartHash}\n";
+                GD.Print($"[shot plan] --only {(_only == null ? "(none)" : _only.Describe)}: legacy stage {(OnlyWantsLegacy ? "RUNS" : "skipped")}");
+                if (OS.GetCmdlineUserArgs().Contains("--dry-run")) { BuildSizeShots(); GD.Print($"[shot plan] dry run: {_sizeQ.Count} steps, nothing executed"); GetTree().Quit(0); return; }
                 RunValidator();
                 if (_only != null && _largeSize.X == 0 && !OnlyWantsLegacy) { ShowPower(_player, false); _signal.SetSpeed(1); BuildSizeShots(); _shotStep = 70; _shotT = 0; break; }   // --only names sized frames: skip the first stage
                 _signal.SetSpeed(4); ShowPower(_player, false); OpenArea(AreaId.Finance); _shotStep = 1; _shotT = 0; break;
@@ -1321,7 +1500,7 @@ public sealed partial class Main : Node3D
                 _shotT = 0; break;
             case 145 when _shotT >= 0.8 && _host.Snap.WhyActor == _liveFirst:   // the panel has refreshed for this power
             {
-                int links = LiveResearch(_liveFirst), flasks = _areaPanel.ShotFlaskCount, want = Math.Min(links, 3);
+                int links = LiveResearch(_liveFirst), flasks = _areaPanel.ShotFlaskCount, want = _areaPanel.ShotSciSummaryShown ? 0 : Math.Min(links, 3);   // the player's panel shows the one-line summary with the slot model (O-103)
                 _shotLog += $"live science: actor {_host.Layout.ActorIds[_liveFirst]}, research in progress {links}, flasks shown {flasks}, date {_host.Snap.Date}\n";
                 if (links == 0) { InstFail("live science check failed: the view lost its research in progress before the check"); break; }
                 if (flasks != want) { InstFail($"live science check failed: the view has {links} researches in progress, the panel shows {flasks} flasks, expected {want}"); break; }
@@ -1363,7 +1542,7 @@ public sealed partial class Main : Node3D
                 OpenArea(AreaId.Science); _host.WhyActor = _visA; _areaPanel.ShowActor(_visA); _shotStep = 152; _shotT = 0; break;
             case 152 when _shotT >= 0.4 && _host.Snap.WhyActor == _visA:
             {
-                int inView = LiveResearch(_visA), shown = _areaPanel.ShotFlaskCount, want = Math.Min(inView, 3);
+                int inView = LiveResearch(_visA), shown = _areaPanel.ShotFlaskCount, want = _areaPanel.ShotSciSummaryShown ? 0 : Math.Min(inView, 3);
                 _shotLog += $"live science visible: {_host.Layout.ActorIds[_visA]} month {_liveMonths}, research {inView}, flasks on screen {shown}\n";
                 if (shown != want) InstFail($"live science visibility check failed: {_host.Layout.ActorIds[_visA]} at month {_liveMonths} has {inView} researches in the view and {shown} flasks on screen, expected {want}");
                 else if (_liveVisible != null && inView > 0) _liveVisible[_visA]++;

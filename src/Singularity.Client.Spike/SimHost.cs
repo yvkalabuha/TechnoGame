@@ -17,7 +17,7 @@ namespace Singularity.Client.Spike;
 public enum CmdStatus { None, Pending, Applied, Rejected, Error }
 
 /// <summary>Result of the last command, language-neutral (the UI formats it): <paramref name="Reason"/> and <paramref name="Message"/> are Session text, shown under F3 only.</summary>
-public sealed record CmdResult(CmdStatus Status, string LabelKey, int LabelArg, string Reason, string Message);
+public sealed record CmdResult(CmdStatus Status, string LabelKey, int LabelArg, string Reason, string Message, SliceCommand Command = null);
 
 /// <summary>What the UI thread reads: one immutable reference, replaced by the simulation thread (ADR-0014 п. 4).
 /// <paramref name="Pending"/> = accepted commands that no tick has applied yet (always so while paused); <paramref name="CmdSeq"/> counts handled commands.</summary>
@@ -25,10 +25,18 @@ public sealed record HostSnapshot(
     long Tick, CivilDate Date, SliceView View, int Speed,
     CmdResult Last, int Pending, long CmdSeq, string LastOutcome, long Seq,
     ImmutableArray<BudgetShares?> SharesInForce,
-    int WhyActor, WhyNotTarget? Target, IReadOnlyList<Link> Links, string WhyError, double LastTickMs, string JobError = "")
+    int WhyActor, WhyNotTarget? Target, IReadOnlyList<Link> Links, string WhyError, double LastTickMs, string JobError = "", ScienceSnap Science = null)
 {
     public bool LastRejected => Last.Status == CmdStatus.Rejected;
 }
+
+/// <summary>What the tech map asks of the session for the node and the goal it shows (TASK-0192): reads of the month of the view, made on the simulation thread.
+/// <paramref name="NoticeSeq"/> counts the pauses for «an institute is free» (S12); the UI shows the banner when it changes.</summary>
+public sealed record ScienceSnap(int Node, int Goal, ImmutableArray<InstituteFitView> Fit, ImmutableArray<ImmutableArray<FocusQuoteView>> Focus, PathView Path, ImmutableArray<QueuePlan> Plan, long FreeNoticeMonth, int NoticeSeq,
+    ImmutableArray<ImmutableArray<InstituteFitView>> PathFit = default, int Compare = 0, ImmutableArray<FocusQuoteView> CompareQuote = default);
+
+/// <summary>The node (number, 0 = none) and the goal (number, 0 = none) the tech map shows.</summary>
+public readonly record struct ScienceAsk(int Node, int Goal, int Compare = 0);
 
 /// <summary>
 /// Runs SliceSession on a background thread. The UI thread never touches the session: it reads <see cref="Snap"/>, and sends
@@ -53,7 +61,7 @@ public sealed class SimHost : IDisposable
     int _localN;
     CmdResult _last = new(CmdStatus.None, "", 0, "", "");
     string _lastOutcome = "";
-    int _pending; long _cmdSeq;
+    int _pending, _outcomeMark, _lastN; long _cmdSeq;
     long _seq;
     SliceView _lastWhyView;
     int _lastWhyActor = -1;
@@ -82,6 +90,16 @@ public sealed class SimHost : IDisposable
     public int Speed { get => Volatile.Read(ref _speed); set => Volatile.Write(ref _speed, value); }
     /// <summary>The actor the player plays; its nodes are always in the view (the audio reads them). Set once by the UI.</summary>
     public int PlayerActor { get => Volatile.Read(ref _playerActor); set => Volatile.Write(ref _playerActor, value); }
+    ScienceAsk _ask, _lastAsk;
+    ScienceSnap _sciCache; (long, ScienceAsk, long, int, int) _sciCacheKey;
+    readonly FreeNoticeThrottle _notice = new();
+    int _noticeSeq;
+    /// <summary>The adviser fills the free institutes of the player (the old behaviour, O-099): off in play, where the player chooses; the unattended runs of the shot script switch it on.</summary>
+    public volatile bool AutoFillFreeInstitutes;
+    /// <summary>Asks the session for the fit, focus quotes, path and layout of a node and a goal; answered in the next snapshot.</summary>
+    public void AskScience(int node, int goal, int compare = 0) { lock (_askLock) _ask = new ScienceAsk(node, goal, compare); }
+    readonly object _askLock = new();
+    ScienceAsk CurrentAsk() { lock (_askLock) return _ask; }
     public int WhyActor { get => Volatile.Read(ref _whyActor); set { Volatile.Write(ref _whyActor, value); } }
 
     /// <summary>Queues a command of the player (source class Player, id 0). While paused it stays pending and applies at the first tick after unpause.</summary>
@@ -92,14 +110,15 @@ public sealed class SimHost : IDisposable
             _cmdSeq++;   // every command is handled exactly once, whatever its outcome
             try
             {
+                if (_pending == 0) _outcomeMark = _session.Outcomes.Count;   // the outcomes of this batch start here
                 CommandVerdict v = _session.Submit(SourceClass.Player, 0, ++_localN, command);
-                if (v.Accepted) { _pending++; _last = new CmdResult(CmdStatus.Pending, labelKey, labelArg, "", ""); }
-                else _last = new CmdResult(CmdStatus.Rejected, labelKey, labelArg, v.Reason.ToString(), v.Message);
+                if (v.Accepted) { _pending++; _lastN = _localN; _last = new CmdResult(CmdStatus.Pending, labelKey, labelArg, "", v.Message == "accepted" ? "" : v.Message, command); }   // an accepted order may carry the underfunding warning
+                else _last = new CmdResult(CmdStatus.Rejected, labelKey, labelArg, v.Reason.ToString(), v.Message, command);
             }
             catch (Exception e)
             {
                 // The failure belongs to this command; it does not disturb commands that are still pending.
-                _last = new CmdResult(CmdStatus.Error, labelKey, labelArg, e.GetType().Name, e.Message);
+                _last = new CmdResult(CmdStatus.Error, labelKey, labelArg, e.GetType().Name, e.Message, command);
             }
             Publish();
         });
@@ -166,7 +185,7 @@ public sealed class SimHost : IDisposable
                     long n = (long)owed;
                     if (n > 0) { owed -= n; Advance(n); }
                 }
-                if (WhyActor != _lastWhyActor || _sub.Stale(PlayerActor, WhyActor)) Publish();
+                if (WhyActor != _lastWhyActor || _sub.Stale(PlayerActor, WhyActor) || CurrentAsk() != _lastAsk) Publish();
                 Thread.Sleep(sp == 0 ? 20 : 8);
             }
         }
@@ -183,12 +202,18 @@ public sealed class SimHost : IDisposable
         {
             _session.Step(1);
             FillFreeInstitutes();
+            WatchFreeNotice();
             if (_pending > 0)
             {
                 // A tick applies every accepted command: the last result becomes «applied» only if it is still the pending one
                 // (a later refusal or error stays what it is).
                 _pending = 0;
-                if (_last.Status == CmdStatus.Pending) _last = _last with { Status = CmdStatus.Applied };
+                if (_last.Status == CmdStatus.Pending)
+                {
+                    // The session may refuse at application time (the budget changed, the slot works on another node): that verdict is the result, not «applied».
+                    var read = ScienceMapLogic.ReadOutcome(_session.Outcomes, _outcomeMark, _lastN, out string why, out string msg);
+                    _last = read == ScienceMapLogic.Outcome.Refused ? _last with { Status = CmdStatus.Rejected, Reason = why, Message = msg } : _last with { Status = CmdStatus.Applied };
+                }
             }
             if (!ReferenceEquals(_session.View, _lastWhyView)) Publish();
         }
@@ -198,10 +223,19 @@ public sealed class SimHost : IDisposable
 
     long _filledMonth = -2;
 
-    // The client has no research screen of its own yet (TASK-0192): once a month the free institutes of the player's country take what the adviser proposes (O-099).
+    // S12: «an institute is free» pauses the game at most once in 25 real seconds; a notice that comes too early is dropped (the banner of the tech map still shows the free card).
+    void WatchFreeNotice()
+    {
+        if (PlayerActor < 0 || PlayerActor >= _session.View.Actors.Length || _session.View.Actors[PlayerActor].Slots is not { } slots) return;
+        // The pause itself is the UI's (the speed control must know it, or Space toggles against a stale state): the snapshot carries the counter.
+        if (!_notice.ShouldPause(slots.FreeNoticeMonth, Environment.TickCount64)) return;
+        _noticeSeq++;
+    }
+
+    // With the tech map the player chooses; the adviser fills the free institutes only on request (AutoFillFreeInstitutes), once a month (O-099).
     void FillFreeInstitutes()
     {
-        if (PlayerActor < 0 || _session.View.Month == _filledMonth)
+        if (!AutoFillFreeInstitutes || PlayerActor < 0 || _session.View.Month == _filledMonth)
             return;
         _filledMonth = _session.View.Month;
         foreach (AssignNode start in _session.AdviserStarts(PlayerActor))
@@ -230,7 +264,39 @@ public sealed class SimHost : IDisposable
             _lastWhyView = v; _lastWhyActor = wa;
         }
         _lastOutcome = _session.Outcomes.Count > 0 ? _session.Outcomes[^1] : "";
-        _snap = new HostSnapshot(_session.Tick, _session.Date, v, Speed, _last, _pending, _cmdSeq, _lastOutcome, ++_seq, _shares, wa, _target, _links, _whyErr, _lastTickMs, _jobError);
+        ScienceSnap sci = null;
+        ScienceAsk ask = CurrentAsk();
+        _lastAsk = ask;
+        // The queries read the state of the month and the orders in it: the same tick, ask and command count give the same answer, so a second publish does not ask again.
+        var cacheKey = (_session.Tick, ask, _cmdSeq, _noticeSeq, PlayerActor);
+        if (_sciCache != null && _sciCacheKey == cacheKey) sci = _sciCache;
+        else if (PlayerActor >= 0 && ask != default && v.Actors.Length > PlayerActor && v.Actors[PlayerActor].Slots is { } slotView)
+        {
+            try
+            {
+                var fit = ask.Node > 0 ? _session.FitInstitutes(PlayerActor, ask.Node) : ImmutableArray<InstituteFitView>.Empty;
+                var focus = ImmutableArray.CreateBuilder<ImmutableArray<FocusQuoteView>>(fit.Length);
+                foreach (var f in fit) focus.Add(f.Standing ? _session.FocusQuote(PlayerActor, ask.Node, f.Slot) : ImmutableArray<FocusQuoteView>.Empty);
+                PathView path = ask.Goal > 0 ? _session.PathToGoal(PlayerActor, ask.Goal) : null;
+                var plan = ask.Goal > 0 ? _session.SuggestQueues(PlayerActor, ask.Goal) : ImmutableArray<QueuePlan>.Empty;
+                // The months of each path node at every institute: a line of the layout shows the months of the institute it stands in.
+                var pathFit = ImmutableArray.CreateBuilder<ImmutableArray<InstituteFitView>>();
+                if (path != null && !plan.IsDefaultOrEmpty) foreach (var pn in path.Nodes) pathFit.Add(_session.FitInstitutes(PlayerActor, pn.Node));
+                // The node to compare with: the quote of its best institute at no focus.
+                ImmutableArray<FocusQuoteView> cmpQuote = default;
+                if (ask.Compare > 0)
+                {
+                    var cf = _session.FitInstitutes(PlayerActor, ask.Compare);
+                    int[] order = ScienceMapLogic.FitOrder(cf);
+                    if (order.Length > 0) cmpQuote = _session.FocusQuote(PlayerActor, ask.Compare, order[0]);
+                }
+                sci = new ScienceSnap(ask.Node, ask.Goal, fit, focus.MoveToImmutable(), path, plan, slotView.FreeNoticeMonth, _noticeSeq, pathFit.ToImmutable(), ask.Compare, cmpQuote);
+            }
+            catch (Exception e) { _jobError = "science: " + e.Message; }
+        }
+        if (!ReferenceEquals(sci, _sciCache) && sci != null) { _sciCache = sci; _sciCacheKey = cacheKey; }
+        sci ??= new ScienceSnap(0, 0, ImmutableArray<InstituteFitView>.Empty, ImmutableArray<ImmutableArray<FocusQuoteView>>.Empty, null, ImmutableArray<QueuePlan>.Empty, -1, _noticeSeq);
+        _snap = new HostSnapshot(_session.Tick, _session.Date, v, Speed, _last, _pending, _cmdSeq, _lastOutcome, ++_seq, _shares, wa, _target, _links, _whyErr, _lastTickMs, _jobError, sci);
     }
 
     /// <summary>Stops the simulation thread; called from the node's _ExitTree.</summary>
