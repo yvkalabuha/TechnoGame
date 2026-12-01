@@ -6,6 +6,7 @@
   python3 tools/development/verify.py --map      + MapBuilder tests, package graph, determinism
   python3 tools/development/verify.py --only build,test
   python3 tools/development/verify.py --sandbox-test   every step but those in UNSANDBOXED runs in bwrap (land.py)
+  python3 tools/development/verify.py --db       + the PostgreSQL tool tests, outside the sandbox (TASK-0241, #639)
 
 Run it in a clean worktree of the commit you want to check (land.py does that).
 Exit code 0 only if every step passed. Each step prints one line; a failed
@@ -25,7 +26,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SHARED_MAP_CACHE = Path.home() / ".cache" / "singularity" / "map"
 KNOWN_STEPS = frozenset({"restore_map", "geo", "registry", "platform", "py_security", "restore", "build", "test", "selftest",
-                          "analysis", "llm_worker", "mcp_server", "map-packages", "map-tests", "map-determinism"})
+                          "analysis", "llm_worker", "mcp_server", "db", "map-packages", "map-tests", "map-determinism"})
+# The tests that need a local PostgreSQL (they skip themselves without a server); no database in CI (#639).
+DB_TESTS = ("test_kb_db", "test_kb_structure", "test_metrics")
+DB_SKIP_RC = 3  # the probe's exit code for "no server"
+# Environment of the db step: no host secrets, only what psql and the tests need.
+DB_ENV_KEYS = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "PGHOST", "PGPORT", "PGUSER", "PGPASSFILE")
 MAP_STEPS = ("geo", "map-packages", "map-tests", "map-determinism")
 MAP_TESTS_PROJECT = "tests/Singularity.MapBuilder.Tests/Singularity.MapBuilder.Tests.csproj"  # references MapBuilder
 
@@ -146,6 +152,8 @@ UNSANDBOXED: dict[str, str] = {
     # uv takes a lock inside its cache (11 GB here: no copy) and bwrap 0.6.1 has no overlay for a writable view;
     # a writable bind would let code of the tree poison the cache of later host runs. Needs an owner decision.
     "mcp_server": "uv writes a lock into its host cache",
+    # the sandbox has no network and no socket of the local server: that is why the platform step skips these tests
+    "db": "needs the local PostgreSQL socket (#639)",
 }
 # The steps that fetch packages: the only ones with network (still inside bwrap).
 NETWORK_STEPS = frozenset({"restore", "restore_map"})
@@ -170,8 +178,38 @@ def execute(name: str, cmd: list[str], env: dict, sandbox_test: bool) -> tuple[i
     return r.returncode, r.stdout
 
 
+def db_env(env: dict) -> dict:
+    """The environment of the db step: a filtered copy of the host one."""
+    out = {k: v for k, v in env.items() if k in DB_ENV_KEYS or k.startswith("SINGULARITY_KB_")}
+    out["DOTNET_CLI_UI_LANGUAGE"] = "en"
+    return out
+
+
+def db_probe(env: dict) -> tuple[int, str]:
+    """(0, '') when the local PostgreSQL answers, (DB_SKIP_RC, '') when it does not, else (rc, output) of a broken probe."""
+    code = ("import sys; sys.path.insert(0, 'tools/development'); import kb_db; "
+            f"sys.exit(0 if kb_db.available() else {DB_SKIP_RC})")
+    r = subprocess.run([sys.executable, "-I", "-c", code], cwd=ROOT, env=db_env(env), text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return r.returncode, r.stdout
+
+
+def db_host_answers(env: dict) -> bool:
+    """Whether the local PostgreSQL answers psql, asked here and not through kb_db of the tree under test."""
+    psql = shutil.which("psql", path=db_env(env).get("PATH"))
+    if not psql:
+        return False
+    sock = env.get("SINGULARITY_KB_SOCKET") or "/var/run/postgresql"
+    try:
+        r = subprocess.run([psql, "-X", "-w", "-At", "-h", sock, "-d", "postgres", "-c", "select 1"], env=db_env(env),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
 def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
-          sandbox: bool = False) -> list[tuple[str, list[str]]]:
+          sandbox: bool = False, with_db: bool = False) -> list[tuple[str, list[str]]]:
     """The plan. With `sandbox` the package restore is its own step and `build` runs with --no-restore."""
     py = sys.executable
 
@@ -216,6 +254,8 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
             out.append(("mcp_server", [sys.executable, "-c", "raise SystemExit('uv not found (PATH or ~/.local/bin/uv)')"]))
         else:
             print("SKIP mcp_server (no uv)")
+    if with_db or "db" in only:  # never in the default plan: it needs a local server
+        out.append(("db", [py, "-c", "import sys, unittest; sys.path.insert(0, 'tools/development'); unittest.main(module=None)", *DB_TESTS]))
     if with_map:
         dn = dotnet() if want("map-tests") else ""
         out += [
@@ -237,6 +277,8 @@ def run() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--full", action="store_true", help="also lab/analysis and llm_worker tests")
     ap.add_argument("--map", action="store_true", help="also the map tooling job")
+    ap.add_argument("--db", action="store_true",
+                    help="also the PostgreSQL tool tests, outside the sandbox; skipped when no local server answers")
     ap.add_argument("--only", help="comma-separated step names")
     ap.add_argument("--sandbox-test", action="store_true",
                     help="run the dotnet restore/build/test/selftest steps in bwrap: no network (restore only), "
@@ -257,17 +299,34 @@ def run() -> int:
         wanted.add("restore")  # the sandboxed build has --no-restore
     if args.sandbox_test and wanted & set(MAP_STEPS):
         wanted.add("restore_map")  # the map projects are restored in a step of their own
-    plan = steps(args.full, args.map, frozenset(wanted), args.sandbox_test)
+    plan = steps(args.full, args.map, frozenset(wanted), args.sandbox_test, args.db)
     if args.only:
         plan = [s for s in plan if s[0] in wanted]
     failed: list[str] = []
     print(f"verify: {ROOT}")
     for name, cmd in plan:
         t0 = time.time()
+        if name == "db":
+            prc, pout = db_probe(env)
+            if prc == DB_SKIP_RC and db_host_answers(env):  # a branch must not turn the step into a green skip
+                print(f"  FAIL {name:<16} the server answers psql but kb_db.available() says no")
+                failed.append(name)
+                continue
+            if prc == DB_SKIP_RC:
+                print(f"  SKIP {name:<16} db: skipped, no server")
+                continue
+            if prc != 0:
+                print(f"  FAIL {name:<16} probe of the server failed")
+                print("\n".join("       " + l for l in [x for x in pout.splitlines() if x.strip()][-25:]))
+                failed.append(name)
+                continue
+            env_run = db_env(env)
+        else:
+            env_run = env
         # DEBT-0060: one Lab selftest check is load-sensitive; retry it until the debt is closed.
         tries = 3 if name == "selftest" else 1
         for attempt in range(tries):
-            rc, output = execute(name, cmd, env, args.sandbox_test)
+            rc, output = execute(name, cmd, env_run, args.sandbox_test)
             if rc == 0:
                 break
         took = time.time() - t0

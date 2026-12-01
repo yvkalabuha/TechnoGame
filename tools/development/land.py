@@ -240,6 +240,17 @@ def zone_gate(root: Path, task: str, files: list[str]) -> tuple[bool, str]:
     return True, f"zone check: all files inside the zone of {agent}"
 
 
+# Files that the db step runs or imports (the database tools, the tests that use them, and what those tests import:
+# registry, land, rejections, TAGS.yaml): a change there adds the db step of verify.py (TASK-0241, #639).
+DB_TOOL_PATHS = (*(f"tools/development/{n}.py" for n in (
+    "kb_db", "kblog", "kb_check", "kbdocs", "metrics", "registry", "land", "test_kb_db", "test_kb_structure", "test_metrics")),
+    "development/TAGS.yaml", "tools/llm_worker/rejections.py")
+
+
+def touches_db_tools(files: list[str]) -> bool:
+    return any(f in DB_TOOL_PATHS for f in files)
+
+
 def verify_command(root: Path, base: str, tree: Path, extra: list[str], holder: Path) -> list[str]:
     """Command that runs verify.py as it is on `base` (main) against `tree`, not the branch's copy: a branch
     cannot change which steps check it. The source is read with git, written into `holder` (outside the tree; the
@@ -251,6 +262,8 @@ def verify_command(root: Path, base: str, tree: Path, extra: list[str], holder: 
     path.write_text(src, encoding="utf-8")
     if "--sandbox-test" in src:  # main's verify.py before TASK-0224 does not know the flag
         extra = [*extra, "--sandbox-test"]
+    if "--db" in extra and '"--db"' not in src:  # main's verify.py before TASK-0241 does not know the flag
+        extra = [e for e in extra if e != "--db"]
     for rel in SANDBOX_FILES:
         blob = git("show", f"{base}:{rel}", cwd=root, check=False)
         if blob.returncode == 0:
@@ -532,6 +545,8 @@ def record_landing(info: dict, code: int, total_s: float) -> None:
         pass
 
 
+DB_SKIPPED_KEY = "verify:db_skipped"  # in the step journal when the db step printed SKIP
+SKIP_DB_RE = re.compile(r"^\s+SKIP\s+db\b")
 STEP_RE = re.compile(r"^\s+(?:OK|FAIL)\s+(\S+)\s+([\d.]+) s")
 
 
@@ -562,6 +577,8 @@ def run_verify(cmd: list[str], cwd: Path, steps: dict[str, float]) -> int:
     steps["verify"] = time.monotonic() - t0
     try:
         for line in captured:
+            if SKIP_DB_RE.match(line):
+                steps[DB_SKIPPED_KEY] = 1.0
             m = STEP_RE.match(line)
             if m:
                 try:
@@ -847,9 +864,13 @@ def run(info: dict | None = None) -> int:
             for l in changed:
                 print("  ", l)
             return 5
-        extra = (["--full"] if args.full else []) + (["--map"] if args.map else [])
+        extra = (["--full"] if args.full else []) + (["--map"] if args.map else []) \
+            + (["--db"] if touches_db_tools(files) else [])
         cmd = verify_command(root, base, tmp, extra, verify_holder)
-        verify_rc = run_verify(cmd, tmp, info["steps"] if info is not None else {})
+        step_times = info["steps"] if info is not None else {}
+        verify_rc = run_verify(cmd, tmp, step_times)
+        if "--db" in cmd and DB_SKIPPED_KEY in step_times:
+            print("land: WARNING db tests requested but skipped (no PostgreSQL server); the database tools are untested")
         if verify_rc != 0:
             print("land: verify failed on the merged tree, main untouched")
             return 1

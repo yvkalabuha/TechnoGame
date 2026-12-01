@@ -51,7 +51,7 @@ class SandboxedTestStep(unittest.TestCase):
 
     def test_every_step_of_the_plan_is_sandboxed_or_named_with_a_reason(self) -> None:  # DEBT-0148
         with mock.patch.object(verify, "dotnet", lambda: "/x/dotnet"), mock.patch.object(verify, "uv", lambda: "/x/uv"):
-            names = [n for n, _ in verify.steps(True, True, sandbox=True)]
+            names = [n for n, _ in verify.steps(True, True, sandbox=True, with_db=True)]
         self.assertIn("mcp_server", names)
         for name in names:
             sb = mock.Mock()
@@ -138,6 +138,64 @@ class SandboxedTestStep(unittest.TestCase):
         self.assertNotIn("ran", out)
 
 
+class DbStep(unittest.TestCase):  # TASK-0241, #639
+    def names(self, **kw) -> list[str]:
+        with mock.patch.object(verify, "dotnet", lambda: "dn"):
+            return [n for n, _ in verify.steps(False, False, **kw)]
+
+    def test_the_default_plan_has_no_db_step(self) -> None:
+        self.assertNotIn("db", self.names())
+        self.assertNotIn("db", self.names(sandbox=True))
+
+    def test_the_flag_or_the_name_adds_it(self) -> None:
+        self.assertIn("db", self.names(with_db=True))
+        self.assertIn("db", self.names(only=frozenset({"db"})))
+
+    def test_it_runs_outside_the_sandbox(self) -> None:
+        self.assertIn("db", verify.UNSANDBOXED)
+
+    def run_main(self, probe, argv) -> tuple[int, list[str], str]:
+        import io
+        from contextlib import redirect_stdout
+        ran: list[str] = []
+        buf = io.StringIO()
+        with mock.patch.object(verify, "execute", lambda name, *a: ran.append(name) or (0, "")), \
+             mock.patch.object(verify, "db_probe", probe), mock.patch.object(sys, "argv", ["verify.py", *argv]), \
+             redirect_stdout(buf):
+            rc = verify.main()
+        return rc, ran, buf.getvalue()
+
+    def test_no_server_is_a_visible_skip_not_a_failure(self) -> None:
+        with mock.patch.object(verify, "db_host_answers", lambda env: False):
+            rc, ran, out = self.run_main(lambda env: (verify.DB_SKIP_RC, ""), ["--only", "db"])
+        self.assertEqual((rc, ran), (0, []))
+        self.assertIn("db: skipped, no server", out)
+
+    def test_host_server_answers_but_kb_db_says_no_is_a_failure(self) -> None:
+        with mock.patch.object(verify, "db_host_answers", lambda env: True):
+            rc, ran, out = self.run_main(lambda env: (verify.DB_SKIP_RC, ""), ["--only", "db"])
+        self.assertEqual((rc, ran), (1, []))
+        self.assertIn("kb_db.available() says no", out)
+
+    def test_a_broken_probe_fails_the_step(self) -> None:
+        rc, ran, out = self.run_main(lambda env: (1, "ImportError"), ["--only", "db"])
+        self.assertEqual((rc, ran), (1, []))
+        self.assertIn("ImportError", out)
+
+    def test_with_a_server_the_tests_run(self) -> None:
+        rc, ran, _ = self.run_main(lambda env: (0, ""), ["--only", "db"])
+        self.assertEqual((rc, ran), (0, ["db"]))
+
+    def test_the_environment_of_the_step_keeps_no_secrets(self) -> None:
+        env = verify.db_env({"PATH": "/bin", "ANTHROPIC_API_KEY": "x", "GITHUB_TOKEN": "y", "SINGULARITY_KB_DB": "kb", "PGHOST": "/s"})
+        self.assertEqual(set(env) - {"DOTNET_CLI_UI_LANGUAGE"}, {"PATH", "SINGULARITY_KB_DB", "PGHOST"})
+
+    def test_the_test_modules_are_the_ones_that_skip_without_a_server(self) -> None:
+        for name in verify.DB_TESTS:
+            text = (Path(__file__).parent / f"{name}.py").read_text(encoding="utf-8")
+            self.assertIn("kb_db.available()", text, name)
+
+
 class OnlyNames(unittest.TestCase):
     def test_an_unknown_step_name_is_an_error(self) -> None:
         ran: list[str] = []
@@ -148,7 +206,7 @@ class OnlyNames(unittest.TestCase):
 
     def test_the_known_names_are_the_steps_of_the_widest_plan(self) -> None:
         with mock.patch.object(verify, "dotnet", lambda: "dn"), mock.patch.object(verify, "uv", lambda: "/x/uv"):
-            self.assertEqual({n for n, _ in verify.steps(True, True, sandbox=True)}, set(verify.KNOWN_STEPS))
+            self.assertEqual({n for n, _ in verify.steps(True, True, sandbox=True, with_db=True)}, set(verify.KNOWN_STEPS))
 
 
 class SandboxFromMain(unittest.TestCase):
