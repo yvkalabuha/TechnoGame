@@ -17,6 +17,13 @@ WEEK_END = (NOW + timedelta(days=3, hours=12)).isoformat()  # half of the 7d win
 G7, S7 = "gemini-models:7d", "claude-and-gpt-models:7d"
 
 
+def old_profiles():
+    """Real links and limits with the pre-#652 chain: the lift and skip rules are tested against it, the real order in RealOrderTest."""
+    prof = route.load_profiles()
+    prof["kinds"]["review-diff"]["chain"] = ["deepseek", "codex", "agy-sonnet", "agy-gemini"]
+    return prof
+
+
 def pool(gem=None, son=None):
     """gemini provider payload parts: used_pct of the two weekly windows (None = no window)."""
     out = []
@@ -33,7 +40,7 @@ def full(gem=60, son=60, codex=60, ds=4.0):
 
 class PickTest(unittest.TestCase):
     def pick(self, p, author="claude", **kw):
-        return route.pick("review-diff", author, p, NOW, **kw)
+        return route.pick("review-diff", author, p, NOW, profiles=old_profiles(), **kw)
 
     def test_deepseek_when_free_and_sonnet_flagged_for_claude_code(self):
         r = self.pick(full())
@@ -133,7 +140,7 @@ class PickTest(unittest.TestCase):
         b = self.pick(full(gem=5), probes=future)
         self.assertEqual((a["order"], a["inputs_sha256"]), (b["order"], b["inputs_sha256"]))
         self.assertNotEqual(a["inputs_sha256"], self.pick(full(gem=5, ds=0))["inputs_sha256"])
-        self.assertNotEqual(a["inputs_sha256"], route.pick("review-diff", "claude", full(gem=5), NOW + timedelta(minutes=2))["inputs_sha256"])
+        self.assertNotEqual(a["inputs_sha256"], route.pick("review-diff", "claude", full(gem=5), NOW + timedelta(minutes=2), profiles=old_profiles())["inputs_sha256"])
 
     def test_unreadable_weekly_window_is_unknown_not_a_crash(self):
         for bad in ("bad", 12345, {"x": 1}):
@@ -156,6 +163,24 @@ class PickTest(unittest.TestCase):
             route.pick("nope", "claude", None, NOW)
 
 
+class RealOrderTest(unittest.TestCase):
+    """The shipped route_profiles.yaml: owner #652 puts Gemini neon first."""
+
+    def test_real_chain_starts_with_agy_gemini(self):
+        self.assertEqual(route.load_profiles()["kinds"]["review-diff"]["chain"], ["agy-gemini", "deepseek", "codex", "agy-sonnet"])
+        self.assertEqual(route.link_model("agy-gemini"), "gemini-4-neon-high")
+
+    def test_gemini_first_then_falls_through_when_its_window_is_out(self):
+        r = route.pick("review-diff", "claude", full(), NOW)
+        self.assertEqual((r["pick"], r["order"], r["reorder"]), ("agy-gemini", ["agy-gemini", "deepseek", "codex", "agy-sonnet"], []))
+        r = route.pick("review-diff", "claude", full(gem=100), NOW)
+        self.assertEqual((r["pick"], r["skipped"][0]["link"]), ("deepseek", "agy-gemini"))
+
+    def test_gemini_author_keeps_gemini_first_but_flagged(self):
+        r = route.pick("review-diff", "gemini", full(), NOW)
+        self.assertEqual((r["order"][0], r["same_family"]), ("agy-gemini", ["agy-gemini"]))
+
+
 class CliTest(unittest.TestCase):
     def run_cli(self, p):
         d = Path(tempfile.mkdtemp())
@@ -170,12 +195,16 @@ class CliTest(unittest.TestCase):
         return a, json.loads(a.stdout)
 
     def test_deepseek_when_it_has_balance(self):
-        a, out = self.run_cli(full())
+        a, out = self.run_cli(full(gem=100))  # Gemini week used up: the next link in the real chain
         self.assertEqual((a.returncode, out["pick"], out["same_family"]), (0, "deepseek", ["agy-sonnet"]))
 
     def test_codex_when_deepseek_is_out(self):
-        a, out = self.run_cli(full(ds=0))
-        self.assertEqual((a.returncode, out["pick"], out["skipped"][0]["reason"]), (0, "codex", "limit_out"))
+        a, out = self.run_cli(full(gem=100, ds=0))
+        self.assertEqual((a.returncode, out["pick"], out["skipped"][1]["reason"]), (0, "codex", "limit_out"))
+
+    def test_gemini_first_when_it_has_quota(self):
+        a, out = self.run_cli(full())
+        self.assertEqual((a.returncode, out["pick"]), (0, "agy-gemini"))
 
     def test_gemini_lift_and_nothing_to_pick(self):
         self.assertEqual(self.run_cli(full(gem=5))[1]["pick"], "agy-gemini")

@@ -49,12 +49,12 @@ def main(argv=None):
     p.add_argument("reservation_id", nargs="?")
     p.add_argument("usd", nargs="?")
     p.add_argument("--source", default="", help="reconcile: where the amount comes from (billing page, date)")
-    p = sub.add_parser("review", help="second review of base...head (auto: the router orders DeepSeek, Codex, agy Sonnet, agy Gemini; #627)")
+    p = sub.add_parser("review", help="second review of base...head (auto: the router orders DeepSeek, Codex, agy Gemini first, then DeepSeek, Codex, agy Sonnet; #652)")
     p.add_argument("--task", required=True)
     p.add_argument("--base", required=True)
     p.add_argument("--head", required=True)
     p.add_argument("--provider", choices=["auto", "codex", "agy-sonnet", "agy-gemini", "deepseek"], default="auto",
-                   help="auto: chain from tools/development/route.py (DeepSeek, Codex, agy-sonnet, agy-gemini; a provider of the author's "
+                   help="auto: chain from tools/development/route.py (agy-gemini, DeepSeek, Codex, agy-sonnet; #652; a provider of the author's "
                         "family keeps its place and is flagged same_family), remembers the Codex limit reset time; codex: Codex then DeepSeek; "
                         "deepseek, agy-sonnet, agy-gemini: that provider only")
     _thinking_flags(p, default="on")
