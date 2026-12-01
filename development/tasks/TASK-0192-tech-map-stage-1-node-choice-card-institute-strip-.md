@@ -16,6 +16,7 @@ shots:
 approved_by: owner
 approved_at: 2026-11-25
 approval_ref: "#561, #563, #576, #578"
+write_paths: ["development/FACTS.yaml"]   # O-120: api-version fact edited by the Orchestrator on the branch
 created: 2026-11-25
 tags: [task, ui, science, active]
 ---
