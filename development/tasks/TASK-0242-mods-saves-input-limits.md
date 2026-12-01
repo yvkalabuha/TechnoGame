@@ -36,3 +36,7 @@ created: 2026-12-01
 - [ ] reviewer; второе ревью
 
 ## Результат
+- [Факт] StrictYaml: `MaxDepth = 64`, `MaxTextLength = 8 MiB` (символов) с ошибкой DataLoadException. ModLoader: отказ на symlink (файл и папка, рекурсивно) в папке мода до чтения mod.yaml; файл мода больше 32 МиБ отклоняется до чтения. CommandCodec: `ReadEnum<T>` с `Enum.IsDefined` для SourceClass, SaleCircle, IntelMode, иначе FormatException.
+- [Факт] Тесты: `tests/Singularity.Core.Tests/Data/InputLimitsTests.cs` (6), `tests/Singularity.Session.Tests/CommandCodecEnumRangeTests.cs` (2). Core.Tests фильтр Data: 524 зелёных; Session.Tests (CommandCodec|Reserve): 29 зелёных; Architecture.Tests: 147 зелёных.
+- [Факт] Проверка «падает без фикса»: без правок ModLoader и CommandCodec падают 3 из 6 и 2 из 2 тестов. Тесты глубины и размера без фикса не компилируются (нет констант), поведенчески не прогонялись.
+- [Предп.] Эталоны не менялись: полный набор тестов не запускался, прогнаны только затронутые модули; тест на IntelMode не написан (тот же хелпер). AllianceTable и ModManifest читают файлы сами: размер там ограничен только проверкой в Parse (после чтения).

@@ -27,7 +27,7 @@ public static class ModLoader
 
     public static GameData Load(params string[] modDirectories)
     {
-        ImmutableArray<ModManifest> mods = ResolveOrder(modDirectories.Select(ModManifest.Read).ToList());
+        ImmutableArray<ModManifest> mods = ResolveOrder(modDirectories.Select(d => { CheckNoLinks(d); return ModManifest.Read(d); }).ToList());
 
         var nodes = new ObjectStore(NodeKind);
         var classes = new ObjectStore(ProductClassKind);
@@ -46,6 +46,9 @@ public static class ModLoader
                 string path = Path.Combine(mod.Directory, file);
                 if (!File.Exists(path))
                     throw new DataLoadException($"{path}: file listed in {mod.Id}/mod.yaml does not exist");
+                long size = new FileInfo(path).Length;
+                if (size > StrictYaml.MaxTextLength * 4L)
+                    throw new DataLoadException($"{path}: file is larger than the limit ({StrictYaml.MaxTextLength} characters)");
                 YNode root = StrictYaml.Parse(File.ReadAllText(path), path);
                 ApplyFile(root, context, nodes, classes, scenarios, history, intelligence, institutes);
             }
@@ -194,6 +197,19 @@ public static class ModLoader
             string name = Path.GetFileName(path);
             if (name != ModManifest.FileName && !mod.Files.Contains(name))
                 throw new DataLoadException($"{path}: data file is not listed in {mod.Id}/mod.yaml");
+        }
+    }
+
+    // A link inside a mod folder could lead the loader outside it (DEBT-0146); files and folders are checked, links are never followed.
+    private static void CheckNoLinks(string directory)
+    {
+        foreach (string entry in Directory.EnumerateFileSystemEntries(directory).Order(StringComparer.Ordinal))
+        {
+            var info = new FileInfo(entry);
+            if (info.LinkTarget is not null)
+                throw new DataLoadException($"{entry}: symbolic links are not allowed in a mod folder");
+            if (Directory.Exists(entry))
+                CheckNoLinks(entry);
         }
     }
 
