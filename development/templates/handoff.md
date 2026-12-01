@@ -17,4 +17,4 @@ tags: [handoff, platform, done]
 ## Точка продолжения
 
 ## Расход сессии
-<!-- Сумма subagent_tokens по уведомлениям о завершении агентов (Orchestrator); плюс /usage, если владелец запускал. -->
+<!-- Строки `python3 tools/development/llm_limits.py` на конец сессии (#645) плюс сумма subagent_tokens агентов. -->
