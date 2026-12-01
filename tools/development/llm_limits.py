@@ -269,7 +269,7 @@ def line(states):
     return "limits: " + ", ".join(parts)
 
 
-def session_line(states):
+def session_line(states, extra=None):
     """#606: "Лимиты: ..." with the consumers that are not ok and their reset (UTC), or None when none is known."""
     if all(s["state"] == UNKNOWN for s in states.values()):
         return None
@@ -278,6 +278,7 @@ def session_line(states):
         if s["state"] in (OUT, LOW, SHORT):
             at = _parse_time(s["resets_at"]) if s["resets_at"] else None
             bad.append(f"{c} {s['state']}" + (f" до {at.astimezone(timezone.utc):%m-%d %H:%M}Z" if at else ""))
+    bad += [extra] if extra else []
     return "Лимиты: " + (", ".join(bad) if bad else "всё в норме")
 
 
@@ -292,11 +293,11 @@ def main(argv):
     st = summary()
     img = image_state()
     if "--session" in argv:
-        text = session_line(st)
+        part = None
         if img["state"] == OUT:  # separate from gemini-ui: the image generator has its own quota
             at = _parse_time(img["resets_at"])
             part = f"квота картинок agy out до {at.astimezone(timezone.utc):%m-%d %H:%M}Z"
-            text = f"{text}, {part}" if text and text != "Лимиты: всё в норме" else f"Лимиты: {part}"
+        text = session_line(st, part) or (f"Лимиты: {part}" if part else None)
         if text:
             print(text)
     elif "--json" in argv:

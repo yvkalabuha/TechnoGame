@@ -36,7 +36,7 @@ MAX_COUNT = 4
 AGY_WS_DIR = config.WORKTREES_DIR.parent / "agy-ws"
 SKETCH_LOCK_DIR = config.LEDGER_DIR / "sketch-locks"  # one fixed place: the lock must not depend on runs_dir or shots_dir
 CAPACITY_RE = re.compile(r"HTTP 503|No capacity available|\bUnavailable\b", re.I)
-RESET_RE = re.compile(r"reset (?:after|in)\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?", re.I)
+RESET_RE = re.compile(r"resets? (?:after|in)\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?", re.I)
 DEFAULT_TIMEOUT_S = 400
 BRAIN_DIR = Path.home() / ".gemini" / "antigravity-cli" / "brain"
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
@@ -315,6 +315,13 @@ def _strings(err, result, out):
 def quota_hit(err, result, out):
     """True when a failure text mentions a quota error. Call it on the error path only."""
     return any(QUOTA_RE.search(t) for t in _strings(err, result, out))
+
+
+def quota_error(answer, err):
+    """agy_quota with the reset time read from the full text: one_line() may cut it off (the llm_limits row needs it)."""
+    e = SketchError("agy_quota", one_line(answer or err[-600:] or "quota error", 300))
+    e.reset_s = reset_seconds(answer or err)
+    return e
 
 
 def reset_seconds(text):
@@ -768,7 +775,7 @@ def _run_sketch(task, prompt_file, refs=(), count=1, runs_dir=config.RUNS_DIR, s
         # A sub-agent's 429 may be the only trace of the cause; images of the other sub-agents are still kept below.
         if not transcript_quota(brain_dir, ids)["errors"]:
             if quota_hit(err, result, out):
-                raise SketchError("agy_quota", one_line(answer or err[-600:] or "quota error", 300))
+                raise quota_error(answer, err)
             detail = one_line(answer or err or out, 300)
             login = any(LOGIN_RE.search(t) for t in _strings(err, result, "")) if result is not None or err else False
             if result is not None:
@@ -805,7 +812,7 @@ def _run_sketch(task, prompt_file, refs=(), count=1, runs_dir=config.RUNS_DIR, s
             write_pair(Path(runs_dir), record_stem(runs_dir, task, digest, started), record, summary_md)
             raise SketchError(record["stop_reason"], quota_text(record["quota"]))
         if quota_hit(err, result, out):
-            raise SketchError("agy_quota", one_line(answer or err[-600:] or "quota error", 300))
+            raise quota_error(answer, err)
         raise SketchError("no_images", f"no new image in the brain dirs of {', '.join(ids)}")
     out_dir = Path(shots_dir or config.SHOTS_DIR) / "sketches" / task
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -857,7 +864,7 @@ def run_sketch(*args, **kw):
         res = _dispatch(*args, **kw)
     except SketchError as e:
         if e.code == "agy_quota":
-            llm_limits.record_image_quota(reset_seconds(str(e)))
+            llm_limits.record_image_quota(getattr(e, "reset_s", None) or reset_seconds(str(e)))
         raise
     if not kw.get("dry_run"):
         llm_limits.clear_image_quota()

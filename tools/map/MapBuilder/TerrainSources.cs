@@ -47,6 +47,7 @@ internal static class TerrainSources
             try
             {
                 long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+                if (have > maxBytes) { File.Delete(part); throw new InvalidDataException($"{url}: cached part of {have} bytes is over the limit of {maxBytes}"); } // before any request
                 using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(30));
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
                 if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);
@@ -89,11 +90,6 @@ internal static class TerrainSources
                         }
                         await fs.WriteAsync(buf.AsMemory(0, n), cts.Token);
                     }
-                }
-                if (done > maxBytes) // a 206 resume with no Content-Length and an empty body leaves an old oversized part as is
-                {
-                    File.Delete(part);
-                    throw new InvalidDataException($"{url}: part of {done} bytes is over the limit of {maxBytes}");
                 }
                 File.Move(part, path);
                 return true;

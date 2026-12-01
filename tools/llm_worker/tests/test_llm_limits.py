@@ -239,6 +239,13 @@ class ImageQuotaTest(unittest.TestCase):
         self.assertIn("assumed", s["reason"])
         self.assertEqual(ll.image_state(NOW + timedelta(hours=2), self.path)["state"], ll.UNKNOWN)
 
+    def test_session_line_appends_the_extra_part_without_string_compare(self):
+        p = payload(claude=[win("7d", 60, "2026-11-29T04:00:00Z")])
+        st = {c: state(p, c) for c in CMAP}
+        self.assertEqual(ll.session_line(st, "X"), "Лимиты: X")
+        p2 = payload(codex=[win("7d", 0, "2026-11-28T10:04:03+02:00")])
+        self.assertEqual(ll.session_line({c: state(p2, c) for c in CMAP}, "X"), "Лимиты: codex out до 11-28 08:04Z, X")
+
     def test_clear_removes_it(self):
         ll.record_image_quota(3600, NOW, self.path)
         ll.clear_image_quota(self.path)

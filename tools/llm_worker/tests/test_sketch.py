@@ -628,6 +628,13 @@ class SketchTest(unittest.TestCase):
         self.go(runner=self.runner())
         self.assertFalse(self.quota_file.exists())
 
+    def test_long_answer_does_not_hide_the_reset_time(self):
+        resp = "Image tool ResourceExhausted (HTTP 429). " + "x" * 400 + " quota resets in 2h"
+        with self.assertRaises(sketch.SketchError):
+            self.go(runner=self.runner(stream=self.stream_with({"step_type": "agent_response"}, resp), image=False))
+        data = json.loads(self.quota_file.read_text())
+        self.assertTrue(data["reset_known"])
+
     def test_other_failures_and_dry_run_leave_the_quota_file_alone(self):
         with self.assertRaises(sketch.SketchError):
             self.go(runner=self.runner(stream="", rc=1, err="boom", image=False))
