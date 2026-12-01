@@ -36,3 +36,8 @@ created: 2026-12-01
 - [ ] reviewer; второе ревью
 
 ## Результат
+- [Факт] route_profiles.yaml: review-diff.chain = [agy-gemini, deepseek, codex, agy-sonnet], комментарий с #652; тексты справки в __main__.py и README обновлены.
+- [Факт] Тесты: test_route.py — правила подъёма и пропуска идут на фикстуре со старой цепочкой (old_profiles), добавлен RealOrderTest (реальный файл начинается с agy-gemini, модель gemini-4-neon-high, переход к deepseek при исчерпанном окне Gemini); CLI-тесты переписаны. test_agy_review.py, test_review.py обновлены под новый порядок (без ослабления проверок). Весь tools/llm_worker/tests: 721 passed.
+- [Факт] Реальный прогон: `python3 -m tools.llm_worker review --task TASK-0245 --base f5a4e7d4 --head 7caef740 --provider agy-gemini` — provider agy-gemini (gemini-4-neon-high), verdict accept, 2 low (справка CLI — исправлена; тест подъёма — исправлен). Запись в runs (не коммитится).
+- [Предл.] Где ещё нужен Gemini neon: research (llm_worker research) и gate --stance third — как первый вариант при свободном окне gemini-models:7d; без смены в этой задаче.
+- Не проверено: проверка «тест падает без правки» сделана косвенно (15 тестов падали на новой цепочке до правки тестов); golden-хэши ядра не затрагивались.

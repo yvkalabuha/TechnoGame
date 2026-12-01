@@ -7,12 +7,14 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
 from helpers import FakeProvider, TempRepo
 from test_ledger import MODEL, prices
+from test_llm_limits import payload, win
 from test_provider_context import FakeOpener
 
 from tools.llm_worker import codex, config, gitleaks, rejections as rej, review
@@ -193,10 +195,12 @@ class RunTest(unittest.TestCase):
         self.assertEqual(rec["created_at"], run["finished_at"])
 
     def test_deepseek_failure_cause_is_in_the_review_record(self):  # TASK-0226
+        gem_out = payload(gemini=[win("gemini-models:7d", 0, "2026-12-01T00:00:00Z")])  # #652: agy Gemini is first, skip it here
         _, _, rec = self.run_review("auto", make_provider=lambda: FakeProvider([RuntimeError("upstream 502 bad gateway")]),
-                                    state_dir=self.tmp / "state", codex_runner=lambda p, w: (json.dumps(GOOD), {}))
+                                    state_dir=self.tmp / "state", codex_runner=lambda p, w: (json.dumps(GOOD), {}),
+                                    payload=gem_out, now=datetime(2026, 11, 24, 13, 50, tzinfo=timezone.utc))
         self.assertEqual(rec["provider"], "codex")
-        fb = rec["fallbacks"][0]
+        fb = next(f for f in rec["fallbacks"] if f["from"] == "deepseek")  # agy-gemini is listed first as skipped
         self.assertEqual((fb["from"], fb["reason"], fb["error_type"]), ("deepseek", "deepseek_failed", "RuntimeError"))
         self.assertIn("502", fb["error"])
 
