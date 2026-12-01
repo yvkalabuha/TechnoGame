@@ -99,8 +99,9 @@ internal static class ViewBuilder
             standing += node[k] >= 0 ? 1 : 0;
             free += node[k] == 0 ? 1 : 0;
         }
-        GoalView goal = Goal(w, a, month);   // under intelligence the exact ratio is not in the view (O-109): MpiRatio is zero then, read GoalView
-        return new SlotScienceView(standing, free, w.Knowledge.Coverage(a), w.Knowledge.ReturnedToBudget(a), w.Mpi(a), goal.Estimated ? Fx6.Zero : w.AirPowerRatio(a), inst.SlotParameters.SpeedCap, w.Config.PlayerActor == a ? inst.FreeNoticeMonth(a) : -1, inst.ListLength - 1, goal);
+        bool hidden = HiddenFromPlayer(w, a);   // a rival seen through intelligence: no air power numbers, they would give the exact ratio (O-109)
+        GoalView? goal = hidden ? null : Goal(w, a, month);   // under intelligence the exact ratio is not in the view (O-109): MpiRatio is zero then, read GoalView
+        return new SlotScienceView(standing, free, w.Knowledge.Coverage(a), w.Knowledge.ReturnedToBudget(a), hidden ? Fx6.Zero : w.Mpi(a), hidden || goal!.Estimated ? Fx6.Zero : w.AirPowerRatio(a), inst.SlotParameters.SpeedCap, w.Config.PlayerActor == a ? inst.FreeNoticeMonth(a) : -1, inst.ListLength - 1, goal);
     }
 
     // The air power goal (#565) from the columns of the last refresh; with intelligence the player's rival is an estimate (a range widened like the node estimate), never the exact value.

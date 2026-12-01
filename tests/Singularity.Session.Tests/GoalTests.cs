@@ -63,6 +63,27 @@ public class GoalTests
     }
 
     [Fact]
+    public void UnderIntelligence_ARivalsSlotView_CarriesNoAirPowerNumbers_AndWithoutItTheyStay()
+    {
+        int usa = SliceTestData.Create(new SliceRunConfig { Seed = 6, Threads = 1 }).World.Scenario.ActorIndex("USA");
+        SliceSession s = SliceTestData.Create(new SliceRunConfig { Seed = 6, Threads = 1, PlayerActor = usa });
+        SliceSession plain = SliceTestData.Create(new SliceRunConfig { Seed = 6, Threads = 1 });
+        bool plainSeen = false;
+        for (long t = 0; t < 36; t++)
+        {
+            s.StepThroughMonth(t); plain.StepThroughMonth(t);
+            for (int a = 0; a < s.View.Actors.Length; a++)
+            {
+                if (a == usa) continue;
+                SlotScienceView? v = s.View.Actors[a].Slots;
+                Assert.True(v is null || (v.Mpi == Fx6.Zero && v.MpiRatio == Fx6.Zero && v.Goal is null));
+                plainSeen |= plain.View.Actors[a].Slots is { } p && p.Mpi > Fx6.Zero && p.Goal is not null;
+            }
+        }
+        Assert.True(plainSeen, "without intelligence the rival's numbers stay in the view");
+    }
+
+    [Fact]
     public void TheSession_KeepsTheBestStepInGoalBest_AfterTheRatioFalls()
     {
         SliceSession s = SliceTestData.Create(new SliceRunConfig { Seed = 6, Threads = 1 });

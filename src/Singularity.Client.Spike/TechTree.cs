@@ -797,6 +797,8 @@ public sealed partial class TechTree : Control
     bool Shown(int i) => _show[_sec[i]] == SectorShow.Marks || _route[i] || i == _selected || i == _goal || i == _root || i == _hover;
 
     // The summary of a crowded sector: one line per state with nodes, a mark of that state and the count, on a paper plate at the centre of the sector's nodes.
+    static readonly string[] _countText = new string[256];
+    static string CountText(int n) => n is >= 0 and < 256 ? _countText[n] ??= n.ToString(System.Globalization.CultureInfo.InvariantCulture) : n.ToString(System.Globalization.CultureInfo.InvariantCulture);   // cached: no allocation per frame (a text table, no world state)
     void DrawSectorSummaries()
     {
         var nodes = _host.Data.Nodes; int n = nodes.Count;
@@ -826,7 +828,7 @@ public sealed partial class TechTree : Control
                 var p = new Vector2(rc.Position.X + 4 + TreeClarity.MarkDu * 0.5f, y);
                 if (mk.Backing) _cv.DrawCircle(p, TreeClarity.BackingDu * 0.5f, Ui.Sheet);
                 Shape(NodeType.PRN, p, TreeClarity.MarkDu * 0.5f, mk.Filled ? col : Colors.Transparent, col, mk.Dashed, mk.StrokeDu);
-                Text(new Vector2(p.X + TreeClarity.MarkDu * 0.5f + 6, y + 5), _sumCount[s].ToString(System.Globalization.CultureInfo.InvariantCulture), 14, Ui.Ink, FontKind.Mono);
+                Text(new Vector2(p.X + TreeClarity.MarkDu * 0.5f + 6, y + 5), CountText(_sumCount[s]), 14, Ui.Ink, FontKind.Mono);
             }
         }
     }
