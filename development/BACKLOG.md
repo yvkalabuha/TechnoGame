@@ -258,7 +258,7 @@
 | [TASK-0240](../development/tasks/TASK-0240-globe-relief-rivers.md) | IN_PROGRESS | Globe relief and rivers: draw baked terrain (mountains, swamps, forests) and Natural Earth rivers on the globe in the paper style - Gemini design, then client (#528, #642) | MS-M0 |
 | [TASK-0241](../development/tasks/TASK-0241-verify-db-step.md) | IN_PROGRESS | Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639) | MS-M0 |
 | [TASK-0242](../development/tasks/TASK-0242-mods-saves-input-limits.md) | IN_PROGRESS | Security debt: mods and saves input limits - YAML depth and size, symlinks in mod folders, enum range checks in CommandCodec (DEBT-0146) | MS-M0 |
-| [TASK-0243](../development/tasks/TASK-0243-tooling-debt-sketch-quota.md) | APPROVED | Tooling debt: agy image quota in llm_limits, Codex sketch fallback, MapBuilder download test cleanup (DEBT-0152, 0154, 0155) | MS-M0 |
+| [TASK-0243](../development/tasks/TASK-0243-tooling-debt-sketch-quota.md) | IN_PROGRESS | Tooling debt: agy image quota in llm_limits, Codex sketch fallback, MapBuilder download test cleanup (DEBT-0152, 0154, 0155) | MS-M0 |
 
 ## Гипотезы
 
