@@ -287,7 +287,7 @@ public static class CommandCodec
     private static T ReadEnum<T>(JsonElement e) where T : struct, Enum
     {
         int value = e.GetInt32();
-        T result = (T)(object)value;
+        var result = (T)Enum.ToObject(typeof(T), value);
         return Enum.IsDefined(result) ? result : throw new FormatException($"{typeof(T).Name} value {value} is not defined.");
     }
 

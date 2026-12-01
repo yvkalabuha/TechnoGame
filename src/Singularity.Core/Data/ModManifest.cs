@@ -56,7 +56,7 @@ public sealed record ModManifest(
         string path = Path.Combine(directory, FileName);
         if (!File.Exists(path))
             throw new DataLoadException($"{path}: mod manifest not found");
-        var map = new MapReader(StrictYaml.Parse(File.ReadAllText(path), path));
+        var map = new MapReader(StrictYaml.Parse(ModFiles.ReadLimited(path), path));
 
         string id = map.Str("id");
         if (!IsLocalId(id))
