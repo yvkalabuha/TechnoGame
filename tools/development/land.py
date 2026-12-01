@@ -240,6 +240,15 @@ def zone_gate(root: Path, task: str, files: list[str]) -> tuple[bool, str]:
     return True, f"zone check: all files inside the zone of {agent}"
 
 
+# Tools of the PostgreSQL database and their tests: a change there adds the db step of verify.py (TASK-0241, #639).
+DB_TOOL_PATHS = tuple(f"tools/development/{n}.py" for n in (
+    "kb_db", "kblog", "kb_check", "kbdocs", "metrics", "test_kb_db", "test_kb_structure", "test_metrics"))
+
+
+def touches_db_tools(files: list[str]) -> bool:
+    return any(f in DB_TOOL_PATHS for f in files)
+
+
 def verify_command(root: Path, base: str, tree: Path, extra: list[str], holder: Path) -> list[str]:
     """Command that runs verify.py as it is on `base` (main) against `tree`, not the branch's copy: a branch
     cannot change which steps check it. The source is read with git, written into `holder` (outside the tree; the
@@ -251,6 +260,8 @@ def verify_command(root: Path, base: str, tree: Path, extra: list[str], holder: 
     path.write_text(src, encoding="utf-8")
     if "--sandbox-test" in src:  # main's verify.py before TASK-0224 does not know the flag
         extra = [*extra, "--sandbox-test"]
+    if "--db" in extra and '"--db"' not in src:  # main's verify.py before TASK-0241 does not know the flag
+        extra = [e for e in extra if e != "--db"]
     for rel in SANDBOX_FILES:
         blob = git("show", f"{base}:{rel}", cwd=root, check=False)
         if blob.returncode == 0:
@@ -826,7 +837,8 @@ def run(info: dict | None = None) -> int:
             for l in changed:
                 print("  ", l)
             return 5
-        extra = (["--full"] if args.full else []) + (["--map"] if args.map else [])
+        extra = (["--full"] if args.full else []) + (["--map"] if args.map else []) \
+            + (["--db"] if touches_db_tools(files) else [])
         cmd = verify_command(root, base, tmp, extra, verify_holder)
         verify_rc = run_verify(cmd, tmp, info["steps"] if info is not None else {})
         if verify_rc != 0:

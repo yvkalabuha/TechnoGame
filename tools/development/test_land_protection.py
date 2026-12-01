@@ -500,3 +500,24 @@ class SecondReviewRecordsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DbStepSelection(unittest.TestCase):  # TASK-0241
+    def test_paths_of_the_database_tools_select_the_step(self):
+        self.assertTrue(land.touches_db_tools(["docs/a.md", "tools/development/kb_db.py"]))
+        self.assertTrue(land.touches_db_tools(["tools/development/test_metrics.py"]))
+        self.assertFalse(land.touches_db_tools(["tools/development/land.py", "src/Singularity.Core/a.cs", "tools/development/registry.py"]))
+        self.assertFalse(land.touches_db_tools([]))
+
+    def test_every_listed_path_exists(self):
+        for rel in land.DB_TOOL_PATHS:
+            self.assertTrue((REPO / rel).is_file(), rel)
+
+    def _command(self, verify_src):
+        with tempfile.TemporaryDirectory() as d, \
+             mock.patch.object(land, "git", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=verify_src, stderr="")):
+            return land.verify_command(REPO, "main", Path(d), ["--db"], Path(d))
+
+    def test_the_flag_goes_only_to_a_verify_that_knows_it(self):
+        self.assertIn("--db", self._command('ap.add_argument("--db")'))
+        self.assertNotIn("--db", self._command("print('old verify')"))
