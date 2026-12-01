@@ -408,6 +408,19 @@ class SketchTest(unittest.TestCase):
         self.assertEqual(len(rec["files"]), 1)
         self.assertEqual(rec["quota"]["got"], 1)
 
+    def test_partial_quota_run_records_the_quota_and_does_not_clear_it(self):
+        _, _, rec = self.go(runner=self.quota_runner(image=True), count=2)
+        self.assertEqual(len(rec["files"]), 1)
+        data = json.loads(self.quota_file.read_text())
+        self.assertTrue(data["reset_known"])
+        from datetime import datetime
+        left = (datetime.fromisoformat(data["resets_at"]) - datetime.fromisoformat(data["refused_at"])).total_seconds()
+        self.assertEqual(left, 4 * 3600 + 40 * 60 + 37)
+
+    def test_reset_time_in_stderr_is_found_when_the_answer_has_none(self):
+        e = sketch.quota_error("ResourceExhausted, try later", "429 quota will reset after 1h30m")
+        self.assertEqual(e.reset_s, 5400)
+
     def test_zero_images_still_saves_reset_time(self):
         with self.assertRaises(sketch.SketchError):
             self.go(runner=self.quota_runner(image=False), count=2)

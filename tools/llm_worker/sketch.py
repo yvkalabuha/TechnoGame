@@ -320,7 +320,7 @@ def quota_hit(err, result, out):
 def quota_error(answer, err):
     """agy_quota with the reset time read from the full text: one_line() may cut it off (the llm_limits row needs it)."""
     e = SketchError("agy_quota", one_line(answer or err[-600:] or "quota error", 300))
-    e.reset_s = reset_seconds(answer or err)
+    e.reset_s = reset_seconds(f"{answer}\n{err}")  # the time may be in either one
     return e
 
 
@@ -866,7 +866,12 @@ def run_sketch(*args, **kw):
         if e.code == "agy_quota":
             llm_limits.record_image_quota(getattr(e, "reset_s", None) or reset_seconds(str(e)))
         raise
-    if not kw.get("dry_run"):
+    quota = res[2].get("quota")
+    if quota and quota.get("kind") == "quota":  # a partial run: some images made, the rest refused for quota
+        end = _parse_time(quota.get("reset_at"))
+        llm_limits.record_image_quota(max(0, int((end - datetime.fromtimestamp(_now(), timezone.utc)).total_seconds())) if end
+                                      else quota.get("reset_seconds"))
+    elif not kw.get("dry_run"):
         llm_limits.clear_image_quota()
     return res
 
