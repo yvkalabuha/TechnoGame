@@ -43,6 +43,7 @@ Source: `docs/reviews/project-review-2026-11-19.md`. Current plan: `development/
 ## 7a. Showing results
 - The owner judges by looking (owner, 2026-11-19). After every task that changes what the player sees, show it: frames at 100 % in the report (SendUserFile or a gallery page), and keep `./run-client.sh` (or the current run command) working so that the owner can start the client himself.
 - The client runs fullscreen or as a borderless full window (#424); windowed sizes are for tests only.
+- A design question to the owner comes with pictures (#648): put the frames or sketches on the /show page and name each option by the picture it refers to.
 
 ## 8. State hygiene
 - At each phase end and before a handoff: update `CURRENT_STATE.md` "Сводка", `development/PLAN.md` "Фокус" and, when a milestone changes, `development/ROADMAP.md`.
