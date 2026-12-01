@@ -26,3 +26,4 @@
 | 655 | 2026-12-01 | Пересъёмка тех же двух веток (TASK-0240, TASK-0244) после правок визуального ревью | владелец, AskUserQuestion 2026-12-01 | development/tasks/TASK-0240-globe-relief-rivers.md |
 | 656 | 2026-12-01 | Влить метрики TASK-0246 (качество моделей второго ревью, прогоны CI, шаг bench в песочнице verify) | владелец, AskUserQuestion 2026-12-01 («Влей») | development/tasks/TASK-0246-metrics-model-quality-ci-speed.md |
 | 657 | 2026-12-01 | Третья съёмка TASK-0240 и TASK-0244 после правок второго ревью Gemini — без повторного вопроса, когда правки готовы | владелец, AskUserQuestion 2026-12-01 («Снимай, когда готово») | development/tasks/TASK-0240-globe-relief-rivers.md |
+| 658 | 2026-12-01 | Четвёртую съёмку TASK-0240 и TASK-0244 (после правок второго ревью Gemini, раунд 2) — позже, по слову владельца | владелец, AskUserQuestion 2026-12-01 («Позже») | development/tasks/TASK-0240-globe-relief-rivers.md |
