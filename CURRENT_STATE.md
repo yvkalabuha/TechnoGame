@@ -19,6 +19,7 @@
 - TASK-0241 [IN_PROGRESS] Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639) (developer)
 - TASK-0242 [IN_PROGRESS] Security debt: mods and saves input limits - YAML depth and size, symlinks in mod folders, enum range checks in CommandCodec (DEBT-0146) (developer)
 - TASK-0244 [IN_PROGRESS] Top bar in the common strategy layout: flag and budget on the left with a budget tooltip, time controls and date on the right (#647) - Gemini sketch, then client (developer)
+- TASK-0245 [IN_PROGRESS] Review chain starts with agy Gemini (gemini-4-neon) per owner #652, route tests updated; Gemini neon used where it fits (developer)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 <!-- registry:active:end -->
 

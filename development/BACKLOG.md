@@ -260,6 +260,7 @@
 | [TASK-0242](../development/tasks/TASK-0242-mods-saves-input-limits.md) | IN_PROGRESS | Security debt: mods and saves input limits - YAML depth and size, symlinks in mod folders, enum range checks in CommandCodec (DEBT-0146) | MS-M0 |
 | [TASK-0243](../development/tasks/TASK-0243-tooling-debt-sketch-quota.md) | DONE | Tooling debt: agy image quota in llm_limits, Codex sketch fallback, MapBuilder download test cleanup (DEBT-0152, 0154, 0155) | MS-M0 |
 | [TASK-0244](../development/tasks/TASK-0244-top-bar-standard-layout.md) | IN_PROGRESS | Top bar in the common strategy layout: flag and budget on the left with a budget tooltip, time controls and date on the right (#647) - Gemini sketch, then client | MS-M0 |
+| [TASK-0245](../development/tasks/TASK-0245-review-chain-gemini-first.md) | IN_PROGRESS | Review chain starts with agy Gemini (gemini-4-neon) per owner #652, route tests updated; Gemini neon used where it fits | MS-M0 |
 
 ## Гипотезы
 

@@ -1,5 +1,5 @@
 # Routing chains for delegated work: a port of the devLLMex router (rp route pick, ADR-yk-0008/0009) for this project.
-# Read by tools/development/route.py. Owner decisions: #623, #625, #626, #627; #652 (2026-12-01): agy Gemini (neon) first, then DeepSeek, Codex, agy Sonnet.
+# Read by tools/development/route.py. Owner decisions: #623, #625, #626, #627 (priority DeepSeek, Codex, agy Sonnet, agy Gemini).
 # links: family = model maker (author independence); consumer = entry of tools/development/llm_limits.yaml;
 #        model = the agy model name (agy links only).
 # subscriptions: weekly window of a subscription link that may be lifted ahead of the base order while it is ahead of
@@ -21,5 +21,5 @@ subscriptions:
   agy-sonnet: {provider: gemini, window: "claude-and-gpt-models:7d", length_h: 168}
 kinds:
   review-diff:
-    chain: [agy-gemini, deepseek, codex, agy-sonnet]   # owner #652: Gemini neon first
+    chain: [deepseek, codex, agy-sonnet, agy-gemini]
     independent: true
