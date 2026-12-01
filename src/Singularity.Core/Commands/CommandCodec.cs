@@ -142,6 +142,8 @@ public static class CommandCodec
                 break;
             case SetFocus sf:
                 sb.Append(",\"slot\":").Append(I(sf.Slot)).Append(",\"level\":").Append(I(sf.Level)).Append(",\"reserve\":").Append(sf.FromReserve ? "true" : "false");
+                if (sf.Node > 0)
+                    sb.Append(",\"node\":").Append(I(sf.Node));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(logged), c.GetType(), "Unknown command type.");
@@ -189,7 +191,7 @@ public static class CommandCodec
             "apply_queues" => new ApplyQueues(actor, ImmutableArray.CreateRange(r.GetProperty("plan").EnumerateArray().Select(p => new QueuePlan(p.GetProperty("slot").GetInt32(), ReadInts(p.GetProperty("nodes"))))), r.TryGetProperty("ack", out JsonElement ackQ) && ackQ.GetBoolean()),
             "unassign" => new Unassign(actor, r.GetProperty("slot").GetInt32(), r.GetProperty("node").GetInt32()),
             "reorder_queue" => new ReorderQueue(actor, r.GetProperty("slot").GetInt32(), ReadInts(r.GetProperty("order"))),
-            "set_focus" => new SetFocus(actor, r.GetProperty("slot").GetInt32(), r.GetProperty("level").GetInt32(), r.GetProperty("reserve").GetBoolean()),
+            "set_focus" => new SetFocus(actor, r.GetProperty("slot").GetInt32(), r.GetProperty("level").GetInt32(), r.GetProperty("reserve").GetBoolean(), r.TryGetProperty("node", out var focusNode) ? focusNode.GetInt32() : 0),
             _ => throw new FormatException($"Unknown command kind '{kind}'."),
         };
         return new LoggedCommand(key, command);

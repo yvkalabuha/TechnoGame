@@ -320,6 +320,8 @@ public sealed class SlotOrders
         }
         if (active == 0)
             return CommandVerdict.Refuse(CommandRefusal.NoActiveNode, $"slot {c.Slot} works on no node: nothing to focus on");
+        if (c.Node > 0 && c.Node != active)
+            return CommandVerdict.Refuse(CommandRefusal.NoActiveNode, $"slot {c.Slot} works on node {active}, not on node {c.Node} that the focus was quoted for");
         bool same = FocusNode(h) == active && FocusLevel(h) == c.Level;
         if (same && FocusFromReserve(h) == c.FromReserve)
             return CommandVerdict.Ok;

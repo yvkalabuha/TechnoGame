@@ -93,4 +93,22 @@ public static class PlateFit
         }
         return false;
     }
+
+    /// <summary>Places route badges one after another: each keeps <paramref name="gap"/> from the badges placed before it and from the plates in <paramref name="fixedPlates"/>;
+    /// <paramref name="drawn"/>[k] is false for a badge that found no place. Returns how many were placed (the shot check counts drawn badges, not path rows).</summary>
+    public static int PlaceBadges(ReadOnlySpan<PlateBox> wants, ReadOnlySpan<PlateBox> fixedPlates, PlateBox area, float gap, PlateBox[] scratch, Span<PlateBox> placed, Span<bool> drawn)
+    {
+        int nf = Math.Min(fixedPlates.Length, scratch.Length), nb = 0, count = 0;
+        for (int q = 0; q < nf; q++) scratch[q] = fixedPlates[q];
+        for (int k = 0; k < wants.Length; k++)
+        {
+            drawn[k] = false;
+            if (nf + nb >= scratch.Length) continue;
+            var all = scratch.AsSpan(0, nf + nb);
+            if (!TryPlace(wants[k], all, area, gap, out var fit)) continue;
+            scratch[nf + nb] = fit; nb++;
+            placed[k] = fit; drawn[k] = true; count++;
+        }
+        return count;
+    }
 }

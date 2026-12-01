@@ -61,7 +61,7 @@ public sealed class SimHost : IDisposable
     int _localN;
     CmdResult _last = new(CmdStatus.None, "", 0, "", "");
     string _lastOutcome = "";
-    int _pending; long _cmdSeq;
+    int _pending, _outcomeMark, _lastN; long _cmdSeq;
     long _seq;
     SliceView _lastWhyView;
     int _lastWhyActor = -1;
@@ -110,8 +110,9 @@ public sealed class SimHost : IDisposable
             _cmdSeq++;   // every command is handled exactly once, whatever its outcome
             try
             {
+                if (_pending == 0) _outcomeMark = _session.Outcomes.Count;   // the outcomes of this batch start here
                 CommandVerdict v = _session.Submit(SourceClass.Player, 0, ++_localN, command);
-                if (v.Accepted) { _pending++; _last = new CmdResult(CmdStatus.Pending, labelKey, labelArg, "", ""); }
+                if (v.Accepted) { _pending++; _lastN = _localN; _last = new CmdResult(CmdStatus.Pending, labelKey, labelArg, "", ""); }
                 else _last = new CmdResult(CmdStatus.Rejected, labelKey, labelArg, v.Reason.ToString(), v.Message);
             }
             catch (Exception e)
@@ -207,7 +208,12 @@ public sealed class SimHost : IDisposable
                 // A tick applies every accepted command: the last result becomes «applied» only if it is still the pending one
                 // (a later refusal or error stays what it is).
                 _pending = 0;
-                if (_last.Status == CmdStatus.Pending) _last = _last with { Status = CmdStatus.Applied };
+                if (_last.Status == CmdStatus.Pending)
+                {
+                    // The session may refuse at application time (the budget changed, the slot works on another node): that verdict is the result, not «applied».
+                    var read = ScienceMapLogic.ReadOutcome(_session.Outcomes, _outcomeMark, _lastN, out string why, out string msg);
+                    _last = read == ScienceMapLogic.Outcome.Refused ? _last with { Status = CmdStatus.Rejected, Reason = why, Message = msg } : _last with { Status = CmdStatus.Applied };
+                }
             }
             if (!ReferenceEquals(_session.View, _lastWhyView)) Publish();
         }

@@ -256,7 +256,8 @@ public sealed record ReorderQueue(int Actor, int Slot, ImmutableArray<int> Order
 /// <summary>
 /// <c>set_focus(slot, level, fromReserve)</c> (O-088, the slot model's paid acceleration, also called BuyFocus): level 0 off, 1 and 2 faster and dearer for the node the slot works on.
 /// </summary>
-public sealed record SetFocus(int Actor, int Slot, int Level, bool FromReserve) : SliceCommand(Actor)
+/// <c>Node</c> (0 = any) is the node the buyer was quoted: the order is refused when the slot works on another node when it applies.
+public sealed record SetFocus(int Actor, int Slot, int Level, bool FromReserve, int Node = 0) : SliceCommand(Actor)
 {
     public override CommandKind Kind => CommandKind.SetFocus;
 }

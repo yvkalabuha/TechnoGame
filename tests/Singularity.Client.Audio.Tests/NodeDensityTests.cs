@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using Singularity.Client.Spike;
 using Xunit;
@@ -101,5 +102,21 @@ public class NodeDensityTests
         Assert.True(PlateFit.TryPlace(new PlateBox(380, 280, 22, 22), new PlateBox[0], Area, 4f, out var p) ? p.Right <= 400 && p.Bottom <= 300 : true);
         var wall = new PlateBox(0, 0, 400, 300);
         Assert.False(PlateFit.TryPlace(new PlateBox(100, 100, 22, 22), new[] { wall }, Area, 4f, out _));
+    }
+
+    [Fact]
+    public void PlaceBadges_CountsOnlyTheBadgesThatFoundAPlace()
+    {
+        var wants = new[] { new PlateBox(10, 10, 22, 22), new PlateBox(200, 100, 22, 22), new PlateBox(12, 12, 22, 22) };
+        var placed = new PlateBox[3]; var drawn = new bool[3];
+        var wall = new[] { new PlateBox(150, 0, 250, 300) };   // the right part of the area is taken
+        int n = PlateFit.PlaceBadges(wants, wall, Area, 4f, new PlateBox[16], placed, drawn);
+        Assert.Equal(drawn.Count(d => d), n);
+        Assert.True(drawn[0]);
+        Assert.True(drawn[2]);
+        Assert.False(placed[0].Near(placed[2], 4f));
+        Assert.False(drawn[1] && placed[1].Near(wall[0], 4f));
+        var full = new[] { new PlateBox(0, 0, 400, 300) };
+        Assert.Equal(0, PlateFit.PlaceBadges(wants, full, Area, 4f, new PlateBox[16], placed, drawn));
     }
 }

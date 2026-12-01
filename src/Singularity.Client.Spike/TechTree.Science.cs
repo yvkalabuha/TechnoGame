@@ -16,6 +16,7 @@ public sealed partial class TechTree
 {
     const float StripH = 184f, StripHead = 32f, StripCardW = 176f, StripCardH = 152f;
     const int StripCardChars = 21;
+    const float StripPad = 8f, StripGap = 8f;   // panel margin and the gap between cards (the container separation)
     /// <summary>Queued nodes an institute may hold besides the one it works on: the session publishes it (SlotScienceView.QueueLength), the client has no number of its own.</summary>
     int QueueMax
     {
@@ -47,7 +48,7 @@ public sealed partial class TechTree
         _strip.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Sheet, Ui.Ink, 1, 8));
         var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", 4);
         _stripHead.AddThemeConstantOverride("separation", 8);
-        _stripCards.AddThemeConstantOverride("separation", 8);
+        _stripCards.AddThemeConstantOverride("separation", (int)StripGap);
         v.AddChild(_stripHead); v.AddChild(_stripCards);
         _strip.AddChild(v);
         _strip.Visible = false;
@@ -72,6 +73,8 @@ public sealed partial class TechTree
         if (p != null) foreach (var n in p.Nodes) if (_rowOfNumber.TryGetValue(n.Node, out int r)) rows.Add(r);
         _pathRows = rows.ToArray(); _pathNum = new string[_pathRows.Length];
         for (int k = 0; k < _pathNum.Length; k++) _pathNum[k] = (k + 1).ToString();
+        _bWant = new PlateBox[_pathRows.Length]; _bPlaced = new PlateBox[_pathRows.Length]; _bDrawn = new bool[_pathRows.Length];
+        ApplyPathRoute();
         Redraw();
     }
 
@@ -90,19 +93,35 @@ public sealed partial class TechTree
         return n;
     }
 
+    PlateBox[] _bWant = Array.Empty<PlateBox>(), _bPlaced = Array.Empty<PlateBox>(), _bFixed = new PlateBox[64], _bScratch = new PlateBox[128];
+    bool[] _bDrawn = Array.Empty<bool>();
+    int _pathDrawn;
+
+    // The route of the map follows the session's path (the one alternative it chose for each unmet group), not the closure of every alternative.
+    void ApplyPathRoute()
+    {
+        if (_state == null || _routeBase == null || _pathRows.Length == 0 || _goalNum <= 0) return;
+        _route = ScienceMapLogic.RouteWithPath(_routeBase, _pathRows);
+    }
+
     void DrawPathNumbers()
     {
-        int nb = 0; var area = new PlateBox(Area.Position.X, Area.Position.Y, Area.Size.X, Area.Size.Y);
-        for (int k = 0; k < _pathRows.Length; k++)
+        int n = _pathRows.Length, nf = 0;
+        _pathDrawn = 0;
+        if (n == 0 || _bWant.Length != n) return;
+        var a = Area; var area = new PlateBox(a.Position.X, a.Position.Y, a.Size.X, a.Size.Y);
+        int m = 0;   // the badges that fit the area; the others are not drawn
+        for (int k = 0; k < n; k++) { var w = WantBadge(k); if (a.Encloses(new Rect2(w.X, w.Y, w.W, w.H))) _bWant[m++] = w; }
+        for (int q = 0; q < _sumPlates.Count && nf < _bFixed.Length; q++) _bFixed[nf++] = new PlateBox(_sumPlates[q].Position.X, _sumPlates[q].Position.Y, _sumPlates[q].Size.X, _sumPlates[q].Size.Y);
+        _pathDrawn = PlateFit.PlaceBadges(_bWant.AsSpan(0, m), _bFixed.AsSpan(0, nf), area, 4f, _bScratch, _bPlaced.AsSpan(0, m), _bDrawn.AsSpan(0, m));
+        int j = 0;
+        for (int k = 0; k < n; k++)
         {
-            var want = WantBadge(k);
-            if (!Area.Encloses(new Rect2(want.X, want.Y, want.W, want.H))) continue;
-            // At least 4 du from the other badges and outside the summary plates; a badge that finds no place is not drawn.
-            int cnt = nb;
-            for (int q = 0; q < _sumPlates.Count && cnt < _blk.Length; q++) _blk[cnt++] = new PlateBox(_sumPlates[q].Position.X, _sumPlates[q].Position.Y, _sumPlates[q].Size.X, _sumPlates[q].Size.Y);
-            if (!PlateFit.TryPlace(want, _blk.AsSpan(0, cnt), area, 4f, out var fit)) continue;
-            if (nb < _blk.Length) _blk[nb++] = fit;
-            var box = new Rect2(fit.X, fit.Y, fit.W, fit.H);
+            var w = WantBadge(k);
+            if (!a.Encloses(new Rect2(w.X, w.Y, w.W, w.H))) continue;
+            int at = j++;
+            if (!_bDrawn[at]) continue;
+            var box = new Rect2(_bPlaced[at].X, _bPlaced[at].Y, _bPlaced[at].W, _bPlaced[at].H);
             _cv.DrawRect(box, Ui.Command); _cv.DrawRect(box, Ui.Ink, false, 1f);
             Text(new Vector2(box.Position.X + 11f - 4.2f * _pathNum[k].Length, box.Position.Y + 17f), _pathNum[k], 14, Colors.White, FontKind.Mono);
         }
@@ -131,7 +150,7 @@ public sealed partial class TechTree
         var views = s.View.Actors[_actor].Institutes;
         var slots = s.View.Actors[_actor].Slots;
         if (s.Science.NoticeSeq != _noticeSeen) { _noticeSeen = s.Science.NoticeSeq; _freeNotice = true; _insetDirty = true; }
-        string key = s.View.Month + "|" + s.CmdSeq + "|" + _page + "|" + _selInst + "|" + Loc.Lang + "|" + views.Length;
+        string key = s.View.Month + "|" + s.CmdSeq + "|" + (int)_strip.Size.X + "|" + _page + "|" + _selInst + "|" + Loc.Lang + "|" + views.Length;
         if (key == _stripKey) return;
         _stripKey = key;
         foreach (var c in _stripHead.GetChildren()) { _stripHead.RemoveChild(c); c.QueueFree(); }
@@ -140,15 +159,16 @@ public sealed partial class TechTree
         var head = Ui.Lbl(Loc.T("sci.strip.head", standing, views.Length, ScienceMapLogic.FreeCount(views)), 14, Ui.Ink, FontKind.Draft);
         head.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _stripHead.AddChild(head);
-        int pages = ScienceMapLogic.PageCount(views.Length);
+        int perPage = ScienceMapLogic.PerPage(_strip.Size.X - 2 * StripPad, StripCardW, StripGap, 0f);   // A9: the cards fit the map column at any UI scale, the rest is paged
+        int pages = ScienceMapLogic.PageCount(views.Length, perPage);
         if (pages > 1)
         {
             _stripHead.AddChild(Ui.Btn("◀", () => { _page = Math.Max(0, _page - 1); _stripKey = ""; }, 14, false, true));
-            var pr = ScienceMapLogic.PageRange(views.Length, _page);
+            var pr = ScienceMapLogic.PageRange(views.Length, _page, perPage);
             _stripHead.AddChild(Ui.Lbl(Loc.T("sci.strip.page", pr.From, pr.To, pr.Total), 14, Ui.Ink2));
             _stripHead.AddChild(Ui.Btn("▶", () => { _page = Math.Min(pages - 1, _page + 1); _stripKey = ""; }, 14, false, true));
         }
-        var (first, count) = ScienceMapLogic.Page(views.Length, _page);
+        var (first, count) = ScienceMapLogic.Page(views.Length, _page, perPage);
         for (int k = first; k < first + count; k++) _stripCards.AddChild(StripCard(views[k], s.View.Month));
     }
 
@@ -224,7 +244,8 @@ public sealed partial class TechTree
     public bool ShotAssignEnabled => _shotAssignEnabled;
     public string ShotReason => _shotReason;
     public int ShotQueueRows => _shotQueueRows;
-    public int ShotPathSquares => _pathRows.Length;
+    /// <summary>Badges really drawn on the last frame (a badge outside the area or without a free place is not counted).</summary>
+    public int ShotPathSquares => _pathDrawn;
     public bool ShotConfirmShown => _shotConfirm;
     public bool ShotNoticeShown => _freeNotice;
     public bool ShotPlanOpen => _planOpen;
@@ -342,9 +363,14 @@ public sealed partial class TechTree
             if (!mem.Any(m => _state[m] == St.Known)) missing = nodes.Number[mem[0]];
         }
         var can = ScienceMapLogic.CanAssign(_state[i] == St.Known, _state[i] == St.Frontier, missing, heldBy, views, order, QueueMax, out int target);
-        var assign = Act("sci.assign", () => { if (target >= 0) Send(new AssignNode(Player, target, num), new AssignNode(Player, target, num, true)); }, can.Enabled && fresh, true);
+        // The primary button moves the focus to the institute table; the order is sent by the row the player chooses (spec: no order before the institute is chosen).
+        int candidates = 0;
+        if (fresh) foreach (int slot in order) if (views[slot].Active == 0 || views[slot].Queue.Length < QueueMax) candidates++;
+        var prim = ScienceMapLogic.Primary(can.Enabled && fresh, candidates);
+        Control firstRow = null;
+        var assign = Act("sci.assign", () => firstRow?.GrabFocus(), prim != ScienceMapLogic.PrimaryAction.None, true);
         _inset.AddChild(assign);
-        _shotAssignEnabled = can.Enabled && fresh; _shotReason = can.Enabled ? "" : Reason(can, nodes);
+        _shotAssignEnabled = prim != ScienceMapLogic.PrimaryAction.None; _shotReason = can.Enabled ? "" : Reason(can, nodes);
         if (!can.Enabled) _inset.AddChild(Ui.Wrap(Reason(can, nodes), 16, Ui.Ink));
         // The institutes against the node.
         if (fresh && order.Length > 0)
@@ -361,6 +387,7 @@ public sealed partial class TechTree
                 int sl = slot;
                 var row = Act(Loc.T("sci.row", slot + 1, match, Loc.N(fit.Speed.ToDouble()), Mo((int)Math.Ceiling(fit.Months.ToDouble())), state) + best, () => Send(new AssignNode(Player, sl, num), new AssignNode(Player, sl, num, true)), ok);
                 _inset.AddChild(row);
+                if (ok) firstRow ??= row;
             }
         }
         // Focus: bought for the node the institute works on.
@@ -373,7 +400,7 @@ public sealed partial class TechTree
                 string t = Loc.T("sci.focus." + r.Level) + ": " + Mo(r.Months) + (r.Level > 0 ? " · +" + Units(r.Extra) + " · " + Rate(r.Flow) : " · " + Rate(r.Flow));
                 int lvl = r.Level;
                 bool on = active >= 0 && views[active].FocusLevel == r.Level;
-                _inset.AddChild(Act((on ? "● " : "○ ") + t, () => Send(new SetFocus(Player, active, lvl, _fromReserve)), active >= 0 && !on));
+                _inset.AddChild(Act((on ? "● " : "○ ") + t, () => Send(new SetFocus(Player, active, lvl, _fromReserve, num)), active >= 0 && !on));
             }
             _inset.AddChild(Act((_fromReserve ? "✓ " : "") + Loc.T("sci.reserve"), () => { _fromReserve = !_fromReserve; _insetDirty = true; }));
             if (active < 0) _inset.AddChild(Ui.Wrap(Loc.T("sci.focus.when"), 14, Ui.Ink2));
@@ -531,9 +558,11 @@ public sealed partial class TechTree
                 lab.CustomMinimumSize = new Vector2(0, 32);
                 row.AddChild(lab);
                 int next = standing.Length > 1 ? standing[(Array.IndexOf(standing, from) + 1) % standing.Length] : from;
-                row.AddChild(Act("sci.plan.move", () => { _draft = ScienceMapLogic.Reassign(_draft, node, next, QueueMax); _insetDirty = true; }, next != from));
+                bool room = ScienceMapLogic.CanMove(_draft, node, next, QueueMax);
+                row.AddChild(Act("sci.plan.move", () => { _draft = ScienceMapLogic.Reassign(_draft, node, next, QueueMax); _insetDirty = true; }, next != from && room));
                 row.AddChild(Act("sci.remove", () => { _draft = ScienceMapLogic.Reassign(_draft, node, -1, QueueMax); _insetDirty = true; }));
                 _inset.AddChild(row);
+                if (next != from && !room) _inset.AddChild(Ui.Wrap(Loc.T("sci.plan.full", next + 1), 14, Ui.Ink));   // the refusal is visible: the topic stays where it is
             }
         }
         var plan = _draft;

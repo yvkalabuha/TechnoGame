@@ -541,6 +541,7 @@ sci.plan.note,Queues do not reserve money. Nothing is applied until «Apply».,�
 sci.plan.group,I{0} · total {1} · {2},И{0} · итого {1} · {2}
 sci.plan.waits,waits,ждёт
 sci.plan.move,To another institute,В другой институт
+sci.plan.full,"The list of institute {0} is full: the topic stays where it is","Список института {0} заполнен: тема остаётся на месте"
 sci.plan.apply,Apply,Применить
 sci.plan.cancel,Cancel,Отмена
 sci.summary,"Science: {0} institutes, {1} free. Research is run from the institute strip of the tech map.","Наука: институтов {0}, свободно {1}. Исследования ведутся в полосе институтов на карте технологий."

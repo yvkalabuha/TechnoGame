@@ -199,4 +199,71 @@ public class ScienceMapLogicTests
         Assert.NotEqual(ScienceMapLogic.Signature(a), ScienceMapLogic.Signature([Inst(0, active: 5, queue: [1, 2], focus: 1), Inst(1)]));
         Assert.NotEqual(ScienceMapLogic.Signature(a), ScienceMapLogic.Signature([Inst(0, active: 5, queue: [1, 2], progress: 0.5, left: 4), Inst(1)]));
     }
+
+    [Fact]
+    public void ReadOutcome_FindsTheRefusalOfTheCommandAtApplication_NotOnlyAtSubmit()
+    {
+        string[] log =
+        {
+            "CommandKey { ApplyTick = 3, Source = Player, SourceId = 0, LocalN = 4 }: accepted",
+            "CommandKey { ApplyTick = 3, Source = Player, SourceId = 0, LocalN = 5 }: rejected: NeedsConfirmation: after the plan the money covers 40 %: send with Acknowledged",
+            "CommandKey { ApplyTick = 3, Source = Adviser, SourceId = 0, LocalN = 6 }: rejected: NodeKnown: x",
+        };
+        Assert.Equal(ScienceMapLogic.Outcome.Refused, ScienceMapLogic.ReadOutcome(log, 0, 5, out string reason, out string message));
+        Assert.Equal("NeedsConfirmation", reason);
+        Assert.StartsWith("after the plan", message);
+        Assert.Equal(ScienceMapLogic.Outcome.Applied, ScienceMapLogic.ReadOutcome(log, 0, 4, out _, out _));
+        Assert.Equal(ScienceMapLogic.Outcome.Unknown, ScienceMapLogic.ReadOutcome(log, 2, 5, out _, out _));   // before the mark of the batch
+        Assert.Equal(ScienceMapLogic.Outcome.Unknown, ScienceMapLogic.ReadOutcome(log, 0, 6, out _, out _));   // not the player's
+    }
+
+    [Theory]
+    [InlineData(1144f, 6)]   // 100 %: 6 cards of 176 and gaps of 8 fit
+    [InlineData(913f, 4)]    // 125 %: 6 would need 1096
+    [InlineData(760f, 4)]    // 150 %
+    [InlineData(100f, 1)]
+    public void PerPage_FitsTheCardsIntoTheStripAtEveryScale(float width, int expected)
+    {
+        int per = ScienceMapLogic.PerPage(width - 16f, 176f, 8f, 0f);
+        Assert.Equal(expected, per);
+        Assert.True(per == 1 || per * 176f + (per - 1) * 8f <= width - 16f);
+        Assert.Equal(8 / per + (8 % per == 0 ? 0 : 1), ScienceMapLogic.PageCount(8, per));
+    }
+
+    [Fact]
+    public void AGoalOnlyReply_RebuildsTheInspector_AndTheSameAskDoesNot()
+    {
+        Assert.True(ScienceMapLogic.InspectorStale(7, 7, 12, 0));
+        Assert.False(ScienceMapLogic.InspectorStale(7, 7, 12, 12));
+        Assert.True(ScienceMapLogic.InspectorStale(8, 7, 12, 12));
+    }
+
+    [Fact]
+    public void TheRouteOfAGoal_IsThePathOfTheSession_NotEveryAlternative()
+    {
+        var baseRoute = new bool[6];
+        var route = ScienceMapLogic.RouteWithPath(baseRoute, new[] { 1, 3 });   // rows 2 and 4 are the other alternative the session did not choose
+        Assert.Equal(new[] { false, true, false, true, false, false }, route);
+        Assert.All(baseRoute, b => Assert.False(b));
+    }
+
+    [Fact]
+    public void ThePrimaryButton_OnlyMovesTheFocusToTheInstituteTable()
+    {
+        Assert.Equal(ScienceMapLogic.PrimaryAction.FocusTable, ScienceMapLogic.Primary(true, 2));
+        Assert.Equal(ScienceMapLogic.PrimaryAction.None, ScienceMapLogic.Primary(true, 0));
+        Assert.Equal(ScienceMapLogic.PrimaryAction.None, ScienceMapLogic.Primary(false, 2));
+    }
+
+    [Fact]
+    public void MovingATopicToAFullInstitute_IsRefused_AndTheTopicStaysInTheDraft()
+    {
+        var plan = System.Collections.Immutable.ImmutableArray.Create(new QueuePlan(0, System.Collections.Immutable.ImmutableArray.Create(5)), new QueuePlan(1, System.Collections.Immutable.ImmutableArray.Create(1, 2, 3, 4)));
+        Assert.False(ScienceMapLogic.CanMove(plan, 5, 1, 3));
+        Assert.Equal(plan, ScienceMapLogic.Reassign(plan, 5, 1, 3));
+        Assert.True(ScienceMapLogic.CanMove(plan, 5, 1, 4));
+        Assert.True(ScienceMapLogic.CanMove(plan, 5, -1, 3));
+        var moved = ScienceMapLogic.Reassign(plan, 5, 1, 4);
+        Assert.Contains(5, moved.First(q => q.Slot == 1).Nodes);
+    }
 }

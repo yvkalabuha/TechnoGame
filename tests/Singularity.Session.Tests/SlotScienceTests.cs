@@ -210,6 +210,21 @@ public class SlotScienceTests
     }
 
     [Fact]
+    public void Focus_QuotedForAnotherNode_IsRefusedWhenItApplies_AndForTheActiveNodeItIsTaken()
+    {
+        SliceSession s = Make(2, player: 0);
+        int[] f = Frontier(s, 0);
+        Assert.True(s.Submit(SourceClass.Player, 0, 0, new AssignNode(0, 0, f[0])).Accepted);
+        Assert.True(s.Submit(SourceClass.Player, 0, 1, new SetFocus(0, 0, 2, false, f[1])).Accepted);   // quoted for a node the slot does not work on
+        s.StepThroughMonth(0);
+        Assert.Contains(s.Outcomes, o => o.Contains("rejected: NoActiveNode"));
+        Assert.Contains(s.Outcomes, o => o.Contains("Source = Player") && o.Contains("LocalN = 1 }") && o.Contains("rejected: NoActiveNode"));   // the format the client reads (ScienceMapLogic.ReadOutcome)
+        Assert.True(s.Submit(SourceClass.Player, 0, 2, new SetFocus(0, 0, 2, false, f[0])).Accepted);
+        s.StepThroughMonth(1);
+        Assert.Single(s.Outcomes, o => o.Contains("rejected"));   // only the first
+    }
+
+    [Fact]
     public void Focus_SpeedsTheNodeUpAndCostsMore_ItCannotBeChangedAtOnce_AndLevelZeroIsOff()
     {
         SliceSession plain = Make(2, player: 0), focused = Make(2, player: 0);
@@ -549,7 +564,7 @@ public class SlotScienceTests
     {
         SliceCommand[] commands =
         [
-            new AssignNode(1, 2, 33, true), new AssignNode(1, 2, 33), new Unassign(0, 1, 5), new ReorderQueue(0, 1, [3, 1, 2]), new SetFocus(2, 0, 2, true),
+            new AssignNode(1, 2, 33, true), new AssignNode(1, 2, 33), new Unassign(0, 1, 5), new ReorderQueue(0, 1, [3, 1, 2]), new SetFocus(2, 0, 2, true), new SetFocus(2, 1, 1, false, 33),
             new CancelBuild(3, 4), new ApplyQueues(0, [new QueuePlan(0, [1, 2]), new QueuePlan(3, [])]),
         ];
         for (int i = 0; i < commands.Length; i++)

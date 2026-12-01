@@ -37,8 +37,8 @@ public sealed partial class TechTree : Control
     bool _modelDirty = true, _insetDirty = true;
     SliceView _lastView; CmdResult _lastCmd; long _drawnTick = -1; CivilDate _date;
     int _selected = -1;                              // node row
-    int _lastSciNode; long _sciSig;
-    St[] _state; bool[] _route; int _root = -1, _goal = -1;
+    int _lastSciNode, _lastSciGoal; long _sciSig;
+    St[] _state; bool[] _route, _routeBase; int _root = -1, _goal = -1;
     List<int> _path = new();                         // root -> goal chain (route line)
     NodeView[] _nv; int[] _depth;
     readonly Dictionary<int, int> _rowOfNumber = new();
@@ -227,9 +227,9 @@ public sealed partial class TechTree : Control
         }
         UpdateStrip(s);
         if (_state != null) SyncPathRows(s);
-        if (_insetDirty || !ReferenceEquals(s.Last, _lastCmd) || (SlotsUi && s.Science.Node != _lastSciNode))
+        if (_insetDirty || !ReferenceEquals(s.Last, _lastCmd) || (SlotsUi && ScienceMapLogic.InspectorStale(s.Science.Node, _lastSciNode, s.Science.Goal, _lastSciGoal)))
         {
-            _insetDirty = false; _lastCmd = s.Last; _lastSciNode = s.Science?.Node ?? 0;
+            _insetDirty = false; _lastCmd = s.Last; _lastSciNode = s.Science?.Node ?? 0; _lastSciGoal = s.Science?.Goal ?? 0;
             BuildInset(s);
         }
         if (s.Tick != _drawnTick) { _drawnTick = s.Tick; _date = s.Date; Redraw(); }   // the clock follows the session date
@@ -270,12 +270,14 @@ public sealed partial class TechTree : Control
                     for (int k = 0; k < n; k++) _route[k] |= cl[k];
                 }
         }
+        _routeBase = (bool[])_route.Clone();   // the route without the goal closure: the session's path replaces it once it is known
         if (_goalNum > 0 && _rowOfNumber.TryGetValue(_goalNum, out int pg) && !known[pg])
         {
             _goal = pg;
             var cl = Closure(pg, known);
             for (int k = 0; k < n; k++) _route[k] |= cl[k];
         }
+        ApplyPathRoute();
         _dep = new List<int>[n];
         for (int i = 0; i < n; i++) _dep[i] = new List<int>();
         var rqd = nodes.Requires;

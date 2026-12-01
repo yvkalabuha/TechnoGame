@@ -103,21 +103,63 @@ public static class ScienceMapLogic
     public static string FitText(string s, int maxChars) => s.Length <= maxChars ? s : maxChars <= 1 ? "…" : s[..(maxChars - 1)].TrimEnd() + "…";
 
     /// <summary>The cards of a page as a range for the label «1–6 of 7» (one-based, inclusive).</summary>
-    public static (int From, int To, int Total) PageRange(int total, int page)
+    public static (int From, int To, int Total) PageRange(int total, int page, int perPage = StripSlots)
     {
-        var (first, count) = Page(total, page);
+        var (first, count) = Page(total, page, perPage);
         return (count == 0 ? 0 : first + 1, first + count, total);
     }
 
     /// <summary>The window of cards of a page: the strip shows six, the rest is paged, never squeezed.</summary>
-    public static (int First, int Count) Page(int total, int page)
+    public static (int First, int Count) Page(int total, int page, int perPage = StripSlots)
     {
-        int pages = Math.Max(1, (total + StripSlots - 1) / StripSlots);
+        perPage = Math.Clamp(perPage, 1, StripSlots);
+        int pages = Math.Max(1, (total + perPage - 1) / perPage);
         int p = Math.Clamp(page, 0, pages - 1);
-        return (p * StripSlots, Math.Min(StripSlots, Math.Max(0, total - p * StripSlots)));
+        return (p * perPage, Math.Min(perPage, Math.Max(0, total - p * perPage)));
     }
 
-    public static int PageCount(int total) => Math.Max(1, (total + StripSlots - 1) / StripSlots);
+    public static int PageCount(int total, int perPage = StripSlots) { perPage = Math.Clamp(perPage, 1, StripSlots); return Math.Max(1, (total + perPage - 1) / perPage); }
+
+    /// <summary>Cards that fit a strip of <paramref name="widthDu"/> (A9: the strip never overflows its column at 125 % or 150 %): 1..6, the rest is paged.</summary>
+    public static int PerPage(float widthDu, float cardDu, float gapDu, float marginDu) =>
+        Math.Clamp((int)MathF.Floor((widthDu - marginDu + gapDu) / (cardDu + gapDu)), 1, StripSlots);
+
+    /// <summary>What the primary button of a node card does: with institutes to choose from it moves the focus to their table (the order is sent by the chosen row), never an order by itself.</summary>
+    public enum PrimaryAction { None, FocusTable }
+    public static PrimaryAction Primary(bool enabled, int candidates) => enabled && candidates > 0 ? PrimaryAction.FocusTable : PrimaryAction.None;
+
+    /// <summary>True when the inspector must be rebuilt for a new reply: another node or another goal (a goal-only reply keeps the node, and must not leave «waiting for the figures»).</summary>
+    public static bool InspectorStale(int node, int shownNode, int goal, int shownGoal) => node != shownNode || goal != shownGoal;
+
+    /// <summary>The route of the map when the session's path is known: the base route (the why-not links) plus exactly the rows of the path, not the closure of every alternative.</summary>
+    public static bool[] RouteWithPath(bool[] baseRoute, IReadOnlyList<int> pathRows)
+    {
+        var r = (bool[])baseRoute.Clone();
+        foreach (int row in pathRows) if ((uint)row < (uint)r.Length) r[row] = true;
+        return r;
+    }
+
+    public enum Outcome { Unknown, Applied, Refused }
+
+    /// <summary>What the session logged for the command with <paramref name="localN"/> of the player, from the entry <paramref name="from"/> on: the log reads
+    /// "CommandKey { ..., LocalN = n }: rejected: Reason: message" or "...: accepted". A refusal at application time (a changed budget, a replaced topic) is not known at Submit.</summary>
+    public static Outcome ReadOutcome(IReadOnlyList<string> log, int from, int localN, out string reason, out string message)
+    {
+        reason = ""; message = "";
+        string tag = "LocalN = " + localN + " }";
+        for (int i = Math.Max(0, from); i < log.Count; i++)
+        {
+            string e = log[i];
+            if (!e.Contains(tag, StringComparison.Ordinal) || !e.Contains("Source = Player", StringComparison.Ordinal)) continue;
+            int at = e.IndexOf(": rejected: ", StringComparison.Ordinal);
+            if (at < 0) return Outcome.Applied;
+            string rest = e[(at + ": rejected: ".Length)..];
+            int sep = rest.IndexOf(": ", StringComparison.Ordinal);
+            reason = sep < 0 ? rest : rest[..sep]; message = sep < 0 ? "" : rest[(sep + 2)..];
+            return Outcome.Refused;
+        }
+        return Outcome.Unknown;
+    }
 
     /// <summary>Directions of a node (main first) against the levels an institute has (<see cref="InstituteView.DirLevels"/>, empty = none).</summary>
     public static OverlapInfo Overlap(NodeTable nodes, int row, ImmutableArray<int> dirLevels)
@@ -246,9 +288,19 @@ public static class ScienceMapLogic
         return r;
     }
 
+    /// <summary>False when the list of <paramref name="toSlot"/> already holds <paramref name="queueMax"/> + 1 topics besides this one (removal, toSlot −1, always works).</summary>
+    public static bool CanMove(ImmutableArray<QueuePlan> plan, int node, int toSlot, int queueMax)
+    {
+        if (toSlot < 0) return true;
+        foreach (var q in plan)
+            if (q.Slot == toSlot) { int n = 0; foreach (int x in q.Nodes) if (x != node) n++; return n <= queueMax; }
+        return true;
+    }
+
     /// <summary>The plan with one node moved to another institute's list (the end), or removed (toSlot −1). Lists without nodes stay in the plan so that ApplyQueues clears them.</summary>
     public static ImmutableArray<QueuePlan> Reassign(ImmutableArray<QueuePlan> plan, int node, int toSlot, int queueMax)
     {
+        if (!CanMove(plan, node, toSlot, queueMax)) return plan;   // a full list refuses: the topic stays where it was, never silently dropped
         var lists = new SortedDictionary<int, List<int>>();
         foreach (var q in plan) { var l = new List<int>(); foreach (int n in q.Nodes) if (n != node) l.Add(n); lists[q.Slot] = l; }
         if (toSlot >= 0)
