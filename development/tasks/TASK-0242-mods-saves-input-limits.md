@@ -2,7 +2,7 @@
 id: TASK-0242
 title: "Security debt: mods and saves input limits - YAML depth and size, symlinks in mod folders, enum range checks in CommandCodec (DEBT-0146)"
 tags: [task, platform, draft]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS
+status: DONE
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer
@@ -14,6 +14,7 @@ related: [TASK-0229]
 approved_by: owner
 approved_at: 2026-12-01
 approval_ref: "владелец 2026-12-01: «делай долги»"
+review_ref: "reviewer: APPROVE c46543ca (recheck of d94b85e5); deepseek second review accept with 1 medium, 1 low to DEBT-0159; landed adda56e"
 created: 2026-12-01
 ---
 
