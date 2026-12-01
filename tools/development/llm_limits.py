@@ -31,6 +31,8 @@ STALE_MAX_S = 600  # the last good answer may serve this long while the service 
 FAIL_TTL_S = 60  # a failed fetch is remembered too: a hanging service costs one timeout a minute (DEBT-0126)
 CACHE_FILE = Path.home() / ".cache" / "singularity" / "llm-limits.json"
 MAP_FILE = Path(__file__).with_name("llm_limits.yaml")
+IMAGE_QUOTA_FILE = Path.home() / ".cache" / "singularity" / "agy-image-quota.json"  # written by llm_worker sketch (DEBT-0154)
+IMAGE_UNKNOWN_RESET = timedelta(hours=1)  # a quota refusal that names no reset time: assume this long
 LOW_PCT = 10.0
 MAX_AGE = timedelta(hours=3)  # a sample older than this is not trusted (the service polls every 5-30 minutes)
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -215,6 +217,38 @@ def consumer_state(payload, consumer, cmap=None, now=None):
     return res
 
 
+def record_image_quota(reset_in_s, now=None, path=None):
+    """Remember an agy image-generator quota refusal (the limit service does not see this quota). reset_in_s may be None."""
+    now = now or datetime.now(timezone.utc)
+    reset = now + (timedelta(seconds=reset_in_s) if reset_in_s is not None else IMAGE_UNKNOWN_RESET)
+    _store(path or IMAGE_QUOTA_FILE, {"refused_at": now.isoformat(timespec="seconds"), "resets_at": reset.isoformat(timespec="seconds"),
+                                      "reset_known": reset_in_s is not None})
+
+
+def clear_image_quota(path=None):
+    """A sketch ran fine: the quota is not exhausted."""
+    try:
+        Path(path or IMAGE_QUOTA_FILE).unlink()
+    except OSError:
+        pass
+
+
+def image_state(now=None, path=None):
+    """State of the agy image generator from the last remembered refusal: out until its reset, else unknown (never seen)."""
+    now = now or datetime.now(timezone.utc)
+    res = {"consumer": "agy-image", "state": UNKNOWN, "headroom": None, "resets_at": None, "reason": "no refusal recorded"}
+    try:
+        data = json.loads(Path(path or IMAGE_QUOTA_FILE).read_text(encoding="utf-8"))
+        reset = _parse_time(data["resets_at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return res
+    if reset and reset > now:
+        known = data.get("reset_known") is True
+        res.update(state=OUT, resets_at=reset.isoformat(timespec="seconds"),
+                   reason=f"agy image quota refused at {data.get('refused_at')}" + ("" if known else " (reset time unknown, assumed)"))
+    return res
+
+
 def check(consumer, now=None, source=None, cache_file=CACHE_FILE):
     """State of one consumer; unknown when there is no service."""
     return safe_state(status(now, source, cache_file), consumer, now=now)
@@ -256,8 +290,13 @@ def main(argv):
         print(f"{s['consumer']}: {s['state']} ({s['reason']}){' until ' + s['resets_at'] if s['resets_at'] else ''}")
         return 3 if s["state"] == OUT else 0
     st = summary()
+    img = image_state()
     if "--session" in argv:
         text = session_line(st)
+        if img["state"] == OUT:  # separate from gemini-ui: the image generator has its own quota
+            at = _parse_time(img["resets_at"])
+            part = f"квота картинок agy out до {at.astimezone(timezone.utc):%m-%d %H:%M}Z"
+            text = f"{text}, {part}" if text and text != "Лимиты: всё в норме" else f"Лимиты: {part}"
         if text:
             print(text)
     elif "--json" in argv:
@@ -265,6 +304,8 @@ def main(argv):
     else:
         for c, s in st.items():
             print(f"{c:11} {s['state']:8} {s['reason']}{'; resets ' + s['resets_at'] if s['resets_at'] else ''}")
+        if img["state"] == OUT:  # only after a refusal: gemini-ui above does not cover the image generator
+            print(f"{'agy-image':11} {img['state']:8} {img['reason']}; resets {img['resets_at']}")
     return 0
 
 

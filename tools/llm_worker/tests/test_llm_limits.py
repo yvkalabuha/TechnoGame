@@ -211,6 +211,40 @@ class SessionLineTest(unittest.TestCase):
         self.assertIsNone(ll.session_line({c: state(None, c) for c in CMAP}))
 
 
+class ImageQuotaTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "q.json"
+
+    def test_gemini_ui_ok_but_image_quota_out_until_reset(self):
+        p = payload(gemini=[win("gemini-models:5h", 43, "2026-11-26T22:00:00Z")])
+        self.assertEqual(state(p, "gemini-ui")["state"], ll.OK)  # the service does not see the image quota
+        ll.record_image_quota(2 * 3600 + 59 * 60, NOW, self.path)
+        s = ll.image_state(NOW + timedelta(hours=1), self.path)
+        self.assertEqual((s["state"], s["resets_at"]), (ll.OUT, "2026-11-26T22:39:00+00:00"))
+        self.assertNotIn("assumed", s["reason"])
+
+    def test_after_reset_missing_or_corrupt_file_is_unknown(self):
+        self.assertEqual(ll.image_state(NOW, self.path)["state"], ll.UNKNOWN)
+        ll.record_image_quota(60, NOW, self.path)
+        self.assertEqual(ll.image_state(NOW + timedelta(minutes=2), self.path)["state"], ll.UNKNOWN)
+        self.path.write_text("[1]")
+        self.assertEqual(ll.image_state(NOW, self.path)["state"], ll.UNKNOWN)
+
+    def test_unknown_reset_is_assumed_for_an_hour_and_marked(self):
+        ll.record_image_quota(None, NOW, self.path)
+        s = ll.image_state(NOW + timedelta(minutes=30), self.path)
+        self.assertEqual(s["state"], ll.OUT)
+        self.assertIn("assumed", s["reason"])
+        self.assertEqual(ll.image_state(NOW + timedelta(hours=2), self.path)["state"], ll.UNKNOWN)
+
+    def test_clear_removes_it(self):
+        ll.record_image_quota(3600, NOW, self.path)
+        ll.clear_image_quota(self.path)
+        self.assertEqual(ll.image_state(NOW, self.path)["state"], ll.UNKNOWN)
+
+
 def out_codex(consumer):
     if consumer == "codex":
         return {"state": "out", "resets_at": "2026-11-28T08:04:03+00:00"}

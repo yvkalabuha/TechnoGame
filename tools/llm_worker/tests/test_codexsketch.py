@@ -46,6 +46,7 @@ class CodexSketchTest(unittest.TestCase):
         type(self)._real_bwrap = staticmethod(codex.bwrap_argv)  # before the mock below hides it
         self.real_lock_dir = sketch.SKETCH_LOCK_DIR
         for p in (mock.patch.object(sketch, "SKETCH_LOCK_DIR", t / "sketch-locks"),  # never the user's real lock dir
+                  mock.patch.object(sketch.llm_limits, "IMAGE_QUOTA_FILE", t / "image-quota.json"),
                   mock.patch("tools.llm_worker.gitleaks.scan_text"),
                   mock.patch.object(codexsketch, "LAND_LOCK", t / "no-land.lock"),  # never the real lock of a running land.py
                   mock.patch.object(codex, "bwrap_argv", lambda *a, **k: ["bwrap"]),
@@ -149,6 +150,13 @@ class CodexSketchTest(unittest.TestCase):
         with self.assertRaises(sketch.SketchError) as c:
             self.go(self.runner(stream(ev(type="turn.failed", error={"message": "boom"})), rc=1, err="bad"))
         self.assertEqual(c.exception.code, "codex_failed")
+
+    def test_mcp_tool_call_is_refused_and_the_record_names_the_tool(self):
+        out = stream(ev(type="thread.started", thread_id=THREAD),
+                     ev(type="item.completed", item={"type": "mcp_tool_call", "server": "imagegen", "tool": "generate"}))
+        with self.assertRaises(sketch.SketchError) as c:
+            self.go(self.runner(out, save=png()))
+        self.assertIn("mcp_tool_call:imagegen.generate", str(c.exception))
 
     def test_shell_use_refused_and_recorded(self):
         out = stream(ev(type="thread.started", thread_id=THREAD), ev(type="item.completed", item={"type": "command_execution"}))
@@ -278,6 +286,11 @@ class CodexSketchTest(unittest.TestCase):
 
 
 class EngineTest(unittest.TestCase):
+    def enable_fallback(self):
+        p = mock.patch.object(codexsketch, "AUTO_CODEX_FALLBACK", True)
+        p.start()
+        self.addCleanup(p.stop)
+
     def call(self, engine, gemini, count=1):
         codex_calls = []
 
@@ -295,9 +308,19 @@ class EngineTest(unittest.TestCase):
         r, c = self.call("auto", lambda *a, **k: (None, None, {"engine": "gemini"}))
         self.assertEqual((r[2]["engine"], c), ("gemini", []))
 
+    def test_auto_has_no_codex_fallback_by_default_and_says_why(self):
+        def quota(*a, **k):
+            raise sketch.SketchError("agy_quota", "reset after 2h")
+        r, c = self.call("auto", quota)
+        self.assertEqual((r.code, c), ("agy_quota", []))
+        self.assertIn("reset after 2h", str(r))
+        self.assertIn("DEBT-0155", str(r))
+        self.assertEqual(str(r).count("agy_quota"), 1)
+
     def test_auto_falls_back_on_gemini_quota(self):
         def quota(*a, **k):
             raise sketch.SketchError("agy_quota", "reset after 2h")
+        self.enable_fallback()
         r, c = self.call("auto", quota)
         self.assertEqual(r[2]["engine"], "codex")
         self.assertEqual(c[0]["code"], "agy_quota")
@@ -307,6 +330,7 @@ class EngineTest(unittest.TestCase):
 
         def limited(*a, **k):
             raise RateLimited("20 requests today, limit 20")
+        self.enable_fallback()
         r, c = self.call("auto", limited)
         self.assertEqual((r[2]["engine"], c[0]["code"]), ("codex", "rate_limit"))
         self.assertEqual(len(c), 1)

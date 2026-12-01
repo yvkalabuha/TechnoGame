@@ -35,3 +35,9 @@ created: 2026-12-01
 - [ ] reviewer; второе ревью
 
 ## Результат
+
+- **DEBT-0154** [Факт]: `llm_worker sketch` при отказе `agy_quota` пишет время сброса в `~/.cache/singularity/agy-image-quota.json`; успешный запуск файл удаляет. `llm_limits.py` показывает отдельную строку `agy-image` (и в `--session`: «квота картинок agy out до …») только пока сброс не наступил. Если в отказе нет времени сброса, берётся 1 час и строка помечена «assumed» [Предп.]. Карта потребителей и `--json` не менялись.
+- **DEBT-0155** [Факт]: имя инструмента картинок Codex в коде и записях не найдено, поэтому разрешить его по имени нельзя [Предп.: имя нужно взять из записи явного запуска `--engine codex`]. Сделано: запасной путь Codex в `auto` выключен (`AUTO_CODEX_FALLBACK = False`; он тратил лимит Codex и попытку в сутки на заведомый отказ), отказ Gemini теперь говорит об этом; запись нарушения для `mcp_tool_call` называет `server.tool`. Явный `--engine codex` работает как раньше.
+- **DEBT-0152** [Факт]: `DownloadLimitTests` удаляет временные папки (`IDisposable`); `TerrainSources.DownloadAsync` проверяет размер перед `File.Move` и удаляет .part больше предела.
+- Проверка: python (test_llm_limits, test_sketch, test_codexsketch, test_visual_agy, test_route, test_review) 243 теста OK; dotnet `DownloadLimitTests` 15/15. Без правки C# новый тест падает (1 из 15) [Факт]; для python без правок падают 105 тестов (ошибки из-за отсутствующих атрибутов, грубая проверка).
+- Не проверено: полный dotnet test, verify.py, реальный запуск agy/Codex, второе ревью.

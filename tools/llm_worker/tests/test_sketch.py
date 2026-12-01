@@ -41,6 +41,10 @@ class SketchTest(unittest.TestCase):
         self.calls = []
         self.guard = RateGuard(t / "usage.json", rpm=50, rpd=50)
         self.addCleanup(self.tmp.cleanup)
+        self.quota_file = t / "image-quota.json"
+        qf = mock.patch.object(sketch.llm_limits, "IMAGE_QUOTA_FILE", self.quota_file)  # never the user's real file
+        qf.start()
+        self.addCleanup(qf.stop)
         lk = mock.patch.object(sketch, "SKETCH_LOCK_DIR", t / "locks")
         lk.start()
         self.addCleanup(lk.stop)
@@ -612,6 +616,23 @@ class SketchTest(unittest.TestCase):
             self.go(runner=self.runner(stream=self.stream_with({"step_type": "agent_response"}, resp), image=False))
         self.assertEqual(c.exception.code, "agy_quota")
         self.assertIn("ResourceExhausted", str(c.exception))
+
+    def test_quota_refusal_is_remembered_with_its_reset_and_success_clears_it(self):
+        resp = "Image tool: ResourceExhausted (HTTP 429), quota will reset after 2h59m10s."
+        with self.assertRaises(sketch.SketchError):
+            self.go(runner=self.runner(stream=self.stream_with({"step_type": "agent_response"}, resp), image=False))
+        data = json.loads(self.quota_file.read_text())
+        from datetime import datetime
+        left = (datetime.fromisoformat(data["resets_at"]) - datetime.fromisoformat(data["refused_at"])).total_seconds()
+        self.assertEqual((left, data["reset_known"]), (2 * 3600 + 59 * 60 + 10, True))
+        self.go(runner=self.runner())
+        self.assertFalse(self.quota_file.exists())
+
+    def test_other_failures_and_dry_run_leave_the_quota_file_alone(self):
+        with self.assertRaises(sketch.SketchError):
+            self.go(runner=self.runner(stream="", rc=1, err="boom", image=False))
+        self.go(dry_run=True)
+        self.assertFalse(self.quota_file.exists())
 
     def test_quota_in_stderr(self):
         with self.assertRaises(sketch.SketchError) as c:

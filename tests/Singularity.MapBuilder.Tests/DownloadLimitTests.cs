@@ -4,8 +4,15 @@ using Singularity.MapBuilder;
 namespace Singularity.MapBuilder.Tests;
 
 /// <summary>Size limits and verify-before-cache for map downloads (audit C5, C6). No network: a stub handler answers.</summary>
-public class DownloadLimitTests
+public class DownloadLimitTests : IDisposable
 {
+    private readonly List<string> temps = [];
+
+    public void Dispose()
+    {
+        foreach (var d in temps) if (Directory.Exists(d)) Directory.Delete(d, true);
+    }
+
     private sealed class Stub(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(answer(request));
@@ -22,6 +29,7 @@ public class DownloadLimitTests
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
         public override void Flush() { }
         public bool Hang;
+        public bool EofOk; // a body that ends at once (no declared length)
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
         {
             if (Hang) await Task.Delay(Timeout.Infinite, ct);
@@ -37,6 +45,7 @@ public class DownloadLimitTests
         public override int Read(byte[] buffer, int offset, int count)
         {
             // Reaching the end means the caller read everything: the cap should have stopped it long before.
+            if (left == 0 && EofOk) return 0;
             if (left == 0) throw new InvalidOperationException("body was read to the end");
             int n = (int)Math.Min(count, left);
             Array.Clear(buffer, offset, n);
@@ -50,10 +59,11 @@ public class DownloadLimitTests
 
     private static HttpResponseMessage Streamed(long total) => new(HttpStatusCode.OK) { Content = new StreamContent(new Endless(total)) };
 
-    private static string TempDir()
+    private string TempDir()
     {
         var d = Path.Combine(Path.GetTempPath(), "dl-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(d);
+        temps.Add(d);
         return d;
     }
 
@@ -186,6 +196,31 @@ public class DownloadLimitTests
         }));
         await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.DownloadAsync(http, "http://test.invalid/r.tif", path, maxBytes: 1000));
         Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [Fact]
+    public async Task Terrain_empty_resume_without_length_does_not_promote_an_oversized_part()
+    {
+        var dir = TempDir();
+        var path = Path.Combine(dir, "r.tif");
+        File.WriteAllBytes(path + ".part", new byte[1500]);
+        using var http = new HttpClient(new Stub(_ =>
+        {
+            var c = new StreamContent(new Endless(0) { EofOk = true }); // non-seekable: no Content-Length
+            c.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(1500, 1599, 1600);
+            return new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = c };
+        }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TerrainSources.DownloadAsync(http, "http://test.invalid/r.tif", path, maxBytes: 1000));
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [Fact]
+    public void Temp_directories_are_removed_on_dispose()
+    {
+        var d = TempDir();
+        File.WriteAllText(Path.Combine(d, "x"), "x");
+        Dispose();
+        Assert.False(Directory.Exists(d));
     }
 
     [Fact]

@@ -23,6 +23,8 @@ import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from tools.development import llm_limits
+
 from . import config, gitleaks
 from .sandbox import SYSTEM_LINKS, SYSTEM_RO, find_bwrap
 from .visual import PNG, RateGuard, TASK_RE, VisualError, write_pair
@@ -34,7 +36,7 @@ MAX_COUNT = 4
 AGY_WS_DIR = config.WORKTREES_DIR.parent / "agy-ws"
 SKETCH_LOCK_DIR = config.LEDGER_DIR / "sketch-locks"  # one fixed place: the lock must not depend on runs_dir or shots_dir
 CAPACITY_RE = re.compile(r"HTTP 503|No capacity available|\bUnavailable\b", re.I)
-RESET_RE = re.compile(r"reset after\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?", re.I)
+RESET_RE = re.compile(r"reset (?:after|in)\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?", re.I)
 DEFAULT_TIMEOUT_S = 400
 BRAIN_DIR = Path.home() / ".gemini" / "antigravity-cli" / "brain"
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
@@ -849,7 +851,20 @@ def task_lock(task):
         yield
 
 
-def run_sketch(*args, brain_dir=BRAIN_DIR, runner=None, **kw):
+def run_sketch(*args, **kw):
+    """_dispatch, and the agy image-generator quota is remembered for llm_limits (DEBT-0154): its limit is not in the service."""
+    try:
+        res = _dispatch(*args, **kw)
+    except SketchError as e:
+        if e.code == "agy_quota":
+            llm_limits.record_image_quota(reset_seconds(str(e)))
+        raise
+    if not kw.get("dry_run"):
+        llm_limits.clear_image_quota()
+    return res
+
+
+def _dispatch(*args, brain_dir=BRAIN_DIR, runner=None, **kw):
     """_run_sketch inside a Box unless a runner is injected (tests)."""
     task = args[0] if args else kw.get("task", "")
     _check_task_count(task, args[3] if len(args) > 3 else kw.get("count", 1))
