@@ -498,16 +498,26 @@ class SecondReviewRecordsTest(unittest.TestCase):
         self.assertNotIn("SINGULARITY_SEAL_KEY_FILE is set", out)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class DbStepSelection(unittest.TestCase):  # TASK-0241
     def test_paths_of_the_database_tools_select_the_step(self):
         self.assertTrue(land.touches_db_tools(["docs/a.md", "tools/development/kb_db.py"]))
         self.assertTrue(land.touches_db_tools(["tools/development/test_metrics.py"]))
-        self.assertFalse(land.touches_db_tools(["tools/development/land.py", "src/Singularity.Core/a.cs", "tools/development/registry.py"]))
+        self.assertFalse(land.touches_db_tools(["tools/development/verify.py", "src/Singularity.Core/a.cs", "tools/development/errors.py"]))
         self.assertFalse(land.touches_db_tools([]))
+
+    def test_the_imports_of_the_db_tests_select_the_step(self):
+        for rel in ("tools/development/registry.py", "tools/development/land.py", "development/TAGS.yaml",
+                    "tools/llm_worker/rejections.py"):
+            self.assertTrue(land.touches_db_tools([rel]), rel)
+
+    def test_a_skipped_db_step_is_recorded_for_the_warning(self):
+        script = "print('  OK   registry          0.1 s'); print('  SKIP db               db: skipped, no server')"
+        steps = {}
+        land.run_verify([sys.executable, "-c", script], REPO, steps)
+        self.assertIn(land.DB_SKIPPED_KEY, steps)
+        steps = {}
+        land.run_verify([sys.executable, "-c", "print('  OK   db   1.0 s')"], REPO, steps)
+        self.assertNotIn(land.DB_SKIPPED_KEY, steps)
 
     def test_every_listed_path_exists(self):
         for rel in land.DB_TOOL_PATHS:
@@ -521,3 +531,7 @@ class DbStepSelection(unittest.TestCase):  # TASK-0241
     def test_the_flag_goes_only_to_a_verify_that_knows_it(self):
         self.assertIn("--db", self._command('ap.add_argument("--db")'))
         self.assertNotIn("--db", self._command("print('old verify')"))
+
+
+if __name__ == "__main__":
+    unittest.main()

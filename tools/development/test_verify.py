@@ -166,9 +166,16 @@ class DbStep(unittest.TestCase):  # TASK-0241, #639
         return rc, ran, buf.getvalue()
 
     def test_no_server_is_a_visible_skip_not_a_failure(self) -> None:
-        rc, ran, out = self.run_main(lambda env: (verify.DB_SKIP_RC, ""), ["--only", "db"])
+        with mock.patch.object(verify, "db_host_answers", lambda env: False):
+            rc, ran, out = self.run_main(lambda env: (verify.DB_SKIP_RC, ""), ["--only", "db"])
         self.assertEqual((rc, ran), (0, []))
         self.assertIn("db: skipped, no server", out)
+
+    def test_host_server_answers_but_kb_db_says_no_is_a_failure(self) -> None:
+        with mock.patch.object(verify, "db_host_answers", lambda env: True):
+            rc, ran, out = self.run_main(lambda env: (verify.DB_SKIP_RC, ""), ["--only", "db"])
+        self.assertEqual((rc, ran), (1, []))
+        self.assertIn("kb_db.available() says no", out)
 
     def test_a_broken_probe_fails_the_step(self) -> None:
         rc, ran, out = self.run_main(lambda env: (1, "ImportError"), ["--only", "db"])

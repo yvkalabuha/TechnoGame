@@ -194,6 +194,20 @@ def db_probe(env: dict) -> tuple[int, str]:
     return r.returncode, r.stdout
 
 
+def db_host_answers(env: dict) -> bool:
+    """Whether the local PostgreSQL answers psql, asked here and not through kb_db of the tree under test."""
+    psql = shutil.which("psql", path=db_env(env).get("PATH"))
+    if not psql:
+        return False
+    sock = env.get("SINGULARITY_KB_SOCKET") or "/var/run/postgresql"
+    try:
+        r = subprocess.run([psql, "-X", "-w", "-At", "-h", sock, "-d", "postgres", "-c", "select 1"], env=db_env(env),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
 def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
           sandbox: bool = False, with_db: bool = False) -> list[tuple[str, list[str]]]:
     """The plan. With `sandbox` the package restore is its own step and `build` runs with --no-restore."""
@@ -294,6 +308,10 @@ def run() -> int:
         t0 = time.time()
         if name == "db":
             prc, pout = db_probe(env)
+            if prc == DB_SKIP_RC and db_host_answers(env):  # a branch must not turn the step into a green skip
+                print(f"  FAIL {name:<16} the server answers psql but kb_db.available() says no")
+                failed.append(name)
+                continue
             if prc == DB_SKIP_RC:
                 print(f"  SKIP {name:<16} db: skipped, no server")
                 continue
