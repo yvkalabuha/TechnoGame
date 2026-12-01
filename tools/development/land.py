@@ -548,6 +548,7 @@ def record_landing(info: dict, code: int, total_s: float) -> None:
 DB_SKIPPED_KEY = "verify:db_skipped"  # in the step journal when the db step printed SKIP
 SKIP_DB_RE = re.compile(r"^\s+SKIP\s+db\b")
 STEP_RE = re.compile(r"^\s+(?:OK|FAIL)\s+(\S+)\s+([\d.]+) s")
+BENCH_RE = re.compile(r"^\s+bench tick_us=([\d.]+)\s*$")  # printed by the bench step of verify.py (#653)
 
 
 def run_verify(cmd: list[str], cwd: Path, steps: dict[str, float]) -> int:
@@ -579,6 +580,12 @@ def run_verify(cmd: list[str], cwd: Path, steps: dict[str, float]) -> int:
         for line in captured:
             if SKIP_DB_RE.match(line):
                 steps[DB_SKIPPED_KEY] = 1.0
+            b = BENCH_RE.match(line)
+            if b:
+                try:
+                    steps["bench:tick_us"] = float(b.group(1))
+                except ValueError:
+                    pass
             m = STEP_RE.match(line)
             if m:
                 try:

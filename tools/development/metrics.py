@@ -17,7 +17,7 @@ read (#598 item 10, file_reads): file_path of Read, path of Grep and Glob, and r
 REPL inputs (a script that builds a path from parts is not seen; a named path is not proof it was read).
 Sources: ~/.claude/projects/<project>/*.jsonl and <session>/subagents/*.jsonl (internal Claude Code
 format, parsed tolerantly), tools/llm_worker/runs/*.json, the llm_worker ledger, .claude/.state/landings.jsonl
-(written by land.py), git log of development/tasks, development/OPEN_QUESTIONS.md.
+(written by land.py: step times and the tick benchmark), `gh run list` (GitHub CI and CodeQL; skipped without network), git log of development/tasks, development/OPEN_QUESTIONS.md.
 """
 from __future__ import annotations
 
@@ -31,10 +31,12 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kb_db  # noqa: E402
+import route_stats  # noqa: E402
 
 ROOT = kb_db.ROOT
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -55,6 +57,10 @@ create table if not exists task_flow (key text primary key, task text, t timesta
 alter table sessions add column if not exists tasks text;
 create table if not exists file_reads (key text primary key, kind text, session text, agent_id text, t timestamptz,
   tool text, path text, deleted_at timestamptz);
+create table if not exists review_findings (key text primary key, kind text, provider text, model text, task text,
+  t timestamptz, severity text, outcome text, reject_class text, deleted_at timestamptz);
+create table if not exists ci_runs (key text primary key, workflow text, event text, branch text, t timestamptz,
+  conclusion text, duration_s numeric, failed_step text, deleted_at timestamptz);
 create table if not exists owner_waits (key text primary key, question text, asked date, answered date,
   deleted_at timestamptz);
 """
@@ -68,6 +74,8 @@ COLS = {
     "landings": ["key", "t", "branch", "task", "attempt", "code", "total_s", "verify_s", "steps"],
     "task_flow": ["key", "task", "t", "from_status", "to_status", "commit_id"],
     "owner_waits": ["key", "question", "asked", "answered"],
+    "review_findings": ["key", "kind", "provider", "model", "task", "t", "severity", "outcome", "reject_class"],
+    "ci_runs": ["key", "workflow", "event", "branch", "t", "conclusion", "duration_s", "failed_step"],
     "file_reads": ["key", "kind", "session", "agent_id", "t", "tool", "path"],
 }
 # Repository paths named in shell and REPL inputs (item 10): top folders and root files of the project.
@@ -250,6 +258,90 @@ def parse_ledger(lines) -> list[dict]:
     return list(calls.values())
 
 
+def parse_review_findings(name: str, rec, mark_side, mtime: float) -> list[dict]:
+    """One row per finding of a review or gate run: executor, severity and outcome (confirmed, rejected with its
+    class, unmarked). Counting rules are those of route_stats (TASK-0226); nothing of the finding text is kept."""
+    if not isinstance(rec, dict) or rec.get("kind") not in ("review", "gate") or not isinstance(rec.get("result"), dict):
+        return []
+    side = mark_side if isinstance(mark_side, dict) else {}
+    marks = side.get("confirmed") if isinstance(side.get("confirmed"), dict) else {}
+    classes = side.get("classes") if isinstance(side.get("classes"), dict) else {}
+    base = parse_run_record(name, rec, mtime)
+    task = str(rec["task"]) if rec.get("task") else ("gate:" + "-".join(Path(str(rec["item"])).stem.split("-")[:2])
+                                                      if rec.get("item") else "")
+    out = []
+    for n, f in enumerate(route_stats._findings(rec), 1):
+        m = marks.get(str(n))
+        cls = classes.get(str(n))
+        out.append(dict(key=f"finding:{name}:{n}", kind=str(rec["kind"]), provider=str(rec.get("provider") or ""),
+                        model=str(rec.get("model") or ""), task=task[:120], t=base["t"] if base else None,
+                        severity=f.get("severity") if f.get("severity") in route_stats.SEVERITY else "low",
+                        outcome="confirmed" if m is True else ("rejected" if m is False else "unmarked"),
+                        **{"reject_class": (cls if cls in route_stats.CLASSES else "unclassified") if m is False else None}))
+    return out
+
+
+def parse_ci_runs(listing, failed_steps: dict[str, str]) -> list[dict]:
+    """Finished GitHub Actions runs (gh run list --json) as rows: duration, outcome and the name of the first
+    failed step (failed_steps maps run id to it). Runs still in progress are left for the next collect."""
+    out = []
+    for r in listing if isinstance(listing, list) else []:
+        if not isinstance(r, dict) or r.get("status") != "completed" or not isinstance(r.get("databaseId"), int):
+            continue
+        start, end = iso(r.get("startedAt") or r.get("createdAt")), iso(r.get("updatedAt"))
+        secs = None
+        if start and end:
+            secs = round((dt.datetime.fromisoformat(end) - dt.datetime.fromisoformat(start)).total_seconds(), 1)
+        rid = str(r["databaseId"])
+        out.append(dict(key="ci:" + rid, workflow=str(r.get("workflowName") or "")[:60], event=str(r.get("event") or "")[:30],
+                        branch=str(r.get("headBranch") or "")[:80], t=iso(r.get("createdAt")),
+                        conclusion=str(r.get("conclusion") or "")[:30], duration_s=secs if secs is not None and secs >= 0 else None,
+                        failed_step=failed_steps.get(rid)))
+    return out
+
+
+def first_failed_step(view) -> str | None:
+    """Name of the first failed step of the first failed job in 'gh run view --json jobs' output."""
+    for job in (view.get("jobs") if isinstance(view, dict) else None) or []:
+        for st in (job.get("steps") if isinstance(job, dict) else None) or []:
+            if isinstance(st, dict) and st.get("conclusion") == "failure":
+                return str(st.get("name") or "")[:80] or None
+    return None
+
+
+def speed_compare(rows: list[dict], since: str, until: str, window: int = 5, limit: float = 0.10,
+                  tick_limit: float = 0.25) -> list[dict]:
+    """Game speed per successful landing: the test step and the tick benchmark against the median of the previous
+    'window' landings that have the number. 'warn' names the test step when it grew by more than 'limit'. The tick
+    benchmark measures about 1 ms and is noisy: it warns at 'tick_limit', or when two landings in a row grew
+    by more than 'limit'; such a warning is marked rough.
+    rows: dicts t (ISO), branch, test_s, tick_us, oldest first; only landings inside [since, until) are returned."""
+    out, hist, tick_up = [], {"test_s": [], "tick_us": []}, False
+    for r in rows:
+        row = dict(day=str(r["t"])[:10], branch=r["branch"], warn="")
+        warn = []
+        for k in ("test_s", "tick_us"):
+            v = r.get(k)
+            row[k] = None if v is None else float(v)
+            prev = sorted(hist[k][-window:])
+            base = (prev[len(prev) // 2] if len(prev) % 2 else (prev[len(prev) // 2 - 1] + prev[len(prev) // 2]) / 2) if prev else None
+            row[k + "_base"] = base
+            if v is not None:
+                grew = bool(base) and float(v) > base * (1 + limit)
+                pct = f"+{(float(v) / base - 1) * 100:.0f}%" if grew else ""
+                if k == "test_s" and grew:
+                    warn.append(f"{k} {pct}")
+                elif k == "tick_us":
+                    if grew and (float(v) > base * (1 + tick_limit) or tick_up):
+                        warn.append(f"{k} {pct} (rough)")
+                    tick_up = grew
+                hist[k].append(float(v))
+        row["warn"] = ", ".join(warn)
+        if since <= row["day"] < until:
+            out.append(row)
+    return out
+
+
 def parse_landings(lines) -> list[dict]:
     rows = []
     for line in lines:
@@ -426,6 +518,61 @@ def collect_llm_calls() -> list[dict]:
     return rows
 
 
+def collect_review_findings() -> list[dict]:
+    rows = []
+    d = runs_dir()
+    for p in sorted(d.glob("*.json")) if d.is_dir() else []:
+        if p.name.endswith((".confirm.json", "-invalid.json")) or not p.name.startswith(("review-", "gate-")):
+            continue
+        rec = route_stats._load(p)
+        if rec:
+            rows += parse_review_findings(p.name, rec, route_stats._load(p.with_name(p.name + ".confirm.json")), p.stat().st_mtime)
+    return rows
+
+
+def gh_json(args: list[str], timeout: int = 60):
+    """JSON of a gh command; None when gh is missing, offline, not logged in or answers with garbage.
+    SINGULARITY_METRICS_GH replaces the command (tests set it to a missing one)."""
+    try:
+        r = subprocess.run([os.environ.get("SINGULARITY_METRICS_GH", "gh"), *args], cwd=ROOT, text=True,
+                           capture_output=True, timeout=timeout)
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def collect_ci_runs(known: set[str], max_views: int = 30, budget_s: float = 90) -> list[dict]:
+    """CI and CodeQL runs of the last 100. The first failed step is read only for failed runs whose step is not
+    stored yet (known = keys with a step), at most max_views per collect. All gh calls share one deadline
+    (budget_s), and the views stop after the first one that gives no answer (offline, rate limit)."""
+    end = time.monotonic() + budget_s
+    left = lambda: max(1, int(end - time.monotonic()))
+    listing = gh_json(["run", "list", "--limit", "100", "--json",
+                       "databaseId,workflowName,event,headBranch,status,conclusion,createdAt,startedAt,updatedAt"], left())
+    steps: dict[str, str] = {}
+    views = 0
+    for r in listing if isinstance(listing, list) else []:
+        if (isinstance(r, dict) and r.get("status") == "completed" and r.get("conclusion") == "failure"
+                and isinstance(r.get("databaseId"), int) and "ci:%d" % r["databaseId"] not in known and views < max_views):
+            if time.monotonic() >= end:
+                break
+            views += 1
+            view = gh_json(["run", "view", str(r["databaseId"]), "--json", "jobs"], left())
+            if view is None:
+                break
+            s = first_failed_step(view)
+            if s:
+                steps[str(r["databaseId"])] = s
+    return parse_ci_runs(listing, steps)
+
+
+def stored_keys(table: str, where: str = "true") -> set[str]:
+    try:
+        return {r["key"] for r in rows(f"select key from {table} where {where}")}
+    except Exception:  # the table does not exist before the first load
+        return set()
+
+
 def git_task_flow() -> list[dict]:
     try:
         r = subprocess.run(["git", "log", "--reverse", "-G^status:", "-p", "-U0", "--format=@@%H %cI", "--",
@@ -451,7 +598,8 @@ def collect_all() -> dict[str, list[dict]]:
     sessions, messages, reads = collect_sessions(claude_dir())
     return dict(sessions=sessions, messages=messages, llm_calls=collect_llm_calls(),
                 landings=parse_landings(read_lines(land)), task_flow=git_task_flow(),
-                owner_waits=git_owner_waits(), file_reads=reads)
+                owner_waits=git_owner_waits(), file_reads=reads,
+                review_findings=collect_review_findings(), ci_runs=collect_ci_runs(stored_keys("ci_runs", "failed_step is not null")))
 
 
 def sanitize(data: dict[str, list[dict]]) -> tuple[dict[str, list[dict]], list[str]]:
@@ -496,12 +644,17 @@ def load_script(data: dict[str, list[dict]]) -> str:
         out.append(f"create temp table tmp_{table} ({', '.join(f'{c} {types[c]}' for c in cols)}) on commit drop;\n")
         out.append(kb_db.copy_block(f"tmp_{table}", cols, data[table]))
         names = ", ".join(cols)
-        if table in ("sessions", "messages", "llm_calls"):  # growing file / reserve then settle: refresh if changed
+        if table in ("sessions", "messages", "llm_calls", "review_findings"):  # file grows, settles or is marked later: refresh
             upd = ", ".join(f"{c} = excluded.{c}" for c in cols[1:])
             old = ", ".join(f"{table}.{c}" for c in cols[1:])
             new = ", ".join(f"excluded.{c}" for c in cols[1:])
             tail = (f"on conflict (key) do update set {upd} "
                     f"where {table}.deleted_at is null and ({old}) is distinct from ({new})")
+        elif table == "ci_runs":  # a run is stored once; a missing failed step or a changed outcome (re-run) refreshes it
+            tail = ("on conflict (key) do update set conclusion = excluded.conclusion, duration_s = excluded.duration_s, "
+                    "failed_step = coalesce(excluded.failed_step, ci_runs.failed_step) where ci_runs.deleted_at is null and "
+                    "(ci_runs.conclusion is distinct from excluded.conclusion or "
+                    "(ci_runs.failed_step is null and excluded.failed_step is not null))")
         else:
             tail = "on conflict (key) do nothing"
         out.append(f"insert into {table} ({names}) select {names} from tmp_{table} {tail};\n")
@@ -615,6 +768,22 @@ def report_data(since: str, until: str, limit: int | None = 15) -> dict:
             where l.deleted_at is null and e.k like 'verify:%' and {p('l.t')}
             group by e.k order by sum(e.v::numeric) desc, e.k {lim}"""),
         rejections=rejection_rows(since, until),
+        quality=rows(f"""select kind, provider, model, count(*) findings,
+            count(*) filter (where outcome = 'confirmed') confirmed,
+            count(*) filter (where outcome = 'rejected') rejected,
+            count(*) filter (where outcome = 'rejected' and reject_class = 'false') false_findings,
+            count(*) filter (where outcome = 'unmarked') unmarked,
+            count(*) filter (where severity = 'high') high
+            from review_findings where deleted_at is null and {p('t')}
+            group by kind, provider, model order by findings desc, kind, provider, model"""),
+        ci=rows(f"""select workflow, count(*) runs, count(*) filter (where conclusion = 'failure') failed,
+            round(avg(duration_s) / 60, 1) avg_min, round(max(duration_s) / 60, 1) max_min,
+            (select f.failed_step from ci_runs f where f.deleted_at is null and f.workflow = c.workflow
+               and f.failed_step is not null and {p('f.t')} group by f.failed_step order by count(*) desc, f.failed_step limit 1) top_failed_step
+            from ci_runs c where deleted_at is null and {p('t')} group by workflow order by runs desc, workflow"""),
+        speed=speed_compare(rows(f"""select t, branch, (steps::jsonb->>'verify:test')::numeric test_s,
+            (steps::jsonb->>'bench:tick_us')::numeric tick_us from landings
+            where deleted_at is null and code = 0 and t < {day(until)} order by t, key"""), since, until),
         per_session=rows(f"""select count(distinct session) sessions,
             coalesce(sum(input_tokens + cache_write_tokens + cache_read_tokens + output_tokens), 0) tokens,
             coalesce(sum(output_tokens), 0) out_tokens
@@ -649,7 +818,9 @@ def summary(d: dict) -> dict[str, float]:
             "findings repeating a rejected one": s("rejections", "repeating_rejected"), "reviews with changes requested": s("rounds", "changes"),
             "errors": s("errors", "errors"), "landings": land, "landings failed": land - ok,
             "verify wall s": s("landings", "verify_wall_s"), "hours in task statuses": s("stalls", "hours"),
-            "owner answers": s("owner", "answered"),
+            "owner answers": s("owner", "answered"), "second-review findings": s("quality", "findings"),
+            "second-review findings confirmed": s("quality", "confirmed"), "github runs": s("ci", "runs"),
+            "github runs failed": s("ci", "failed"),
             # item 6 of TASK-0209: the before/after measure of #598
             "main sessions": s("per_session", "sessions"),
             "claude tokens per main session": round(s("per_session", "tokens") / s("per_session", "sessions"))
@@ -678,6 +849,10 @@ def render(d: dict, since: str, until: str) -> str:
            table("LLM spend by model (ledger; run records and ledger share no id, so they are not joined)", d["spend"]),
            table("Review rounds per task", d["rounds"]),
            table("Review findings that repeat a finding rejected earlier (rejection journal, heuristic match)", d["rejections"]),
+           table("Second-review quality per executor and model (findings by outcome; false = rejected as class false)", d["quality"]),
+           table("GitHub runs (CI, CodeQL): duration, failures and the step that failed most", d["ci"]),
+           table("Game speed per landing: test step (s) and empty-tick benchmark (us) against the median of the 5 earlier "
+                 "landings; warn = grew more than 10%", [{k: v for k, v in r.items() if not k.endswith("_base")} for r in d["speed"]]),
            table("Errors by executor (errors.yaml)", d["errors"]),
            table("Where tasks stand: time in a status clipped to the period, ongoing included (DONE, REJECTED, DEFERRED excluded)", d["stalls"]),
            table("Owner wait (question to answer)", d["owner"]),

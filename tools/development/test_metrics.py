@@ -14,11 +14,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kb_db  # noqa: E402
 import land  # noqa: E402
+import verify  # noqa: E402
 import metrics  # noqa: E402
 
 
 ENV_KEYS = ("SINGULARITY_KB_DB", "SINGULARITY_KB_SCHEMA", "SINGULARITY_STATE", "SINGULARITY_CLAUDE_PROJECTS",
-            "SINGULARITY_LLM_RUNS", "SINGULARITY_LEDGER")
+            "SINGULARITY_LLM_RUNS", "SINGULARITY_LEDGER", "SINGULARITY_METRICS_GH")
 
 
 def line(**kw):
@@ -213,6 +214,103 @@ class LandingJournalTests(unittest.TestCase):
         self.assertNotIn("verify:a", steps)
 
 
+class QualityCiSpeedTests(unittest.TestCase):
+    """TASK-0246 (#653): second-review quality, GitHub runs, game speed. No database."""
+
+    def test_review_findings_rows_carry_executor_severity_outcome_and_no_text(self):
+        rec = dict(kind="review", provider="deepseek", model="deepseek-v4", task="TASK-0001", created_at="2026-11-26T14:00:00+00:00",
+                   result=dict(findings=[dict(severity="high", text="SECRET FINDING"), dict(severity="weird"), dict(severity="low")]))
+        side = dict(confirmed={"1": True, "2": False}, classes={"2": "false"})
+        rows = metrics.parse_review_findings("review-TASK-0001-x-1.json", rec, side, 0)
+        self.assertEqual([(r["severity"], r["outcome"], r["reject_class"]) for r in rows],
+                         [("high", "confirmed", None), ("low", "rejected", "false"), ("low", "unmarked", None)])
+        self.assertEqual((rows[0]["provider"], rows[0]["model"], rows[0]["task"]), ("deepseek", "deepseek-v4", "TASK-0001"))
+        self.assertNotIn("SECRET", json.dumps(rows))
+        self.assertEqual(len({r["key"] for r in rows}), 3)
+
+    def test_review_findings_reject_class_defaults_and_gate_task_key(self):
+        rec = dict(kind="gate", provider="codex", item="development/tasks/TASK-0007-foo.md",
+                   result=dict(FINDINGS=[dict(severity="medium")]))
+        row = metrics.parse_review_findings("gate-x.json", rec, dict(confirmed={"1": False}), 5.0)[0]
+        self.assertEqual((row["task"], row["reject_class"]), ("gate:TASK-0007", "unclassified"))
+        self.assertEqual(metrics.parse_review_findings("review-y.json", dict(kind="research", result={}), None, 0), [])
+
+    def test_ci_runs_skip_unfinished_and_compute_duration(self):
+        listing = [dict(databaseId=11, workflowName="CI", event="push", headBranch="main", status="completed",
+                        conclusion="failure", createdAt="2026-12-01T10:00:00Z", startedAt="2026-12-01T10:00:10Z",
+                        updatedAt="2026-12-01T10:05:10Z"),
+                   dict(databaseId=12, workflowName="CodeQL", status="in_progress"), "junk", dict(status="completed")]
+        rows = metrics.parse_ci_runs(listing, {"11": "Run tests"})
+        self.assertEqual([(r["key"], r["workflow"], r["duration_s"], r["failed_step"]) for r in rows], [("ci:11", "CI", 300.0, "Run tests")])
+        self.assertEqual(metrics.parse_ci_runs(None, {}), [])
+
+    def test_first_failed_step_and_offline_gh(self):
+        view = dict(jobs=[dict(steps=[dict(name="Set up", conclusion="success"), dict(name="Test", conclusion="failure"),
+                                      dict(name="Later", conclusion="failure")])])
+        self.assertEqual(metrics.first_failed_step(view), "Test")
+        self.assertIsNone(metrics.first_failed_step({}))
+        old = os.environ.get("SINGULARITY_METRICS_GH")
+        os.environ["SINGULARITY_METRICS_GH"] = "/nonexistent/gh"
+        self.addCleanup(lambda: os.environ.pop("SINGULARITY_METRICS_GH", None) if old is None else os.environ.__setitem__("SINGULARITY_METRICS_GH", old))
+        self.assertIsNone(metrics.gh_json(["run", "list"]))
+        self.assertEqual(metrics.collect_ci_runs(set()), [])  # offline: skipped, no error
+
+    def test_speed_warns_above_ten_percent_of_the_median_of_earlier_landings(self):
+        mk = lambda day, test, tick=None: dict(t=f"2026-12-{day}T10:00:00+00:00", branch="b" + day, test_s=test, tick_us=tick)
+        rows = [mk("01", 100, 500), mk("02", 100, 500), mk("03", 110, 500), mk("04", 111, 400), mk("05", 125, 700), mk("06", None, None)]
+        out = metrics.speed_compare(rows, "2026-12-01", "2026-12-31")
+        self.assertEqual([r["warn"] for r in out], ["", "", "", "test_s +11%", "test_s +19%, tick_us +40% (rough)", ""])
+        self.assertEqual(out[0]["test_s_base"], None)
+        self.assertEqual(len(metrics.speed_compare(rows, "2026-12-04", "2026-12-06")), 2)  # history still feeds the base
+
+    def test_tick_warning_is_rough_at_25_percent_or_twice_in_a_row(self):
+        mk = lambda day, tick: dict(t=f"2026-12-{day}T10:00:00+00:00", branch="b" + day, test_s=None, tick_us=tick)
+        rows = [mk("01", 500), mk("02", 500), mk("03", 500), mk("04", 575), mk("05", 575), mk("06", 500), mk("07", 700)]
+        out = metrics.speed_compare(rows, "2026-12-01", "2026-12-31")
+        # day 04: +15% alone is no warning; day 05: +15% again in a row; day 07: +40%
+        self.assertEqual([r["warn"] for r in out], ["", "", "", "", "tick_us +15% (rough)", "", "tick_us +40% (rough)"])
+
+    def test_gh_calls_stop_after_the_first_view_without_an_answer(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+        log = d / "calls"
+        gh = d / "gh"
+        runs = ",".join('{"databaseId":%d,"workflowName":"CI","status":"completed","conclusion":"failure","createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:01:00Z"}' % i for i in (1, 2, 3))
+        gh.write_text(f"#!/bin/sh\necho call >> {log}\nif [ \"$2\" = list ]; then echo '[{runs}]'; else exit 1; fi\n")
+        gh.chmod(0o755)
+        old = os.environ.get("SINGULARITY_METRICS_GH")
+        os.environ["SINGULARITY_METRICS_GH"] = str(gh)
+        self.addCleanup(lambda: os.environ.pop("SINGULARITY_METRICS_GH", None) if old is None else os.environ.__setitem__("SINGULARITY_METRICS_GH", old))
+        rows = metrics.collect_ci_runs(set())
+        self.assertEqual(len(rows), 3)  # the runs are kept, only the failed step is missing
+        self.assertEqual(len(log.read_text().splitlines()), 2)  # one list and one view, then stop
+
+
+class BenchStepTests(unittest.TestCase):
+    """The tick benchmark is a verify step; land.py only reads its number (#653, O-126)."""
+
+    def test_verify_reads_the_tick_number_from_test_output(self):
+        import verify
+        self.assertEqual(verify.tick_us("x\n  6 monthly system(s): empty days 0,512 ms\n"), 512.0)
+        self.assertEqual(verify.tick_us("1 monthly system(s): empty days 9 ms"), None)
+        self.assertIsNone(verify.tick_us(""))
+
+    def test_bench_is_a_planned_step_and_never_fails_verify(self):
+        import verify
+        names = [n for n, _ in verify.steps(False, False, frozenset(), sandbox=True)]
+        self.assertLess(names.index("test"), names.index("bench"))
+        self.assertIn("bench", [n for n, _ in verify.steps(False, False, frozenset({"bench"}), sandbox=True)])
+        self.assertIn("bench", verify.KNOWN_STEPS)
+
+    def test_land_records_the_number_from_the_verify_output(self):
+        steps = {}
+        prog = "print('  OK   test             3.0 s'); print('  OK   bench            9.5 s'); print('  bench tick_us=512.0')"
+        with contextlib.redirect_stdout(io.StringIO()):
+            land.run_verify([sys.executable, "-c", prog], Path("."), steps)
+        self.assertEqual((steps["bench:tick_us"], steps["verify:bench"]), (512.0, 9.5))
+        self.assertFalse(hasattr(land, "measure_tick"))  # no dotnet on the host in land.py
+
+
 @unittest.skipUnless(kb_db.available(), "PostgreSQL is not available")
 class DatabaseTests(unittest.TestCase):
     """Every test gets its own schema, fixture files and tables (setUp), so the tests do not depend on each other."""
@@ -255,7 +353,8 @@ class DatabaseTests(unittest.TestCase):
         self.schema = "t_" + uuid.uuid4().hex[:10]
         self.env = {"SINGULARITY_KB_SCHEMA": self.schema, "SINGULARITY_STATE": str(t / "state"),
                     "SINGULARITY_CLAUDE_PROJECTS": str(t / "claude"), "SINGULARITY_LLM_RUNS": str(t / "runs"),
-                    "SINGULARITY_LEDGER": str(t / "ledger.jsonl")}
+                    "SINGULARITY_LEDGER": str(t / "ledger.jsonl"),
+                    "SINGULARITY_METRICS_GH": str(t / "no-such-gh")}  # offline: the CI source is skipped
         os.environ.update(self.env)
         self.addCleanup(self.drop_schema)
         kb_db.build(quiet=True)  # agent_runs and errors come from the kb index
@@ -293,6 +392,50 @@ class DatabaseTests(unittest.TestCase):
         self.assertIn("TASK-0206", text)
         self.assertIn("review records", text)
         self.assertRegex(text, r"developer\s+1\s+10\s+\d+\s+\d+\s+50")  # one run, 10 min, 50 output tokens (not 100)
+
+    def test_quality_ci_and_speed_sections(self):
+        t = Path(self.tmp.name)
+        (t / "runs/review-TASK-0300-abc-1.json").write_text(json.dumps(dict(
+            kind="review", provider="codex", model="gpt-x", task="TASK-0300", created_at="2026-11-20T11:00:00+00:00",
+            result=dict(verdict="changes", findings=[dict(severity="high"), dict(severity="low")]))))
+        (t / "runs/review-TASK-0300-abc-1.json.confirm.json").write_text(json.dumps(dict(confirmed={"1": True, "2": False}, classes={"2": "false"})))
+        gh = t / "gh"
+        gh.write_text("#!/bin/sh\nif [ \"$2\" = list ]; then echo '[{\"databaseId\":77,\"workflowName\":\"CI\",\"event\":\"push\","
+                      "\"headBranch\":\"main\",\"status\":\"completed\",\"conclusion\":\"failure\",\"createdAt\":\"2026-11-20T10:00:00Z\","
+                      "\"startedAt\":\"2026-11-20T10:00:00Z\",\"updatedAt\":\"2026-11-20T10:03:00Z\"}]'; "
+                      "else echo '{\"jobs\":[{\"steps\":[{\"name\":\"Run tests\",\"conclusion\":\"failure\"}]}]}'; fi\n")
+        gh.chmod(0o755)
+        os.environ["SINGULARITY_METRICS_GH"] = str(gh)
+        land_file = t / "state/landings.jsonl"
+        land_file.write_text(land_file.read_text()
+                             + line(t=1795100000, branch="c", task="", attempt=1, code=0, total_s=9, steps={"verify:test": 100, "bench:tick_us": 500}) + "\n"
+                             + line(t=1795200000, branch="d", task="", attempt=1, code=0, total_s=9, steps={"verify:test": 130, "bench:tick_us": 700}) + "\n")
+        self.assertEqual(metrics.collect(quiet=True), 0)
+        self.assertEqual(metrics.collect(quiet=True), 0)  # idempotent
+        self.assertEqual((self.count("review_findings"), self.count("ci_runs")), (2, 1))
+        d = metrics.report_data("2026-11-01", "2026-12-31")
+        q = d["quality"][0]
+        self.assertEqual((q["provider"], q["model"], q["findings"], q["confirmed"], q["rejected"], q["false_findings"], q["high"]),
+                         ("codex", "gpt-x", 2, 1, 1, 1, 1))
+        self.assertEqual((d["ci"][0]["workflow"], d["ci"][0]["failed"], d["ci"][0]["avg_min"], d["ci"][0]["top_failed_step"]),
+                         ("CI", 1, 3, "Run tests"))
+        self.assertEqual(d["speed"][-1]["warn"], "test_s +30%, tick_us +40% (rough)")
+        # a run stored without its failed step gets it later; a re-run that passes changes the conclusion
+        kb_db.psql(self.db, "update ci_runs set failed_step = null", schema=True)
+        metrics.collect(quiet=True)
+        self.assertEqual(metrics.report_data("2026-11-01", "2026-12-31")["ci"][0]["top_failed_step"], "Run tests")
+        kb_db.psql(self.db, "update ci_runs set conclusion = 'cancelled'", schema=True)
+        metrics.collect(quiet=True)
+        self.assertEqual(metrics.report_data("2026-11-01", "2026-12-31")["ci"][0]["failed"], 1)
+        # the mark changes later: the finding row is refreshed, not duplicated
+        (t / "runs/review-TASK-0300-abc-1.json.confirm.json").write_text(json.dumps(dict(confirmed={"1": True, "2": True})))
+        metrics.collect(quiet=True)
+        self.assertEqual(metrics.report_data("2026-11-01", "2026-12-31")["quality"][0]["confirmed"], 2)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(metrics.main(["report", "--since", "2026-11-01", "--until", "2026-12-31"]), 0)
+        self.assertIn("Second-review quality", out.getvalue())
+        self.assertIn("Run tests", out.getvalue())
 
     def test_token_totals_of_a_period_are_exact_per_message(self):
         inside = metrics.report_data("2026-11-20", "2026-11-21")["tokens"]
