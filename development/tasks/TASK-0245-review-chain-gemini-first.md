@@ -2,7 +2,7 @@
 id: TASK-0245
 title: "Review chain starts with agy Gemini (gemini-4-neon) per owner #652, route tests updated; Gemini neon used where it fits"
 tags: [task, platform, draft]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: IN_PROGRESS
+status: DONE
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer
@@ -14,6 +14,7 @@ related: [TASK-0225]
 approved_by: owner
 approved_at: 2026-12-01
 approval_ref: "#652"
+review_ref: "reviewer: APPROVE 699b6a03 (recheck of bd380bbf); deepseek second review accept, 0 findings; landed 988bd57"
 created: 2026-12-01
 ---
 

@@ -17,7 +17,6 @@
 - TASK-0225 [IN_PROGRESS] Model router by task kind and model strengths: capability profiles from measured review history (systems-architect)
 - TASK-0240 [IN_PROGRESS] Globe relief and rivers: draw baked terrain (mountains, swamps, forests) and Natural Earth rivers on the globe in the paper style - Gemini design, then client (#528, #642) (developer)
 - TASK-0244 [IN_PROGRESS] Top bar in the common strategy layout: flag and budget on the left with a budget tooltip, time controls and date on the right (#647) - Gemini sketch, then client (developer)
-- TASK-0245 [IN_PROGRESS] Review chain starts with agy Gemini (gemini-4-neon) per owner #652, route tests updated; Gemini neon used where it fits (developer)
 - TASK-0246 [IN_PROGRESS] Metrics in the database: second-review model quality, GitHub CI and CodeQL runs, game speed at landing (#653) (developer)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 <!-- registry:active:end -->

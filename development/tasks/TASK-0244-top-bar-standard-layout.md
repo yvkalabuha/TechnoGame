@@ -11,6 +11,8 @@ priority: high
 needs_owner: false       # true = ждёт решения владельца
 depends_on: []
 related: []
+shots:
+  - {branch: worktree-agent-a2f336cd50967f9d6, only: "top_bar_*", flags: "--shots --top-bar-shots"}
 approved_by: owner
 approved_at: 2026-12-01
 approval_ref: "#647"
