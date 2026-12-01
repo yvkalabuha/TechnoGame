@@ -2,7 +2,7 @@
 id: TASK-0241
 title: "Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639)"
 tags: [task, platform, draft]   # kind, area (edit), state (draft → active → done); development/TAGS.yaml
-status: APPROVED
+status: IN_PROGRESS
 level: light             # light | gate | gate+research
 milestone: MS-M0
 agent: developer

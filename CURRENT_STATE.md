@@ -15,10 +15,10 @@
 - TASK-0196 [IN_PROGRESS] Tech map stage 2 design: immersive volumetric map, free mouse travel, compact institute cards with emblems and icons (#582) (ui-art-director)
 - TASK-0222 [IN_PROGRESS] Security system analysis and design: threats, current guards, gaps, security agent role with skills, hooks and tests (systems-architect)
 - TASK-0225 [IN_PROGRESS] Model router by task kind and model strengths: capability profiles from measured review history (systems-architect)
+- TASK-0241 [IN_PROGRESS] Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639) (developer)
+- TASK-0242 [IN_PROGRESS] Security debt: mods and saves input limits - YAML depth and size, symlinks in mod folders, enum range checks in CommandCodec (DEBT-0146) (developer)
 - TASK-0111 [REVIEW] UI instruments: Flask, Caliper, Pencil controls and E1 gauge legibility at 100% (UI_INSTRUMENTS §8 steps 3-5, DEBT-0059) (developer)
 - TASK-0240 [APPROVED] Globe relief and rivers: draw baked terrain (mountains, swamps, forests) and Natural Earth rivers on the globe in the paper style - Gemini design, then client (#528, #642) (developer)
-- TASK-0241 [APPROVED] Verify step for PostgreSQL tool tests outside the sandbox (DEBT-0151, #639) (developer)
-- TASK-0242 [APPROVED] Security debt: mods and saves input limits - YAML depth and size, symlinks in mod folders, enum range checks in CommandCodec (DEBT-0146) (developer)
 - TASK-0243 [APPROVED] Tooling debt: agy image quota in llm_limits, Codex sketch fallback, MapBuilder download test cleanup (DEBT-0152, 0154, 0155) (developer)
 <!-- registry:active:end -->
 
