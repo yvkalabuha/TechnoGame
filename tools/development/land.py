@@ -548,6 +548,7 @@ def record_landing(info: dict, code: int, total_s: float) -> None:
 DB_SKIPPED_KEY = "verify:db_skipped"  # in the step journal when the db step printed SKIP
 SKIP_DB_RE = re.compile(r"^\s+SKIP\s+db\b")
 STEP_RE = re.compile(r"^\s+(?:OK|FAIL)\s+(\S+)\s+([\d.]+) s")
+BENCH_RE = re.compile(r"^\s+bench tick_us=([\d.]+)\s*$")  # printed by the bench step of verify.py (#653)
 
 
 def run_verify(cmd: list[str], cwd: Path, steps: dict[str, float]) -> int:
@@ -579,6 +580,12 @@ def run_verify(cmd: list[str], cwd: Path, steps: dict[str, float]) -> int:
         for line in captured:
             if SKIP_DB_RE.match(line):
                 steps[DB_SKIPPED_KEY] = 1.0
+            b = BENCH_RE.match(line)
+            if b:
+                try:
+                    steps["bench:tick_us"] = float(b.group(1))
+                except ValueError:
+                    pass
             m = STEP_RE.match(line)
             if m:
                 try:
@@ -588,27 +595,6 @@ def run_verify(cmd: list[str], cwd: Path, steps: dict[str, float]) -> int:
     except Exception:  # never the landing
         pass
     return rc
-
-
-TICK_RE = re.compile(r"6 monthly system\(s\): empty days ([\d.,]+) ms")
-TICK_TIMEOUT_S = 180
-
-
-def measure_tick(cwd: Path, steps: dict[str, float]) -> None:
-    """Record 'bench:tick_us': empty-day tick cost of the slice run (the existing Kernel benchmark, 6 monthly
-    systems, in microseconds), read from the test output on the merged tree after verify built it. Best effort:
-    no .NET, a timeout or an unreadable line leaves the number out; nothing here may fail the landing."""
-    try:
-        dn = shutil.which("dotnet") or str(Path.home() / ".dotnet" / "dotnet")
-        r = subprocess.run([dn, "test", "tests/Singularity.Kernel.Tests", "-c", "Release", "--no-build", "-nologo",
-                            "--filter", "FullyQualifiedName~EmptyDays_OfASliceRun_Under1Ms",
-                            "--logger", "console;verbosity=detailed"], cwd=cwd, text=True, errors="replace",
-                           capture_output=True, timeout=TICK_TIMEOUT_S, env={**os.environ, "SINGULARITY_BENCH": "1"})
-        m = TICK_RE.search(r.stdout)  # printed before the 1 ms assert, so a slow run is measured too
-        if m:
-            steps["bench:tick_us"] = round(float(m.group(1).replace(",", ".")) * 1000, 1)
-    except Exception:
-        pass
 
 
 JOURNAL_PATHS = ["docs/decisions/DECISIONS_LOG.md", "docs/decisions/log", "development/TECH_DEBT.md",
@@ -874,8 +860,6 @@ def run(info: dict | None = None) -> int:
         if verify_rc != 0:
             print("land: verify failed on the merged tree, main untouched")
             return 1
-        if info is not None:
-            measure_tick(tmp, info["steps"])
         sha = git("rev-parse", "HEAD", cwd=tmp).stdout.strip()
         now = git("rev-parse", args.target, cwd=root).stdout.strip()
         if now != base:

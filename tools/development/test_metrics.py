@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kb_db  # noqa: E402
 import land  # noqa: E402
+import verify  # noqa: E402
 import metrics  # noqa: E402
 
 
@@ -258,29 +259,56 @@ class QualityCiSpeedTests(unittest.TestCase):
         mk = lambda day, test, tick=None: dict(t=f"2026-12-{day}T10:00:00+00:00", branch="b" + day, test_s=test, tick_us=tick)
         rows = [mk("01", 100, 500), mk("02", 100, 500), mk("03", 110, 500), mk("04", 111, 400), mk("05", 125, 700), mk("06", None, None)]
         out = metrics.speed_compare(rows, "2026-12-01", "2026-12-31")
-        self.assertEqual([r["warn"] for r in out], ["", "", "", "test_s +11%", "test_s +19%, tick_us +40%", ""])
+        self.assertEqual([r["warn"] for r in out], ["", "", "", "test_s +11%", "test_s +19%, tick_us +40% (rough)", ""])
         self.assertEqual(out[0]["test_s_base"], None)
         self.assertEqual(len(metrics.speed_compare(rows, "2026-12-04", "2026-12-06")), 2)  # history still feeds the base
 
-    def test_measure_tick_reads_the_benchmark_line_and_never_raises(self):
+    def test_tick_warning_is_rough_at_25_percent_or_twice_in_a_row(self):
+        mk = lambda day, tick: dict(t=f"2026-12-{day}T10:00:00+00:00", branch="b" + day, test_s=None, tick_us=tick)
+        rows = [mk("01", 500), mk("02", 500), mk("03", 500), mk("04", 575), mk("05", 575), mk("06", 500), mk("07", 700)]
+        out = metrics.speed_compare(rows, "2026-12-01", "2026-12-31")
+        # day 04: +15% alone is no warning; day 05: +15% again in a row; day 07: +40%
+        self.assertEqual([r["warn"] for r in out], ["", "", "", "", "tick_us +15% (rough)", "", "tick_us +40% (rough)"])
+
+    def test_gh_calls_stop_after_the_first_view_without_an_answer(self):
         d = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
-        fake = d / "dotnet"
-        fake.write_text("#!/bin/sh\necho '  6 monthly system(s): empty days 0,512 ms'\nexit 1\n")
-        fake.chmod(0o755)
-        old = land.shutil.which
-        land.shutil.which = lambda _n: str(fake)
-        self.addCleanup(setattr, land.shutil, "which", old)
+        log = d / "calls"
+        gh = d / "gh"
+        runs = ",".join('{"databaseId":%d,"workflowName":"CI","status":"completed","conclusion":"failure","createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:01:00Z"}' % i for i in (1, 2, 3))
+        gh.write_text(f"#!/bin/sh\necho call >> {log}\nif [ \"$2\" = list ]; then echo '[{runs}]'; else exit 1; fi\n")
+        gh.chmod(0o755)
+        old = os.environ.get("SINGULARITY_METRICS_GH")
+        os.environ["SINGULARITY_METRICS_GH"] = str(gh)
+        self.addCleanup(lambda: os.environ.pop("SINGULARITY_METRICS_GH", None) if old is None else os.environ.__setitem__("SINGULARITY_METRICS_GH", old))
+        rows = metrics.collect_ci_runs(set())
+        self.assertEqual(len(rows), 3)  # the runs are kept, only the failed step is missing
+        self.assertEqual(len(log.read_text().splitlines()), 2)  # one list and one view, then stop
+
+
+class BenchStepTests(unittest.TestCase):
+    """The tick benchmark is a verify step; land.py only reads its number (#653, O-126)."""
+
+    def test_verify_reads_the_tick_number_from_test_output(self):
+        import verify
+        self.assertEqual(verify.tick_us("x\n  6 monthly system(s): empty days 0,512 ms\n"), 512.0)
+        self.assertEqual(verify.tick_us("1 monthly system(s): empty days 9 ms"), None)
+        self.assertIsNone(verify.tick_us(""))
+
+    def test_bench_is_a_planned_step_and_never_fails_verify(self):
+        import verify
+        names = [n for n, _ in verify.steps(False, False, frozenset(), sandbox=True)]
+        self.assertLess(names.index("test"), names.index("bench"))
+        self.assertIn("bench", [n for n, _ in verify.steps(False, False, frozenset({"bench"}), sandbox=True)])
+        self.assertIn("bench", verify.KNOWN_STEPS)
+
+    def test_land_records_the_number_from_the_verify_output(self):
         steps = {}
-        land.measure_tick(d, steps)
-        self.assertEqual(steps, {"bench:tick_us": 512.0})  # measured although the 1 ms assert failed
-        fake.write_text("#!/bin/sh\necho nothing\n")
-        steps = {}
-        land.measure_tick(d, steps)
-        self.assertEqual(steps, {})
-        land.shutil.which = lambda _n: "/nonexistent/dotnet"
-        land.measure_tick(d, steps)  # must not raise
-        self.assertEqual(steps, {})
+        prog = "print('  OK   test             3.0 s'); print('  OK   bench            9.5 s'); print('  bench tick_us=512.0')"
+        with contextlib.redirect_stdout(io.StringIO()):
+            land.run_verify([sys.executable, "-c", prog], Path("."), steps)
+        self.assertEqual((steps["bench:tick_us"], steps["verify:bench"]), (512.0, 9.5))
+        self.assertFalse(hasattr(land, "measure_tick"))  # no dotnet on the host in land.py
 
 
 @unittest.skipUnless(kb_db.available(), "PostgreSQL is not available")
@@ -391,7 +419,14 @@ class DatabaseTests(unittest.TestCase):
                          ("codex", "gpt-x", 2, 1, 1, 1, 1))
         self.assertEqual((d["ci"][0]["workflow"], d["ci"][0]["failed"], d["ci"][0]["avg_min"], d["ci"][0]["top_failed_step"]),
                          ("CI", 1, 3, "Run tests"))
-        self.assertEqual(d["speed"][-1]["warn"], "test_s +30%, tick_us +40%")
+        self.assertEqual(d["speed"][-1]["warn"], "test_s +30%, tick_us +40% (rough)")
+        # a run stored without its failed step gets it later; a re-run that passes changes the conclusion
+        kb_db.psql(self.db, "update ci_runs set failed_step = null", schema=True)
+        metrics.collect(quiet=True)
+        self.assertEqual(metrics.report_data("2026-11-01", "2026-12-31")["ci"][0]["top_failed_step"], "Run tests")
+        kb_db.psql(self.db, "update ci_runs set conclusion = 'cancelled'", schema=True)
+        metrics.collect(quiet=True)
+        self.assertEqual(metrics.report_data("2026-11-01", "2026-12-31")["ci"][0]["failed"], 1)
         # the mark changes later: the finding row is refreshed, not duplicated
         (t / "runs/review-TASK-0300-abc-1.json.confirm.json").write_text(json.dumps(dict(confirmed={"1": True, "2": True})))
         metrics.collect(quiet=True)

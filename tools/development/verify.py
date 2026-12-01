@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARED_MAP_CACHE = Path.home() / ".cache" / "singularity" / "map"
-KNOWN_STEPS = frozenset({"restore_map", "geo", "registry", "platform", "py_security", "restore", "build", "test", "selftest",
+KNOWN_STEPS = frozenset({"restore_map", "geo", "registry", "platform", "py_security", "restore", "build", "test", "bench", "selftest",
                           "analysis", "llm_worker", "mcp_server", "db", "map-packages", "map-tests", "map-determinism"})
 # The tests that need a local PostgreSQL (they skip themselves without a server); no database in CI (#639).
 DB_TESTS = ("test_kb_db", "test_kb_structure", "test_metrics")
@@ -178,6 +179,18 @@ def execute(name: str, cmd: list[str], env: dict, sandbox_test: bool) -> tuple[i
     return r.returncode, r.stdout
 
 
+TICK_RE = re.compile(r"6 monthly system\(s\): empty days ([\d.,]+) ms")
+
+
+def tick_us(output: str) -> float | None:
+    """Microseconds of the empty-day tick benchmark from its test output (printed before the 1 ms assert)."""
+    m = TICK_RE.search(output)
+    try:
+        return round(float(m.group(1).replace(",", ".")) * 1000, 1) if m else None
+    except ValueError:
+        return None
+
+
 def db_env(env: dict) -> dict:
     """The environment of the db step: a filtered copy of the host one."""
     out = {k: v for k, v in env.items() if k in DB_ENV_KEYS or k.startswith("SINGULARITY_KB_")}
@@ -229,7 +242,7 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
         ("platform", [py, "-m", "unittest", "discover", "-s", "tools/development", "-p", "test_*.py"]),
         ("py_security", [py, "tools/development/py_security_check.py"]),  # TASK-0228
     ]
-    if want("build", "test", "selftest"):  # .NET is resolved only when a step needs it
+    if want("build", "test", "bench", "selftest"):  # .NET is resolved only when a step needs it
         dn = dotnet()
         if sandbox and want("build", "restore"):
             out.append(("restore", [dn, "restore", "Singularity.sln", "-v", "q", "-nologo"]))
@@ -237,6 +250,11 @@ def steps(full: bool, with_map: bool, only: frozenset[str] = frozenset(),
             ("build", [dn, "build", "Singularity.sln", "-c", "Release", "-v", "q", "-nologo",
                        *(["--no-restore"] if sandbox else [])]),
             ("test", [dn, "test", "Singularity.sln", "-c", "Release", "--no-build", "-v", "q", "-nologo"]),
+            # Game speed (#653): the empty-tick benchmark of the Kernel tests, inside the sandbox like the test step.
+            # It never fails verify (a noisy host breaks its 1 ms assert); run() prints the number.
+            ("bench", ["/usr/bin/env", "SINGULARITY_BENCH=1", dn, "test", "tests/Singularity.Kernel.Tests", "-c", "Release",
+                       "--no-build", "-nologo", "--filter", "FullyQualifiedName~EmptyDays_OfASliceRun_Under1Ms",
+                       "--logger", "console;verbosity=detailed"]),
             ("selftest", [dn, "src/Singularity.Lab/bin/Release/net10.0/Singularity.Lab.dll", "selftest"]),
         ]
     if full:
@@ -330,6 +348,13 @@ def run() -> int:
             if rc == 0:
                 break
         took = time.time() - t0
+        if name == "bench":  # a measurement, not a check: its result and exit code never fail verify
+            us = tick_us(output)
+            print(f"  {'OK  ' if us is not None else 'SKIP'} {name:<16} {took:6.1f} s" if us is not None
+                  else f"  SKIP {name:<16} no tick number in the output", flush=True)
+            if us is not None:
+                print(f"  bench tick_us={us}", flush=True)
+            continue
         ok = rc == 0
         print(f"  {'OK  ' if ok else 'FAIL'} {name:<16} {took:6.1f} s", flush=True)
         if not ok:

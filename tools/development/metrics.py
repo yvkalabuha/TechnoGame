@@ -31,6 +31,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -308,11 +309,14 @@ def first_failed_step(view) -> str | None:
     return None
 
 
-def speed_compare(rows: list[dict], since: str, until: str, window: int = 5, limit: float = 0.10) -> list[dict]:
+def speed_compare(rows: list[dict], since: str, until: str, window: int = 5, limit: float = 0.10,
+                  tick_limit: float = 0.25) -> list[dict]:
     """Game speed per successful landing: the test step and the tick benchmark against the median of the previous
-    'window' landings that have the number. 'warn' names a number that grew by more than 'limit'.
+    'window' landings that have the number. 'warn' names the test step when it grew by more than 'limit'. The tick
+    benchmark measures about 1 ms and is noisy: it warns at 'tick_limit', or when two landings in a row grew
+    by more than 'limit'; such a warning is marked rough.
     rows: dicts t (ISO), branch, test_s, tick_us, oldest first; only landings inside [since, until) are returned."""
-    out, hist = [], {"test_s": [], "tick_us": []}
+    out, hist, tick_up = [], {"test_s": [], "tick_us": []}, False
     for r in rows:
         row = dict(day=str(r["t"])[:10], branch=r["branch"], warn="")
         warn = []
@@ -323,8 +327,14 @@ def speed_compare(rows: list[dict], since: str, until: str, window: int = 5, lim
             base = (prev[len(prev) // 2] if len(prev) % 2 else (prev[len(prev) // 2 - 1] + prev[len(prev) // 2]) / 2) if prev else None
             row[k + "_base"] = base
             if v is not None:
-                if base and float(v) > base * (1 + limit):
-                    warn.append(f"{k} +{(float(v) / base - 1) * 100:.0f}%")
+                grew = bool(base) and float(v) > base * (1 + limit)
+                pct = f"+{(float(v) / base - 1) * 100:.0f}%" if grew else ""
+                if k == "test_s" and grew:
+                    warn.append(f"{k} {pct}")
+                elif k == "tick_us":
+                    if grew and (float(v) > base * (1 + tick_limit) or tick_up):
+                        warn.append(f"{k} {pct} (rough)")
+                    tick_up = grew
                 hist[k].append(float(v))
         row["warn"] = ", ".join(warn)
         if since <= row["day"] < until:
@@ -531,26 +541,34 @@ def gh_json(args: list[str], timeout: int = 60):
         return None
 
 
-def collect_ci_runs(known: set[str], max_views: int = 30) -> list[dict]:
-    """CI and CodeQL runs of the last 100. The first failed step is read only for failed runs not yet stored
-    (known = stored keys), at most max_views per collect, so a repeated collect makes few calls."""
+def collect_ci_runs(known: set[str], max_views: int = 30, budget_s: float = 90) -> list[dict]:
+    """CI and CodeQL runs of the last 100. The first failed step is read only for failed runs whose step is not
+    stored yet (known = keys with a step), at most max_views per collect. All gh calls share one deadline
+    (budget_s), and the views stop after the first one that gives no answer (offline, rate limit)."""
+    end = time.monotonic() + budget_s
+    left = lambda: max(1, int(end - time.monotonic()))
     listing = gh_json(["run", "list", "--limit", "100", "--json",
-                       "databaseId,workflowName,event,headBranch,status,conclusion,createdAt,startedAt,updatedAt"])
+                       "databaseId,workflowName,event,headBranch,status,conclusion,createdAt,startedAt,updatedAt"], left())
     steps: dict[str, str] = {}
     views = 0
     for r in listing if isinstance(listing, list) else []:
         if (isinstance(r, dict) and r.get("status") == "completed" and r.get("conclusion") == "failure"
                 and isinstance(r.get("databaseId"), int) and "ci:%d" % r["databaseId"] not in known and views < max_views):
+            if time.monotonic() >= end:
+                break
             views += 1
-            s = first_failed_step(gh_json(["run", "view", str(r["databaseId"]), "--json", "jobs"]))
+            view = gh_json(["run", "view", str(r["databaseId"]), "--json", "jobs"], left())
+            if view is None:
+                break
+            s = first_failed_step(view)
             if s:
                 steps[str(r["databaseId"])] = s
     return parse_ci_runs(listing, steps)
 
 
-def stored_keys(table: str) -> set[str]:
+def stored_keys(table: str, where: str = "true") -> set[str]:
     try:
-        return {r["key"] for r in rows(f"select key from {table}")}
+        return {r["key"] for r in rows(f"select key from {table} where {where}")}
     except Exception:  # the table does not exist before the first load
         return set()
 
@@ -581,7 +599,7 @@ def collect_all() -> dict[str, list[dict]]:
     return dict(sessions=sessions, messages=messages, llm_calls=collect_llm_calls(),
                 landings=parse_landings(read_lines(land)), task_flow=git_task_flow(),
                 owner_waits=git_owner_waits(), file_reads=reads,
-                review_findings=collect_review_findings(), ci_runs=collect_ci_runs(stored_keys("ci_runs")))
+                review_findings=collect_review_findings(), ci_runs=collect_ci_runs(stored_keys("ci_runs", "failed_step is not null")))
 
 
 def sanitize(data: dict[str, list[dict]]) -> tuple[dict[str, list[dict]], list[str]]:
@@ -632,6 +650,11 @@ def load_script(data: dict[str, list[dict]]) -> str:
             new = ", ".join(f"excluded.{c}" for c in cols[1:])
             tail = (f"on conflict (key) do update set {upd} "
                     f"where {table}.deleted_at is null and ({old}) is distinct from ({new})")
+        elif table == "ci_runs":  # a run is stored once; a missing failed step or a changed outcome (re-run) refreshes it
+            tail = ("on conflict (key) do update set conclusion = excluded.conclusion, duration_s = excluded.duration_s, "
+                    "failed_step = coalesce(excluded.failed_step, ci_runs.failed_step) where ci_runs.deleted_at is null and "
+                    "(ci_runs.conclusion is distinct from excluded.conclusion or "
+                    "(ci_runs.failed_step is null and excluded.failed_step is not null))")
         else:
             tail = "on conflict (key) do nothing"
         out.append(f"insert into {table} ({names}) select {names} from tmp_{table} {tail};\n")
