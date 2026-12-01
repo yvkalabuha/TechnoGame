@@ -47,6 +47,7 @@ internal static class TerrainSources
             try
             {
                 long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+                if (have > maxBytes) { File.Delete(part); throw new InvalidDataException($"{url}: cached part of {have} bytes is over the limit of {maxBytes}"); } // before any request
                 using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(30));
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
                 if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);

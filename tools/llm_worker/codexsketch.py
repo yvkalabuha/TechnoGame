@@ -33,6 +33,10 @@ DEFAULT_DAILY_CAP = 4
 DEFAULT_TIMEOUT_S = 600
 ATTEMPT_PROVIDER = "codex-sketch"
 FALLBACK_CODES = ("agy_quota", "rate_limit")  # Gemini has no quota: the only reasons to spend the Codex limit
+# DEBT-0155: Codex draws through an MCP tool call, which SHELL_ITEMS refuses, so every fallback run was a refused run that
+# still spent the Codex limit and a daily attempt. Off until the image tool's name is known (see the violation record of
+# an explicit --engine codex run, it names server.tool) and allowed by name.
+AUTO_CODEX_FALLBACK = False
 SHELL_ITEMS = ("command_execution", "local_shell_call", "mcp_tool_call", "file_change", "web_search")
 LAND_LOCK = Path.home() / ".cache" / "singularity" / "land.lock"  # written by tools/development/land.py
 THREAD_RE = re.compile(r"\A[0-9a-f-]{36}\Z")
@@ -62,7 +66,8 @@ def parse_run(stdout):
             continue
         kind = str(item.get("type") or "")
         if kind in SHELL_ITEMS:
-            shell.append(kind)
+            tool = ".".join(item[k] for k in ("server", "tool") if isinstance(item.get(k), str) and len(item[k]) <= 80)
+            shell.append(f"{kind}:{tool}" if kind == "mcp_tool_call" and tool else kind)
         elif "image" in kind and ev["type"] == "item.completed":
             for k in ("path", "saved_path", "file", "file_path"):
                 if isinstance(item.get(k), str):
@@ -290,7 +295,7 @@ def _run_codex_sketch(task, prompt_file, refs=(), count=1, runs_dir=config.RUNS_
 
 
 def run_engine(engine, task, prompt_file, refs=(), count=1, codex_kw=None, **kw):
-    """engine gemini | codex | auto. auto: Gemini first; Codex only when Gemini is out of quota and one image was asked."""
+    """engine gemini | codex | auto. auto: Gemini first; Codex only when Gemini is out of quota, one image was asked and AUTO_CODEX_FALLBACK is on."""
     if engine not in ENGINES:
         raise SketchError("bad_engine", engine)
     engine = "gemini" if engine == "agy" else engine
@@ -305,5 +310,8 @@ def run_engine(engine, task, prompt_file, refs=(), count=1, codex_kw=None, **kw)
     except VisualError as e:  # SketchError and the RateLimited of the local guard
         if engine == "gemini" or e.code not in FALLBACK_CODES or count != 1:
             raise
+        if not AUTO_CODEX_FALLBACK:
+            detail = str(e)[len(e.code) + 2:]
+            raise SketchError(e.code, f"{detail} (no Codex fallback: Codex draws via an MCP tool that the sandbox refuses, DEBT-0155)") from None
         return run_codex_sketch(task, prompt_file, refs, count, fallback={"from": "gemini", "code": e.code, "reason": one_line(str(e), 200)},
                                 **codex_kw)
