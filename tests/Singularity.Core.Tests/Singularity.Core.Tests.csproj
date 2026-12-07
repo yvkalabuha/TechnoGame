@@ -4,6 +4,6 @@
     <ProjectReference Include="../../src/Singularity.Kernel/Singularity.Kernel.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="LateApexEarlySpeed.Json.Schema" Version="5.0.0" />
+    <PackageReference Include="LateApexEarlySpeed.Json.Schema" Version="5.0.1" />
   </ItemGroup>
 </Project>
